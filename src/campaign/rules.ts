@@ -38,7 +38,7 @@ export type Hit = readonly [slot: number, material: string, speed: number, ...re
 export type Spot = { x: number; y: number; z: number }
 /** A ring or disc on the road. `safe` ones are places to stand. */
 export type Mark = Spot & { /** How it lies where the road climbs, in radians, and which way that is. */ climb?: number; heading?: number; radius: number; tone: 'warn' | 'hot' | 'safe' | 'blue' | 'dig' | 'pounce' | 'ghost' | 'pot' }
-export type ThingKind = 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
+export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
   | 'note0' | 'note1' | 'note2' | 'note3' | 'note4' | 'landing' | 'landingOn' | 'string'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number] }
@@ -82,7 +82,7 @@ export type Rule = {
   snake?(): ReturnType<typeof snakeAt>
   /** Something to steer for, for the map. */
   goal?(): Spot | undefined
-  /** Cars that are not in the race, by slot: Nine on the tow rope, and Ace. */
+  /** Cars that are not in the race, by slot, such as Ace in the finale. */
   extras?(): (Spot & { heading: number } | undefined)[]
   advice?: Advice
 }
@@ -595,7 +595,8 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
     outcome: () => life.over() ? { stars: 0, line: 'Straight into the grass box.' } : away > 1.2 ? { stars: life.stars(), line: life.lost ? `Everyone is out. ${count(life.lost, 'close shave')}.` : 'Everyone is out, and nobody was left behind!' } : undefined,
     hud: () => (stage === 'tow' ? 'Tow Nine ' + far(tow - table.along()) : stage === 'back' ? 'Go back for Ace! ' + far(Math.hypot(me.car.x - stalled.x, me.car.y - stalled.y)) : 'Way out ' + far(exit - table.along())) + ' · ' + count(life.left(), 'life').replace('lifes', 'lives'),
     things: () => {
-      const { car } = me, all = dress('mower', table, chase.front, chase.time), towed = hooked && nine()
+      const { car } = me, all = dress('mower', table, chase.front, chase.time), at = nine(), towed = hooked && at
+      if (at) all.push({ kind: 'nine', ...at })
       if (towed) {
         const x0 = car.x - Math.cos(car.heading) * 19, y0 = car.y - Math.sin(car.heading) * 19, x1 = towed.x + Math.cos(towed.heading) * 19, y1 = towed.y + Math.sin(towed.heading) * 19
         all.push({ kind: 'rope', x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (car.z + towed.z) / 2 + 7, heading: Math.atan2(y1 - y0, x1 - x0), size: [Math.hypot(x1 - x0, y1 - y0), 2.6, 2.6] })
@@ -609,7 +610,7 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
     threat: () => stage === 'back' ? stalled : table.place(chase.front),
     marks: () => stage === 'back' ? [{ ...stalled, radius: 70, tone: 'warn' }] : [],
     goal: () => stage === 'back' ? stalled : undefined,
-    extras: () => [undefined, nine(), stage === 'home' ? behind(150) : stage === 'back' ? { ...stalled, heading: stalled.heading + .5 } : undefined],
+    extras: () => [undefined, undefined, stage === 'home' ? behind(150) : stage === 'back' ? { ...stalled, heading: stalled.heading + .5 } : undefined],
     advice: { drive() {
       if (stage !== 'back') return
       const { car } = me, turn = Math.atan2(stalled.y - car.y, stalled.x - car.x) - car.heading, off = Math.atan2(Math.sin(turn), Math.cos(turn))

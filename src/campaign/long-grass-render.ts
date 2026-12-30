@@ -7,7 +7,6 @@ import {
 import type { RenderComponent } from 'playcanvas'
 import { gardenSky, leafyMaterial, sunColour, sunPower } from '../garden/garden-light.ts'
 import type { GarageCourse } from '../garage/garage-physics.ts'
-import { garageCars } from '../garage/cars.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { softDot } from '../garage/washer-spray.ts'
 import { loadModel } from '../load-model.ts'
@@ -16,6 +15,7 @@ import { finalDay } from './final-day.ts'
 import { gardenPictures } from './garden-pictures.ts'
 import { lawn, place, runLength, running, stripes, turnLength, unitsPerMetre } from './long-grass.ts'
 import type { Thing } from './long-grass.ts'
+import { lostNine } from './lost-nine.ts'
 import { realMower } from './real-mower.ts'
 import { skyDome, wildGrass } from './wild-grass.ts'
 import type { Colour } from './wild-grass.ts'
@@ -383,9 +383,16 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
     }
     return { car, dress, stand }
   }
-  const mine = garage('Car'), nine = garage('Nine')
-  await Promise.all([mine.dress(chosen), nine.dress(garageCars.find(({ id }) => id === 'classic')!)])
-  nine.stand({ x: end.x + ahead * nineWaits, y: end.y + 14, z: 0, heading: end.heading + .16 })
+  const mine = garage('Car')
+  await mine.dress(chosen)
+  // Where he stopped a year ago, with the wheel that came off beside him.
+  const nine = await lostNine(app, metres), leans = add(facing, glow(0x0a1004, .5), { takes: false })
+  nine.place({ x: end.x + ahead * nineWaits, y: end.y + 14, z: 0, heading: end.heading + .16 })
+  nine.wheel({ x: end.x + ahead * (nineWaits - 34), y: end.y + 14 + ahead * 27, z: 0, heading: .7 })
+  leans.setLocalScale(74 * metres, 46 * metres, 1)
+  leans.setLocalPosition((end.x + ahead * nineWaits) * metres, 1.4 * metres, (end.y + 14) * metres)
+  leans.setLocalEulerAngles(-90, 0, 0)
+  leans.rotate(0, -(end.heading + .16) * deg, 0)
   // Steam from under Nine's bonnet: it is going nowhere by itself.
   const greys = [glow(0xb8b2a6, .4), glow(0xe6e2d8, .34)], steam = Array.from({ length: 10 }, (_, i) => ({ node: add(facing, greys[i % 2], { takes: false }), aside: random() - .5 }))
   const flames = [glow(0xff8a1e, .9), glow(0xffe08a, .95), glow(0x7fc4ff, .8)].map(of => add(facing, of, { takes: false }))

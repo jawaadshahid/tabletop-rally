@@ -478,7 +478,7 @@ async function play(event: EventId) {
       const turn = Math.atan2(Math.sin(car.heading - from.heading), Math.cos(car.heading - from.heading))
       return { ...pose, x: from.x + (car.x - from.x) * part, y: from.y + (car.y - from.y) * part, z: from.z + (car.z - from.z) * part, heading: from.heading + turn * part }
     })
-    // Nine on the tow rope, and Ace behind.
+    // Whoever is not in the race, such as Ace behind Nine.
     game.rule?.extras?.().forEach((spot, i) => { if (spot && poses[0]) poses[i] = { ...poses[0], ...spot, lift: 0, pitch: 0, roll: 0, phase: 'surface', wreck: undefined, ride: undefined } })
     drawThings([...game.rule?.things?.() ?? [], ...game.piece && !run.found ? [{ kind: 'ticket' as const, ...game.piece, heading: 0 }] : []], game.rule?.marks?.() ?? [], now / 1000)
     if (torn && shownPieces !== String(soFar())) photoSoFar.innerHTML = tornPhoto(lastSummerPhoto, soFar(), { name: 'so-far' })

@@ -90,7 +90,7 @@ async function start() {
   const tip = (text: string, seconds = 2.6) => { if (!tipped.has(text)) { tipped.add(text); say(text, seconds) } }
   /** What the escape earned, and the time to beat for the next medal up. */
   function safe() {
-    if (finale) return home < 1.2 ? 'It’s Nine!' : 'Hook him up, quick! It’s still coming.'
+    if (finale) return home < 3 ? 'It’s Nine!' : 'Hook him up, quick! It’s still coming.'
     const medal = game.medal(), gold = clock(running.gold / pace), silver = clock(running.silver / pace)
     return medal === 'gold' ? 'Gold! ' + clock(run.time) : medal === 'silver' ? 'Silver! ' + clock(run.time) + ' · gold is ' + gold : 'Safe! ' + clock(run.time) + ' · silver is ' + silver
   }
@@ -223,11 +223,13 @@ async function start() {
       look = mix(look, [(at.x + front.x) / 2, (at.y + front.y) / 2, 40], w)
     }
     if (home) {
-      // Out: the view climbs to where the rest of the campaign is seen from, looking down on the car and Nine.
-      const w = smooth((home - .5) / 1.7), c = Math.cos(at.heading), s = Math.sin(at.heading)
+      // Out. First a good look at Nine, from low down on the side where he has lost a wheel. Then the view climbs to where the rest of the campaign is seen from, looking down on the car and Nine.
+      const w = smooth((home - 3) / 1.3), close = smooth((home - .3) / 1.1), c = Math.cos(at.heading), s = Math.sin(at.heading)
+      eye = mix(eye, [at.x + c * 12 - s * 62, at.y + s * 12 + c * 62, 46], close)
+      look = mix(look, [at.x + c * 72, at.y + s * 72, 9], close)
       eye = mix(eye, [at.x - c * 250 - s * 45, at.y - s * 250 + c * 45, 690], w)
       look = mix(look, [at.x + c * 60, at.y + s * 60, 0], w)
-      fov = blend(fov, 50, w)
+      fov = blend(fov, 50, close)
     }
     if (scene) {
       // Caught: from beside the mower, far enough off to hold all of it and the car above its grass box.
@@ -279,7 +281,7 @@ async function start() {
     Object.assign(skip.style, { position: 'fixed', zIndex: '6', left: '50%', top: 'calc(max(12px, env(safe-area-inset-top)) + 74px)', transform: 'translateX(-50%)', padding: '9px 14px', fontSize: '13px' })
     skip.addEventListener('click', onward)
     document.body.append(skip)
-    const waiting = setInterval(() => { if (run.phase === 'safe') { clearInterval(waiting); setTimeout(onward, 3400) } }, 200)
+    const waiting = setInterval(() => { if (run.phase === 'safe') { clearInterval(waiting); setTimeout(onward, 4900) } }, 200)
   }
 }
 start().catch(error => {
