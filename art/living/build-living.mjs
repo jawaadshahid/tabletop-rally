@@ -36,10 +36,11 @@ const route = [
   [side, back, keys, 'HD', half, .25], [side, .92, keys, 'DD', thin], [side, 1.95, board, 'HD', half], [side, 2.62, board, 'HD', half], [side, 2.74, deck, 'WD', half], [side, 3.26, deck, 'HD', half], [side, 3.38, board, 'HD', half],
   [side, 4.1, board, 'DD', half], [side, 5.42, 0, 'HH', half],
 ]
-/** The shortcut: straight on at the armchair, on to its footrest, which lies flat on the rug. Every few seconds its spring goes, and
- *  whoever is on it is thrown clear over the table and the plank to the sofa. `flap` is the footrest, `aim` where they come down. */
-const flap = { x0: 6.38, y0: 2.74, x1: 6.84, y1: 3.2 }, aim = [4.56, back, seat]
-const shortcut = { half: .2, path: [[right, 3.8, 0], [right, 2.97, 0], aim] }
+/** The shortcut: straight on at the armchair, on to its footrest, a pad that lies out on the rug. Whoever drives up on to it sets off its
+ *  spring, and half a second later is thrown clear over the toboggan on to the plank from the coffee table to the sofa. `flap` is the footrest, `pad` how thick it is,
+ *  `nose` where its sloping edge begins and `aim` where they come down. */
+const flap = { x0: 6.38, y0: 2.74, x1: 6.84, y1: 3.2 }, pad = .02, nose = 3.32, aim = [4.15, 2.75, table]
+const shortcut = { half: .2, path: [[right, 3.8, 0], [right, 2.97, pad], aim] }
 
 // ---------------------------------------------------------------- the middle of the road
 const fine = []
@@ -305,7 +306,8 @@ can('Biscuit tin', 3.9, 3.7, table, .075, .06, '#4f9a63')
 
 // ---- 6: the armchair, with its footrest out flat on the rug (the shortcut).
 const chair = { x0: 6.9, x1: 7.75, y0: 2.52, y1: 3.42 }, restful = { g: 'armchair' }
-surface('footrest', [flat(flap.x0, flap.y0, flap.x1, flap.y1, .004)], '#74513a', { noRecover: true, draw: false })
+surface('footrest', [flat(flap.x0, flap.y0, flap.x1, flap.y1, pad)], '#74513a', { noRecover: true, draw: false })
+ramp('footrest', [(flap.x0 + flap.x1) / 2, nose, 0], [(flap.x0 + flap.x1) / 2, flap.y1, pad], flap.x1 - flap.x0, '#74513a', { draw: false })
 span('Armchair', chair.x0, chair.y0 + .14, chair.x1 - .16, chair.y1 - .14, 0, .4, '#7a5a44', { ...restful, roof: true })
 for (const [y0, y1] of [[chair.y0, chair.y0 + .14], [chair.y1 - .14, chair.y1]]) span('Armchair arm', chair.x0, y0, chair.x1, y1, 0, .58, '#6f5140', { ...restful, roof: true })
 span('Armchair back', chair.x1 - .16, chair.y0 + .14, chair.x1, chair.y1 - .14, 0, .95, '#6f5140', { ...restful, roof: true })
@@ -350,8 +352,8 @@ const hazards = {
   // Where books land under the bookcase, each in one half of the road, and which shelf each comes off.
   books: { halfX: m(.085), halfY: m(.06), high: m(.04), shelf: r2(Y(shelves.y1 - .06)),
     spots: [[1.12, .69, 1.5], [1.38, .87, 1.1], [1.62, .68, 1.5], [1.86, .88, 1.1], [2.1, .69, 1.5], [2.32, .87, 1.1], [2.5, .7, 1.5]].map(([x, y, z]) => ({ ...spot(x, y, 0), from: r2(Z(z)) })) },
-  // The armchair's footrest: flat on the rug, hinged at the chair. `aim` is where on the sofa it throws cars, facing along it.
-  footrest: { ...patch(flap.x0, flap.y0, flap.x1, flap.y1, .004), aim: spot(...aim), way: 0, hinge: r2(X(chair.x0)) },
+  // The armchair's footrest: out on the rug, hinged at the chair, with a sloping edge from `nose`. `aim` is where on the plank it throws cars, facing the sofa.
+  footrest: { ...patch(flap.x0, flap.y0, flap.x1, flap.y1, pad), nose: r2(Y(nose)), aim: spot(...aim), way: -Math.PI / 2, hinge: r2(X(chair.x0)) },
   // The piano's white keys, from the first one's left edge: each sounds as a car goes over it.
   piano: { x: r2(X(piano.k0)), y0: r2(Y(piano.case)), y1: r2(Y(piano.y1)), z: r2(Z(keys)), key: m(key), keys: whites },
   speaker: patch(speaker.x0, speaker.y0, speaker.x1, speaker.y1, keys),

@@ -83,6 +83,9 @@ def road_marks():
             sheet(None, "satin", "#17191d" if (row + k) % 2 else "#f4f2ec", [metres(p) for p in ((x - square, y, z), (x, y, z), (x, y + square, z), (x - square, y + square, z))])["lies"] = True
     CREAM = "#f1e6cb"
     BRIGHT = "#35d0c0"                                                   # neither the oak nor the rug has this colour
+    AMBER = "#ffd640"                                                    # the way on to the footrest: not the road, but a driver may take it
+    way_on, nose = data["shortcut"]["path"][0][0], data["hazards"]["footrest"]["nose"]
+    opens = lambda x, y: abs(x - way_on) < 98 and nose - 30 < y < nose + 150
     pick, strips = random.Random(8), {}
     lying = [s for s in shapes if s["k"] == "sheet"]
 
@@ -178,6 +181,8 @@ def road_marks():
         run, on = [], None
         for i in range(n + 1):
             here = lies_on(i, side * (edges[i % n] - 3.25)) if i < n and kinds[i][at] == "T" and level(i) else None
+            if here and side > 0 and opens(*place(i, edges[i] - 3.25)[:2]):   # no tape across the way on to the footrest
+                here = None
             if run and here != on:
                 line = []
                 for k in (*run, run[-1] + 1):
@@ -207,22 +212,28 @@ def road_marks():
             return False
         return len({(under(*points[(i + d) % n]), round(top(*points[(i + d) % n]), 1)) for d in range(-6, 6)}) == 1
 
+    def arrow(g, colour, behind, tip):
+        """An arrow in three strips of the same tape."""
+        tip = Vector(tip)
+        way = Vector((tip.x - behind[0], tip.y - behind[1], 0)).normalized()
+        across = Vector((-way.y, way.x, 0))
+        point = lambda back, aside: metres(tip - way * back + across * aside)
+        tape(g, colour, point(58, 0), point(5, 0), 8.5 * U, .0012, pick.random())
+        for k, aside in enumerate((-1, 1)):
+            tape(g, colour, point(31, aside * 28), point(-1, -aside * 2.5), 8.5 * U, .0022 + .0010 * k, pick.random())
+
     for want in range(24, n, 26):
         i = next((want + d for d in (0, -2, 2, -4, 4, -6, 6, -8, 8, -10, 10) if flat(want + d)), None)
         if i is None:
             continue
         i %= n
         here = points[i]
-        # An arrow in three strips of the same tape.
         (x0, y0, z0), (x1, y1, z1) = place(i - 1, 0), place(i + 2, 0)
-        way = Vector((x1 - x0, y1 - y0, 0)).normalized()
-        across, tip = Vector((-way.y, way.x, 0)).normalized(), Vector((x1, y1, z0))
-        point = lambda back, aside: metres(tip - way * back + across * aside)
         g, kind = under(*here)
-        arrow = BRIGHT if kind in ("floor", "rug", "ruck") else CREAM         # pale on the hearth and the furniture
-        tape(g, arrow, point(58, 0), point(5, 0), 8.5 * U, .0012, pick.random())
-        for k, aside in enumerate((-1, 1)):
-            tape(g, arrow, point(31, aside * 28), point(-1, -aside * 2.5), 8.5 * U, .0022 + .0010 * k, pick.random())
+        arrow(g, BRIGHT if kind in ("floor", "rug", "ruck") else CREAM, (x0, y0), (x1, y1, z0))         # pale on the hearth and the furniture
+    for back in (18, 100):                                               # two more show the way on to the footrest
+        y = nose + back
+        arrow(under(way_on, y, 0)[0], AMBER, (way_on, y + 20), (way_on, y, top(way_on, y, 0) + .3))
     for g, (bm, _, shades) in strips.items():
         obj = Maker("Road tape", g).add(bm, "tape", "#ffffff", smooth=False, own_uv=True, as_drawn=True)
         obj["lies"] = True

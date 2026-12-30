@@ -208,7 +208,7 @@ test('a car may cross the tape and come back, but one that cuts over the rug to 
   assert.equal(out.skipped + out.recoveries, 0)
   assert.ok(Math.abs(out.sample - at(4.2, 5.9)) < 8, 'it is on its way again: ' + out.sample)
   // From the rug's left side straight over the rug to its right side, past the whole of its front.
-  const cut = go(at(2.85, 3.3), plan(3.3, 2.6), plan(5.9, 2.6), plan(6.5, 3.05), plan(6.6, 4.2))
+  const cut = go(at(2.85, 3.3), plan(3.4, 3), plan(4.6, 4.6), plan(6.4, 5), plan(6.6, 4.6))
   assert.equal(cut.skipped, 1, 'at ' + cut.sample)
   assert.ok(Math.abs(cut.sample - at(2.85, 3.3)) < 45, 'put back at ' + cut.sample)
 })
