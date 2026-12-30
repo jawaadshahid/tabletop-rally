@@ -458,6 +458,12 @@ const hazards = {
 
 const zone = (name, x, y, w, d, z0, z1) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
 const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: either })
+// Thin books and magazines left on the road, which a car shoves aside (src/garage/loose-books.ts): where, how long, wide and thick,
+// and which way round. All are lower than a car's roof; a book that is part of the track stands higher and stays where it is.
+for (const [i, [x, y, z, w, d, thick, turn]] of [[2.127, 0.632, 0.78, 0.19, 0.125, 0.024, -0.55], [3.607, 0.621, 0.78, 0.18, 0.12, 0.022, -0.36], [2.137, 4.721, 0.0, 0.2, 0.135, 0.026, -1.3],
+  [3.799, 4.243, 0.0, 0.175, 0.115, 0.021, 1.36], [5.943, 2.642, 0.0, 0.19, 0.13, 0.025, -1.32]].entries())
+  knick('Book.' + i, x, y, z, w, d, thick, '#d8cbb0', turn)
+
 const track = {
   id: 'games-room', name: 'Games Room', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(1.35)), y: r2(Y(.72)), z: r2(Z(high)), heading: 0 },

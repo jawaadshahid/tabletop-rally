@@ -1,5 +1,6 @@
 // Home Office in rooms: the Garage Shed race logic, with its own moving things and rules.
 import { fixedStep } from '../src/driving.ts'
+import { lightBooks } from '../src/garage/loose-books.ts'
 import { catFree, officeCat } from '../src/office/cat.ts'
 import { hazardFree, officeHazards } from '../src/office/hazards.ts'
 import { officeLedges } from '../src/office/ledges.ts'
@@ -13,9 +14,11 @@ const lingers = 4
 
 export const officeRace = () => trackRace(office.track, ({ world, props, course }) => {
   const hazards = officeHazards(office.hazards, world), pet = officeCat(undefined, world), ledges = officeLedges(office.shapes)
+  const shove = lightBooks(office.track, world)
   let left = 0
   return {
     step(cars, busy, laps) {
+      shove(cars)
       ledges.step(cars, props)
       left = busy ? lingers : Math.max(0, left - fixedStep)
       if (!left) return

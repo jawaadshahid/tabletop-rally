@@ -217,12 +217,12 @@ propped('Pillow', [4.8, back, seat], [5.45, back, arm], .4, seat, '#c8962f')
 span('Remote', 4.42, .82, 4.6, .88, seat, .022, dark)
 can('Popcorn bowl', 4.3, .385, seat, .06, .06, '#c8483c')
 
-// ---- 8: the side table at the sofa's arm, with a lamp, and a paperback lying across the gap between them.
+// ---- 8: the side table at the sofa's arm, with a lamp, and a thick book lying across the gap between them.
 const sideTable = { x0: 5.8, x1: 6.35, y0: .25, y1: .9 }
 surface('sidetable', [flat(sideTable.x0, sideTable.y0, sideTable.x1, sideTable.y1, arm), flat(sofa.x1, .46, sideTable.x0, .78, arm)], oak)
 span('Side table', sideTable.x0, sideTable.y0, sideTable.x1, sideTable.y1, arm - .04, .036, oak, { top: true })
 for (const x of [sideTable.x0 + .04, sideTable.x1 - .04]) for (const y of [sideTable.y0 + .04, sideTable.y1 - .04]) box('Side table leg', x, y, 0, .045, .045, arm - .04, walnut)
-span('Paperback', sofa.x1 - .04, .46, sideTable.x0 + .04, .78, arm - .024, .02, '#4f9a63', { solid: false })
+span('Paperback', sofa.x1 - .04, .46, sideTable.x0 + .04, .78, arm - .064, .06, '#4f9a63', { solid: false })           // it is the road: far thicker than the loose ones
 can('Table lamp', 6.08, .34, arm, .07, .5, brass)
 span('Framed photo', 5.84, .28, 5.98, .31, arm, .13, '#3a3c40')
 span('Sheet music', 6.14, .26, 6.2, .44, arm, .05, paper)
@@ -506,6 +506,13 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
 
 const zone = (name, x0, y0, x1, y1, z0, z1) => ({ name, x: r2(X((x0 + x1) / 2)), y: r2(Y((y0 + y1) / 2)), halfX: r2((x1 - x0) * metre / 2), halfY: r2((y1 - y0) * metre / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
 const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: either })
+// Thin books and magazines left on the road, which a car shoves aside (src/garage/loose-books.ts): where, how long, wide and thick,
+// and which way round. All are lower than a car's roof; a book that is part of the track stands higher and stays where it is.
+for (const [i, [x, y, z, w, d, thick, turn]] of [[6.416, 5.999, 0.0, 0.19, 0.125, 0.024, 2.59], [4.576, 5.823, 0.0, 0.18, 0.12, 0.022, 2.78], [3.655, 5.801, 0.0, 0.2, 0.135, 0.026, 2.97],
+  [2.335, 5.999, 0.0, 0.175, 0.115, 0.021, 3.16], [1.375, 5.999, 0.0, 0.19, 0.13, 0.025, 3.35], [2.949, 3.564, 0.002, 0.185, 0.12, 0.023, 1.97],
+  [4.141, 4.36, 0.002, 0.17, 0.115, 0.022, -1.18], [5.869, 4.382, 0.002, 0.195, 0.13, 0.024, 0.35]].entries())
+  knick('Book.' + i, x, y, z, w, d, thick, '#d8cbb0', turn)
+
 const track = {
   id: 'living', name: 'Living Room', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(7.2)), y: r2(Y(front)), z: 0, heading: Math.PI },

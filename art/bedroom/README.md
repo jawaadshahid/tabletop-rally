@@ -64,7 +64,7 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
 - Loose things lie where they were dropped and go where they are knocked: two cans, a tennis ball, a paper cup, a foam die, a rubber
   duck, a ball of socks, a roll of tape and a pot of pens. Each kind has a model of its own in `moving.py`.
 - **Every book is loose**: ten piles and single books (`Books` in `build-bedroom.mjs`), each its own model, as big as what a car feels. A car shoves them along and keeps most of
-  its speed (`stepBooks`). There are none among the things along the edges, because a book is deeper than an edge block and cars went into it.
+  its speed (`lightBooks` in `src/garage/loose-books.ts`). There are none among the things along the edges, because a book is deeper than an edge block and cars went into it.
 
 ## Layout
 

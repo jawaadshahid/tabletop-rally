@@ -2,6 +2,7 @@
 import data from '../assets/beach/beach-track.json' with { type: 'json' }
 import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
+import { lightBooks } from '../garage/loose-books.ts'
 import type { GarageTrack } from '../garage/garage-physics.ts'
 import { routeRecovery } from '../garage/route-recovery.ts'
 import { officeUnstick } from '../office/unstick.ts'
@@ -20,11 +21,12 @@ export const inCastle = ({ x, y, z }: Spot) => Math.hypot(x - beach.plan.castle.
 
 /** `calm` leaves the hazards out, to try the layout by itself. */
 export function beachSession(calm = false, random = Math.random) {
-  const session = garageSession(beach.track), hazards = beachHazards(beach.hazards, session.world, random),
+  const session = garageSession(beach.track), shove = lightBooks(beach.track, session.world), hazards = beachHazards(beach.hazards, session.world, random),
     unstick = officeUnstick(session), skips = routeRecovery(session, sample => beach.edges[sample])
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
+    shove([car])
     if (!calm) hazards.step([car])
     unstick.step(controls)
     skips.step()

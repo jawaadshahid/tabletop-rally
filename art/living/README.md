@@ -14,6 +14,10 @@ front, up a toboggan on to the coffee table, over a plank to the sofa, up a pill
 piano's keys, round the top of a speaker, down a guitar case to the sideboard and over the record player, and down the box a
 bookcase came in to the floor. It is dusk in winter: the last of a low sun, the fire, two lamps and three candles.
 
+- **Books: thin ones are loose, thick ones are track.** `Book.0` and on in `build-living.mjs` lie on the road for a car to shove aside. They are lower than a
+  car's roof, 2.7 cm at most (`thinBook` in `src/garage/loose-books.ts`), and a car that shoves one keeps most of its speed. A book that is part of the track or marks its edge stands
+  at least 3.9 cm high and does not move (`thickBook`). `test/loose-books.test.mjs` checks both. The game draws the loose ones, covers and all (`src/garage/loose-books-view.ts`,
+  `libraries` has each room's titles), so adding or moving one needs no light baked: run `node art/living/build-living.mjs`.
 - `build-living.mjs` holds the whole layout, in metres: the route, furniture, collisions and checkpoints. It writes
   `src/assets/living/living-track.json`. Run `node art/living/build-living.mjs` after every change. It prints the lap length, hard
   edges with a gap in them, drops that are not drops, road with nothing under it, and solids near the middle of the road. The

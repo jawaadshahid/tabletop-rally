@@ -211,7 +211,6 @@ const dartKnock = 125, dartTurn = .17
 const snakeKnock = 330, snakeKeeps = .32, snakeTurn = .8, snakeBump = 95, snakeSlows = .86     // struck: units/s away from it, how much of its own speed a car keeps, and how far round it is thrown; and going over its body
 /** Where a car feels the folds in front of it, along and across; and how far they may stand over its wheels there before they stop it. */
 const foldFeels = [[19, 9], [19, -9], [0, 10], [0, -10], [-19, 9], [-19, -9]] as const, foldClimb = 11
-const bookGives = .97
 const again = 1.2
 
 const onGround = (car: GarageCar) => car.phase === 'surface' || car.phase === 'landed'
@@ -431,25 +430,7 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
     }
   }
 
-  /** How fast each car was going a step ago, and how many knocks had been told by then. */
-  const pace = new WeakMap<GarageCar, Way>()
-  let told = 0
-  /** Books are light: a car that shoves one keeps most of its speed. */
-  function stepBooks(cars: readonly GarageCar[]) {
-    const fresh = world ? world.hits.slice(world.hits.length < told ? 0 : told).some(({ name }) => name.startsWith('Books')) : false
-    for (const car of cars) {
-      const before = pace.get(car)
-      if (fresh && before && onGround(car) && Math.hypot(car.vx, car.vy) < Math.hypot(...before) - 3) {
-        car.vx += (before[0] - car.vx) * bookGives
-        car.vy += (before[1] - car.vy) * bookGives
-      }
-      pace.set(car, [car.vx, car.vy])
-    }
-    told = world?.hits.length ?? 0
-  }
-
   function step(cars: readonly GarageCar[]) {
-    stepBooks(cars)
     const ballWas = hamsterAt(hamster, clock), rang = alarmAt(clock.seed, clock.time)
     now += fixedStep
     // On the exact step each time, so that everyone who counts from the same start has the same duvet under them.

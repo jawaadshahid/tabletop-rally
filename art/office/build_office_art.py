@@ -246,7 +246,12 @@ def laptop(m, s, w, d, h):
 
 @model("Notebook")
 def notebook(m, s, w, d, h):
+    """A fat one, bulging with what has been stuck in it: it stays where it is."""
     m.box("pages", "#f2ead8", (w - .010, d - .010, h - .007), (.002, 0, .0035), .002, corner=.010)
+    for i, (z, c) in enumerate(((.16, "#d8c9a8"), (.30, "#cfc0a0"), (.44, "#d8c9a8"), (.61, "#cfc0a0"), (.77, "#d8c9a8"))):
+        m.box("pages", c, (w - .0094, d - .0094, .0006), (.002, 0, h * z), 0, corner=.010)
+    for z, y, c in ((.36, -.18, "#e0a83a"), (.52, .06, "#d9674a"), (.70, .24, "#4f9a63")):      # its tabs
+        m.box("card", c, (.012, d * .13, .0012), (w / 2 + .001, d * y, h * z), .0004)
     for z in (0, h - .0035):
         m.box("card", toned("#2f4c86", .95, .1), (w, d, .0035), (0, 0, z), .0012, corner=.012)
     m.box("card", toned("#2f4c86", .95, .1), (.006, d - .004, h), (-w / 2 + .003, 0, 0), .0025, steps=2)
