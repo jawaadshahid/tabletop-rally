@@ -55,3 +55,13 @@ export function trialFiles(files) {
     return matches[0]
   })
 }
+
+// The apex redirects. Require the canonical production host to answer directly.
+export async function confirmActiveRelease(state, commit, request = fetch) {
+  assert.equal(commit, state.current.commit, 'Current main must be published first')
+  const live = await request('https://www.ledgegp.com/healthz', {
+    redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
+  })
+  assert.equal(live.status, 200, 'Production health check failed')
+  assert.equal(live.headers.get('x-ledge-release'), commit, 'Cannot confirm active production release')
+}

@@ -1,9 +1,10 @@
 import { countdownAudio, driveAudio, roomAudio, soundReady, stopDriving, enableAudio, setMap, setMix, setScene, setVoice, trySong } from './audio.ts'
-import { chooseModel, driver, mix, settings } from './profile.ts'
+import { setupLocalSave } from './local-save.ts'
+import { browserOnly, forgetPick, chooseModel, driver, mix, settings } from './profile.ts'
 import { saveCar, savedCar } from './garage/car-menu.ts'
 import { garageCars } from './garage/cars.ts'
 import { courseMap } from './garage/course-map.ts'
-import { newRoomUrl, opensMenu, soloRaceIn, soloRaceUrl, soloTrack } from './launch.ts'
+import { inviteUrl, newRoomUrl, opensMenu, soloRaceIn, soloRaceUrl, soloTrack } from './launch.ts'
 import { soloRaceDropped, savedSoloSetup, saveSoloSetup } from './solo-setup.ts'
 import { chooseCar, chooseTrack, closeTracks, fromGame, mainMenu, menuOpen, relabel, segments, settingsTab, showCar, showCarCard } from './menus.ts'
 import { courses, defaultCourse, isCourseId } from './courses.ts'
@@ -579,7 +580,7 @@ if (online) {
     const soloAddress = soloRace && pageUrl.href
     for (const choice of ['track', 'cpu', 'mode', 'powerUps']) pageUrl.searchParams.delete(choice)
     history.replaceState(null, '', soloAddress ?? pageUrl.href)
-    configureSharing(pageUrl.href)
+    configureSharing(inviteUrl(pageUrl, roomCode))
     leaveRoom.hidden = false
     pageUrl.searchParams.delete('room')
     leaveRoom.href = pageUrl.href
@@ -1209,6 +1210,7 @@ enableAudio(mix)
 if (roomCode) void soundReady()
 const profileCar = document.querySelector<HTMLElement>('#profile-car')!
 const profileModel = document.querySelector<HTMLSelectElement>('#profile-model')!
+if (atMenu && browserOnly) setupLocalSave(garageCars, forgetPick)
 const settingsPanel = settings(clearControls, garageCars, () => garageCars.indexOf(savedCar()), setMix, model => showCarCard(profileCar, model))
 profileCar.addEventListener('click', () => chooseCar({ next: 'Confirm car', icon: 'check', current: profileModel.selectedIndex, pick(_car, index) {
   profileModel.selectedIndex = index

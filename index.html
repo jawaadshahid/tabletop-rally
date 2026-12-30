@@ -315,11 +315,21 @@
           <p id="reset-laps-impact">Remove your best lap on every track? This can’t be undone.</p>
           <div class="dialog-actions"><button type="button" id="keep-best-laps">Cancel</button><button type="button" id="confirm-reset-laps" aria-describedby="reset-laps-impact">Reset best laps</button></div>
         </div>
+        <details id="local-save" hidden>
+          <summary>Transfer a save</summary>
+          <p>Take your saved profile, audio, car, steering, solo setup and best laps to another browser or device. Save any profile edits first.</p>
+          <p>Keep the file private. It can include your nickname. Importing replaces only the preferences included in the file and keeps your faster laps on matching tracks.</p>
+          <div class="dialog-actions">
+            <button type="button" id="export-save">Export save</button>
+            <button type="button" id="import-save">Import save</button>
+          </div>
+          <input type="file" id="save-file" accept=".json,application/json" aria-label="Ledge GP save" hidden>
+        </details>
         <details id="profile-privacy">
         <summary>How we use your data</summary>
         <p id="profile-retention"></p>
         <p id="host-privacy" hidden>Room data goes to our host, Render. Registered server profiles are also hosted there. Render and its providers may process data in the US. <a href="https://render.com/dpa" target="_blank" rel="noopener noreferrer">Render’s data terms</a></p>
-        <p>What the game remembers on this device, such as your settings, choices and driving records, stays in this browser until you clear site data. This tab may remember room details for reconnection. Deleting a profile does not remove your car or nickname from a race in progress.</p>
+        <p>What the game remembers on this device, such as your settings, choices and driving records, stays in this browser until you clear site data. Exported files are separate copies you manage yourself. This tab may remember room details for reconnection. Deleting a profile does not remove your car or nickname from a race in progress.</p>
         <p id="privacy-contact" hidden></p>
       </details>
         <button id="logout" hidden>Sign out</button>
