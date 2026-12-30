@@ -7,6 +7,7 @@ import { office } from '../office/office-course.ts'
 import type { CatNow } from '../office/office-motion.ts'
 import { count, down, hop, lives, random, signed } from './rules.ts'
 import type { Rule, Table } from './rules.ts'
+import { closeCall, justMissed } from './near-miss.ts'
 
 /** Where it can lie, as points along the road and units to the left of it, on the desks and off them: nothing else stands there. `from` is
  *  how far back the road to it is all in one piece, for something that rolls. */
@@ -120,7 +121,13 @@ export function catBoss(table: Table, { tangles, laps, soaks }: { tangles: numbe
             hop(car, .25, 200)
             table.moment('grab')
             table.say(life.over() ? '' : (hunts ? 'Stay behind the yarn! ' : 'Got you! ') + (life.left() ? livesLeft() : 'Last chance.'), 2.2)
-          } else { tangled++; table.moment('good'); table.say(tangled < tangles ? `It got the yarn! ${tangles - tangled} to go.` : 'It’s all tangled up!', 2) }
+          } else {
+            tangled++
+            table.moment('good')
+            table.say(tangled < tangles ? `It got the yarn! ${tangles - tangled} to go.` : 'It’s all tangled up!', 2)
+            // Right at the edge of its ring.
+            if (justMissed(car, ball, pounceReach, 60)) closeCall(car, table.moment)
+          }
         }
       } else if (state === 'tangled') {
         // It rolls on with the ball in its paws, and then plays with it.
@@ -142,6 +149,7 @@ export function catBoss(table: Table, { tangles, laps, soaks }: { tangles: numbe
       }
     },
     outcome: () => life.over() ? { stars: 0, line: 'The cat has a new toy.' } : tangled >= tangles && since > 1.4 ? { stars: life.stars(), line: life.lost ? `One tangled cat. ${count(life.lost, 'swipe')}.` : 'It never laid a paw on you!' } : tangled < tangles && table.lap() >= laps ? { stars: 0, line: 'The cat got bored and went to find Ace.' } : undefined,
+    done: () => Math.min(1, tangled / tangles),
     hud: () => `Yarn ${tangled} of ${tangles} · ${livesLeft().slice(0, -1)}`,
     marks: () => state === 'tangled' || state === 'flees' ? [] : state === 'ready' || state === 'leap' ? [{ ...spot(hunts && state === 'leap' ? me.car : ball), radius: pounceReach, tone: 'pounce' }] : [{ ...spot(ball), radius: 46, tone: 'warn' }],
     // The picture leans towards the cat once the yarn is on its way to it.

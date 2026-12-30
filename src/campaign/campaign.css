@@ -96,6 +96,10 @@ main:not(.in-event) #noise-bar { display: none; }
 #campaign h2.big { font-size: 46px; }
 .result { min-height: 100%; align-content: center; text-align: center; }
 .result .stars { justify-content: center; font-size: 54px; }
+/* How far a lost try got: the bar fills that far, and the tick is the furthest before it. */
+.result .way { position: relative; width: min(100%, 320px); height: 10px; margin: 2px auto 0; border-radius: 5px; background: rgba(255, 255, 255, .16); }
+.result .way i { display: block; height: 100%; min-width: 10px; border-radius: 5px; background: var(--amber); }
+.result .way b { position: absolute; top: -4px; width: 2px; height: 18px; margin-left: -1px; border-radius: 1px; background: #fff; }
 .result .stars svg.won { animation: pop .45s cubic-bezier(.3, 1.8, .5, 1) backwards; }
 .result .stars svg:nth-child(2) { animation-delay: .25s; } .result .stars svg:nth-child(3) { animation-delay: .5s; }
 @keyframes pop { from { transform: scale(0); } }

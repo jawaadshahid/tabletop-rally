@@ -158,9 +158,12 @@ export function hockeyAfter(table: Table, houses: Rule & { flat(): number }, nee
         me.car.lift = 0
         turn('play')
         table.moment('bang')
-        table.say(`First to ${hockeyRules.goals}. Go!`, 1.6)
+        table.say(`First to ${hockeyRules.goals}, or ahead when time is up. Go!`, 2.6)
       } else if (stage === 'play') {
+        const had = left
         left = Math.max(0, left - fixedStep)
+        // Level at the whistle: it goes on until somebody scores.
+        if (had && !left && mine === theirs) { table.moment('warn'); table.say('Time! Next goal wins.', 2.6) }
         waits -= fixedStep
         const { car } = me, steer = asked?.steering ?? (asked?.right ? 1 : 0) - (asked?.left ? 1 : 0)
         car.heading += steer * hockeyRules.spin * fixedStep * (asked?.brake && !asked.gas ? -1 : 1)
@@ -180,6 +183,8 @@ export function hockeyAfter(table: Table, houses: Rule & { flat(): number }, nee
       const flat = houses.flat(), won = mine > theirs
       return won ? { stars: 1 + Number(flat >= hockeyRules.houses) + Number(theirs <= hockeyRules.lets), line: `You beat Domino ${mine}–${theirs}, and flattened ${flat} houses.` } : { stars: 0, line: `Domino won ${theirs}–${mine}. You’re staying on the table.` }
     },
+    // The houses, and then the match.
+    done: () => stage === 'houses' ? .4 * Math.min(1, houses.flat() / needed) : .4 + .6 * Math.min(1, mine / hockeyRules.goals),
     hud: () => stage === 'houses' ? houses.hud() : `You ${mine} · Domino ${theirs}`,
     clock: () => stage === 'houses' ? houses.clock!() : left,
     goal: () => stage === 'houses' ? houses.goal?.() : { x: rink.x + puck.x, y: rink.y + puck.y, z: rink.z },

@@ -33,7 +33,7 @@ import { officeFollower } from '../office/office-camera.ts'
 import { mix } from '../profile.ts'
 import type { CourseId } from '../route.ts'
 import { cutOff, nowPlaying, pauseSheet, pictureCare } from './care.ts'
-import { bossFaced, eventIds, helped, helpAfter, hourNow, keepProgress, nothingYet, openRooms, record, rooms, savedProgress, starsIn, starsToOpen, ticketsFound, tripOpen, trips } from './house.ts'
+import { bossFaced, eventIds, helped, helpAfter, hourNow, keepProgress, lostTitle, nothingYet, openRooms, record, rooms, savedProgress, starsIn, starsToOpen, ticketsFound, tripOpen, trips } from './house.ts'
 import type { EventId, Room } from './house.ts'
 import { campaignEvent, collecting, rules } from './events.ts'
 import type { BuiltRoom, CampaignEvent } from './events.ts'
@@ -88,7 +88,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   games: {
     race: { name: 'Your move', what: raceWords('games'), tip: 'Beat Domino. Ace is quicker still.' },
-    task: { name: 'House clearance', what: 'Knock down the 12 little houses and hotels in 40 seconds. You need five. Then Domino traps you on the air hockey table, and the only way off is to win: first to three goals.', tip: 'Flatten the houses!' },
+    task: { name: 'House clearance', what: 'Knock down the 12 little houses and hotels in 40 seconds. You need five. Then Domino traps you on the air hockey table, and the only way off is to win: first to three goals, or ahead when the clock runs out.', tip: 'Flatten the houses!' },
     boss: { name: 'Snookered', what: 'You’re stuck on the pool table and the cue ball is after you. The line shows where the shot will go: line it up with a ball and a pocket, then dodge when it turns red. Pot all six. Three hits and it’s over.', tip: 'Lead the shot, then dodge!' },
   },
   living: {
@@ -393,6 +393,8 @@ function playNote(by: keyof typeof instruments, pitch: number) {
 
 /** The event that starts as soon as the room is ready, unless the player goes elsewhere first. */
 let waiting: symbol | undefined
+/** Whether this visit has been told what a near miss is for. */
+let taughtClose = false
 const nowhere = { x: 1e5, y: 1e5 }
 let looping = 0
 function stop() {
@@ -412,7 +414,8 @@ function begin(event: EventId) {
   if (event === 'boss') return comic(`${here!}/boss`, () => play(event))
   play(event)
 }
-async function play(event: EventId) {
+/** `again` is for somebody who is straight back in after a try at it: the countdown is shorter. */
+async function play(event: EventId, again = false) {
   stop()
   const room = here!, words = events[room][event], others = rivalCars(room === 'garden' && event === 'boss')
   show('<div class="column result"><h2>' + words.name + '</h2><p class="soft">Getting the ' + placed(room).name + ' ready…</p></div>')
@@ -422,13 +425,13 @@ async function play(event: EventId) {
   try { ready = await stage(); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
   const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
-  const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room) }), { run, me } = game
+  const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again }), { run, me } = game
   const collect = event === 'task' ? collecting(room) : undefined, note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
   others.forEach((car, i) => hosted?.setCar(i + 1, car))
   hosted?.begin(game)
   const drive = demo ? campaignPilot(game, { careless: demo === 'careless' }) : undefined
   nowPlaying(room + '/' + event)
-  pause.during({ leave: card, again: () => void play(event) }, 'Leave this event')
+  pause.during({ leave: card, again: () => void play(event, true) }, 'Leave this event')
   screen.hidden = true
   shell.classList.remove('no-hands')
   shell.classList.add('solo-active', 'in-event')
@@ -536,6 +539,12 @@ async function play(event: EventId) {
       }
       if (moment === 'good') { blip(520, 1040, .16); blip(780, 1560, .22) }
       if (moment === 'warn') blip(880, 880, .1)
+      // A near miss, and the boost it gives. Nothing that is being said is talked over, but by the first one of a visit.
+      if (moment === 'close') {
+        blip(980, 1960, .09)
+        setTimeout(() => blip(1320, 2640, .12), 70)
+        if (!taughtClose) { taughtClose = true; told = 'Near miss! That fills your boost.'; toldFor = 3 } else if (toldFor <= 0) { told = 'Close! Boost up.'; toldFor = .9 }
+      }
       if (moment === 'giggle') [0, 1, 2, 3].forEach(i => setTimeout(() => blip(720 - i * 40, 1050 - i * 60, .11), i * 135))
       if (moment === 'clunk') { blip(150, 55, .22); setTimeout(() => blip(210, 90, .12), 90) }
       if (moment === 'dud') blip(110, 82, .16)
@@ -562,7 +571,7 @@ async function play(event: EventId) {
     if (run.alarm === 'ringing' && run.phase === 'running' && now - beeped > 420) { beeped = now; blip(1760, 1760, .12) }
     hands.meter(me.car.charge)
     const lap = 'Lap ' + Math.min(rules.laps, me.laps + 1) + ' of ' + rules.laps
-    write(find('#lap-number'), event === 'race' ? lap + ' · ' + nextRow(game.position()) : collect ? run.taken + ' of ' + collect.stars[0] + ' ' + collect.what + 's' : game.rule ? game.rule.hud()
+    write(find('#lap-number'), event === 'race' ? lap + ' · ' + nextRow(game.position()) : collect ? run.taken + ' of ' + collect.count + ' ' + collect.what + 's' + (run.taken < collect.stars[0] ? ' · need ' + collect.stars[0] : '') : game.rule ? game.rule.hud()
       : game.giant ? 'Get to the finish line' : game.boss === 'sleeper' ? lap : lap + ' · ' + Math.max(0, run.allowed - run.grabs) + ' grabs left')
     if (game.giant && !noiseBar.classList.contains('awake')) { noiseBar.classList.add('awake'); noiseBar.querySelector('span')!.textContent = 'Awake!' }
     if (game.boss === 'sleeper') noiseBar.style.setProperty('--noise', String(Math.round(run.noise * 100)))
@@ -571,12 +580,15 @@ async function play(event: EventId) {
     const skipped = me.route.told.missed
     write(status, run.phase === 'countdown' ? String(Math.ceil(run.left)) + ' · ' + words.tip : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : me.car.phase === 'crashed' ? 'Back on the road in a moment…' : toldFor > 0 ? told : '')
     // A breath to see how it ended, then the result.
-    if (run.phase === 'done' && (ended += delta) > 900) results(event, run.result!, torn ? soFar() : undefined)
+    if (run.phase === 'done' && (ended += delta) > 900) results(event, run.result!, torn ? soFar() : undefined, game.done(), run.close)
   }
   looping = requestAnimationFrame(frame)
 }
 
-function results(event: EventId, { stars: won, line }: { stars: number; line: string }, found?: number[]) {
+/** How far each event has been got through in this visit, 0 to 1, for whoever loses it again. */
+const furthest = new Map<string, number>()
+/** `got` is how much of it was done, 0 to 1, where that can be said, and `close` how many near misses there were. */
+function results(event: EventId, { stars: won, line }: { stars: number; line: string }, found?: number[], got?: number, close = 0) {
   cancelAnimationFrame(looping)
   stopDriving()
   release()
@@ -590,14 +602,22 @@ function results(event: EventId, { stars: won, line }: { stars: number; line: st
   keepProgress(progress)
   if (opened) justOpened = door.id
   const best = progress.stars[room + '/' + event] ?? 0, following = eventIds.find(id => !progress.stars[room + '/' + id])
+  // How far a lost try got, beside the furthest so far.
+  const key = room + '/' + event, before = furthest.get(key), far = won ? undefined : got, percent = (share: number) => Math.round(share * 100)
+  if (far !== undefined) furthest.set(key, Math.max(before ?? 0, far))
+  const wayWords = far === undefined ? '' : `${percent(far)}% of the way there.` + (before === undefined ? '' : percent(far) > percent(before) ? ' Your furthest yet!' : ` Your furthest is ${percent(before)}%.`)
+  const way = far === undefined ? '' : `<div class="way" role="img" aria-label="${wayWords}"><i style="width:${percent(far)}%"></i>${before === undefined ? '' : `<b style="left:${percent(before)}%"></b>`}</div>`
+  const shaves = close ? `${close} near ${close === 1 ? 'miss' : 'misses'}.` : ''
   const onward = found && won ? 'See the photo' : firstBoss ? 'Go on' : opened ? 'See the house' : following && won ? 'Next: ' + events[room][following].name : won ? 'House' : 'Try again'
-  show(`<div class="column result"><h2>${won ? events[room][event].name : 'So close'}</h2>${stars(won)}${found ? tornPhoto(lastSummerPhoto, found) : ''}<p>${line}</p>${best > won && won ? `<p class="soft">Your best here is ${best} stars.</p>` : ''}
+  show(`<div class="column result"><h2>${won ? events[room][event].name : lostTitle(far)}</h2>${stars(won)}${found ? tornPhoto(lastSummerPhoto, found) : ''}<p>${line}</p>${way}${wayWords || shaves ? `<p class="soft">${[wayWords, shaves].filter(Boolean).join(' ')}</p>` : ''}${best > won && won ? `<p class="soft">Your best here is ${best} stars.</p>` : ''}
     ${opened ? `<p><b>A door has opened: the ${door.name}.</b></p>` : ''}${bag ? '<p>There’s an open shopping bag by the door, too. The Supermarket is on the map.</p>' : ''}${!won && helped(progress, room, event) && event === 'boss' ? `<p class="soft">From now on ${easier[room]}, for two stars at most.</p>` : ''}
     <button type="button" class="go" id="on">${onward}</button><div class="row">${won || opened ? '<button type="button" class="plain" id="again">Again</button>' : ''}<button type="button" class="plain" id="card">${own.name}</button></div></div>`, true)
-  const go = () => firstBoss ? comic(ending, () => room === 'garden' ? comic('ending', () => comic('loft', house)) : house()) : opened ? house() : !won ? play(event) : following ? begin(following) : house()
+  const go = () => firstBoss ? comic(ending, () => room === 'garden' ? comic('ending', () => comic('loft', house)) : house()) : opened ? house() : !won ? play(event, true) : following ? begin(following) : house()
   on('#on', () => found && won ? comic('desk/task', go, true) : go())
-  on('#again', () => play(event))
+  on('#again', () => play(event, true))
   on('#card', card)
+  // Enter or the space bar goes on, or straight back in.
+  screen.querySelector<HTMLElement>('#on')?.focus({ preventScroll: true })
 }
 
 /** Last summer's final. It has a page to itself: the Garden is a room like any other, and a phone should hold only one. */

@@ -79,6 +79,7 @@ export function beeLine(table: Table): Rule & { jars(): readonly Jar[]; swarm():
       sweep(table, 330)
     },
     outcome: () => life.over() ? { stars: 0, line: 'Stung once too often. Spill the honey!' } : ended > 1.1 ? { stars: life.stars(), line: life.lost ? `The bees have gone home. ${count(life.lost, 'sting')}.` : 'Not one sting!' } : undefined,
+    done: () => clamp(table.along() / course.length, 0, 1),
     hud: () => `Honey ${spilt} of ${jars.length} · ${Math.max(0, Math.round((course.length - table.along()) / 545))} m · ` + count(life.left(), 'life').replace('lifes', 'lives'),
     things: () => Array.from({ length: 22 }, (_, i): Thing => {
       const a = i * 2.39996, s = Math.sin, buzz = time * (3 + i % 5 * .5)

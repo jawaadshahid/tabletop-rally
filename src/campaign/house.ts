@@ -8,12 +8,12 @@ export type Room = { id: CourseId; name: string; hour: number; rival: string; bo
 
 export const rooms: readonly Room[] = [
   { id: 'bedroom', name: 'Bedroom', hour: 7, rival: 'Button', boss: 'The sleeping giant' },
-  { id: 'nursery', name: 'Nursery', hour: 8, rival: 'Wobble', boss: 'The baby' },
+  { id: 'nursery', name: 'Nursery', hour: 8, rival: 'Wobble', boss: 'Nap time' },
   { id: 'bathroom', name: 'Bathroom', hour: 9, rival: 'Socks', boss: 'The big wave' },
   { id: 'desk', name: 'Study', hour: 10, rival: 'Scuff', boss: 'The cat' },
-  { id: 'games', name: 'Games Room', hour: 11, rival: 'Domino', boss: 'The domino rally' },
+  { id: 'games', name: 'Games Room', hour: 11, rival: 'Domino', boss: 'Snookered' },
   { id: 'living', name: 'Living Room', hour: 12, rival: 'Teacup', boss: 'The floor is lava' },
-  { id: 'kitchen', name: 'Kitchen', hour: 13, rival: 'Crumbs', boss: 'The dinner rush' },
+  { id: 'kitchen', name: 'Kitchen', hour: 13, rival: 'Crumbs', boss: 'Dinner rush' },
   { id: 'garage', name: 'Garage', hour: 14, rival: 'Dusty', boss: 'The robot vacuum' },
   { id: 'garden', name: 'Garden', hour: 15, rival: 'Sprout', boss: 'The mower' },
 ]
@@ -97,3 +97,6 @@ export function record(progress: Progress, room: CourseId, event: EventId, stars
   } else progress.lost[name] = (progress.lost[name] ?? 0) + 1
   return openRooms(progress).length > open
 }
+
+/** What a lost try is called, by how much of it was done, 0 to 1: only one that nearly made it was close. */
+export const lostTitle = (got?: number) => got === undefined || got < .4 ? 'Not this time' : got < .8 ? 'Getting there' : 'So close'

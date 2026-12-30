@@ -7,6 +7,7 @@ import type { Controls } from '../driving.ts'
 import { games } from '../games/games-course.ts'
 import { count, down, hop, random } from './rules.ts'
 import type { Mark, Rule, Spot, Table, Thing } from './rules.ts'
+import { closeCall, nearMiss } from './near-miss.ts'
 
 const { pool } = games.hazards, inner = games.track.colliders.filter(({ name }) => name === 'Cushion')
 /** The cloth between the cushions, and the six pockets. */
@@ -81,6 +82,8 @@ export function poolBoss(table: Table): Rule {
   }
   const shot = { heading: 0, stage: 'aim' as 'aim' | 'lock' | 'roll', since: -1.2 }
   let plan: Foreseen = { way: [] }, hits = 0, potted = 0, left = poolRules.clock, struck = false, guided = false, ended = -1, asked: Controls | undefined, thisShot = 0
+  /** The cue ball has come this near without touching, and that has been counted. */
+  let near = false, counted = false
   const cue = () => balls[0], over = () => hits >= most, part = () => potted / Math.max(1, poolRules.balls - 1), timed = ([first, last]: number[]) => (first + (last - first) * Math.min(1, part())) * (table.ease ? 1.25 : 1)
   const turn = (to: typeof shot.stage) => { shot.stage = to; shot.since = 0 }
 
@@ -153,6 +156,10 @@ export function poolBoss(table: Table): Rule {
       car.vy = vy * .22
       table.moment('grab')
       table.say(over() ? '' : most - hits > 1 ? `Hit! ${most - hits} lives left.` : 'Hit! Last life.', 2)
+    } else if (!struck && !counted && !ball.gone && fast > 140 && down(car)) {
+      // Past the car within a whisker, and on its way.
+      if (gap < r + nearMiss.within) near = true
+      else if (near) { counted = true; closeCall(car, table.moment) }
     }
     return moving
   }
@@ -216,7 +223,7 @@ export function poolBoss(table: Table): Rule {
         } else if (shot.since >= timed(poolRules.locks)) {
           from = { x: cue().x, y: cue().y }
           Object.assign(cue(), { vx: Math.cos(shot.heading) * poolRules.shot, vy: Math.sin(shot.heading) * poolRules.shot })
-          struck = guided = false
+          struck = guided = near = counted = false
           turn('roll')
           table.moment('bang')
         }
@@ -231,6 +238,7 @@ export function poolBoss(table: Table): Rule {
     outcome: () => over() && ended > 1.4 ? { stars: 0, line: `Snookered, with ${count(poolRules.balls - potted, 'ball')} still to pot.` }
       : potted >= poolRules.balls && ended > 1.4 ? { stars: 3 - Math.min(2, hits), line: hits ? `Table cleared. Hit ${hits === 1 ? 'once' : hits === 2 ? 'twice' : hits + ' times'}.` : 'Table cleared, and not a scratch on you!' }
       : left ? undefined : { stars: 0, line: `Time. ${count(poolRules.balls - potted, 'ball')} still on the table.` },
+    done: () => Math.min(1, potted / poolRules.balls),
     hud: () => `Potted ${potted} of ${poolRules.balls} · ${most - hits === 1 ? '1 life' : most - hits + ' lives'}`,
     clock: () => left,
     camera: () => view,

@@ -10,6 +10,7 @@ import type { BabyAct, BabyLife, BabyPlace, BabySpec } from '../nursery/baby.ts'
 import { nursery } from '../nursery/nursery-course.ts'
 import type { trackRace } from '../../server/garage-race.ts'
 import type { Mark, Outcome, Rule, Spot, Thing } from './rules.ts'
+import { closeCall, justMissed } from './near-miss.ts'
 
 const { pit, baby: crib } = nursery.hazards, metre = 545, floor = 0
 
@@ -96,7 +97,7 @@ export type BossTable = {
   napping(): boolean; lull(): number | undefined
   sides: { side: string; sample: number }[]
   strikes(): number; allowed: number; strike(): void
-  moment(name: 'take' | 'grab' | 'good' | 'warn' | 'bang' | 'giggle' | 'clunk' | 'yawn' | 'lap'): void
+  moment(name: 'take' | 'grab' | 'good' | 'warn' | 'bang' | 'giggle' | 'clunk' | 'yawn' | 'lap' | 'close'): void
   say(text: string, seconds?: number): void
 }
 export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allowed, strike, moment, say }: BossTable) {
@@ -105,6 +106,10 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
   let stage: Stage = 'crib', t = 0, clock = 0, spare = 0, wait = 1, thrown = 0, drowsy = false, over: Outcome | undefined
   const flying: (Spot & { lands: number; off: number; sample: number; kind: Thing['kind']; from: Spot; hit?: boolean })[] = []
   const to = (next: Stage) => { stage = next; t = 0 }
+  /** How far through it all the car has been: a lap under the crib, a lap to the pit, the pacifier, and out. */
+  const began = me.sample
+  let reached = 0
+  const through = () => ({ crib: .3 * Math.min(1, wrap(me.sample - began) / n), freeing: .3, loose: .35, trapped: .45, pit: .5 + .1 * Math.min(1, found / lucky) + (has ? .15 : 0), caught: reached, asleep: .85, out: 1 })[stage]
 
   // ---------------------------------------------------------------- the pit
   const gates = [babyRules.entry, babyRules.exit].map(at => course.pose(at))
@@ -218,6 +223,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       if (toy.hit !== undefined || clock < toy.lands) continue
       toy.hit = car.phase !== 'crashed' && clock > spare && Math.abs(car.z - toy.z) < 40 && Math.hypot(car.x - toy.x, car.y - toy.y) < toys.radius
       moment('bang')
+      if (!toy.hit && clock > spare && justMissed(car, toy, toys.radius)) closeCall(car, moment)
       if (!toy.hit) continue
       spare = clock + babyRules.mercy
       car.vx *= .35
@@ -343,6 +349,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     step() {
       clock += fixedStep
       t += fixedStep
+      reached = Math.max(reached, through())
       const { car } = me
       if (stage === 'crib') {
         throwing(car)
@@ -365,6 +372,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       }
     },
     outcome: () => over,
+    done: () => reached,
     hud: () => stage === 'crib' ? `Lap 1 of 2 · ${Math.max(0, allowed - strikes())} hits left` : stage === 'pit' ? has ? 'Give the baby its pacifier' : `Find the pacifier · ${found} dug up` : stage === 'asleep' ? 'Get out of the pit' : 'Last lap',
     things, marks,
     threat: () => stage === 'pit' ? { ...where(), z: 0 } : undefined,

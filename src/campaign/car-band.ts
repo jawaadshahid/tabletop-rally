@@ -79,6 +79,7 @@ export function carBand(table: Table): Rule {
       const share = hits / notes.length, stars = bandRules.stars.filter(least => share >= least).length
       return { stars, line: hits === notes.length ? 'Every note. The whole room sings along!' : `You played ${hits} of the ${notes.length} notes.` + (stars ? '' : ` You need ${Math.ceil(notes.length * bandRules.stars[0])}.`) }
     },
+    done: () => Math.min(1, hits / Math.ceil(notes.length * bandRules.stars[0])),
     hud: () => `${last === 'piano' ? 'Piano' : last === 'record' ? 'Record player' : 'Guitar'} · ${hits} of ${notes.length} notes`,
     clock: () => left,
     camera: () => onPiano() ? { x: piano.x + keyed / 2, y: -1480, z: piano.z, boundary: { width: 860, height: 640 } } : undefined,

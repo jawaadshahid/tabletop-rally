@@ -10,6 +10,7 @@ import { garageCourse } from '../garage/garage-physics.ts'
 import { living } from '../living/living-course.ts'
 import { count, down, hop, lives, random, signed } from './rules.ts'
 import type { Rule, Spot, Table } from './rules.ts'
+import { closeCall, lastMoment } from './near-miss.ts'
 
 export const lavaRules = {
   soaks: 2, /** Up the toboggan and on to the coffee table: how far round the lap that is, and how high. */ home: 604, up: 150,
@@ -78,6 +79,7 @@ export function lavaBoss(table: Table, pads: Pad[], triangles: Triangles): Rule 
   const harder = ([first, last]: number[], times: number) => first + (last - first) * Math.min(1, times / lavaRules.hardest)
   let wading = 0, times = 0, stage: 'calm' | 'warns' | 'hot' | 'drains' = 'calm', since = 0, long = 4.2, burnt = false, told = false
   const turn = (to: typeof stage, lasts: number) => { stage = to; since = 0; long = lasts }
+  const justInTime = lastMoment()
   const total = ((lavaRules.home - me.sample + course.n) % course.n) * per, home = () => table.along() > total - 200 && car.z > lavaRules.up && down(car)
   /** Lives left: the last of them is the one that must not be lost. */
   const left = () => life.allowed + 1 - life.lost, still = () => count(left(), 'life').replace('lifes', 'lives')
@@ -114,6 +116,8 @@ export function lavaBoss(table: Table, pads: Pad[], triangles: Triangles): Rule 
         if (pad.stood > bears) sink(pad, pad.sunk + fixedStep / sinks)
       }
       wading = stage === 'hot' && since > rises && down(car) && car.z < level - 2.5 ? wading + fixedStep : 0
+      // Up on something with no time to spare, or with the lava already coming.
+      if (justInTime(stage === 'warns' ? long - since : stage === 'hot' ? -since : Infinity, down(car) && car.z >= level - 2.5, stage === 'hot' && burnt)) closeCall(car, table.moment)
       if (burnt || wading < lavaRules.grace) return
       burnt = true
       life.lost++
@@ -123,6 +127,7 @@ export function lavaBoss(table: Table, pads: Pad[], triangles: Triangles): Rule 
       table.say(life.over() ? '' : left() > 1 ? `Ouch! Hot! ${still()} left.` : 'Ouch! Last life.', 2)
     },
     outcome: () => life.over() ? { stars: 0, line: 'Toast.' } : home() ? { stars: life.stars(), line: life.lost ? `You made it to the table. ${count(life.lost, 'burn')}.` : 'You never touched the lava!' } : undefined,
+    done: () => Math.max(0, Math.min(1, table.along() / total)),
     hud: () => (stage === 'warns' ? 'Get off the floor: ' + Math.ceil(long - since) : stage === 'hot' ? 'Stay up there!' : `${Math.max(0, Math.min(99, Math.round(table.along() / total * 100)))}% across`) + ' · ' + still(),
     marks: () => stage !== 'warns' ? [] : pads.filter(pad => !pad.sunk && ahead(pad) > -60 && ahead(pad) < 1300).map(({ x, y, z, kind }) => ({ x, y, z, radius: Math.max(...padSize[kind].slice(0, 2)) + 24, tone: 'ghost' })),
     lava: () => ({ cover: stage === 'warns' ? .16 * Math.min(1, since / long) ** 2 : stage === 'hot' ? Math.min(1, .16 + since / rises) : stage === 'drains' ? 1 - since / long : 0, level: Math.max(3, height()), pads, at: { x: car.x, y: car.y, z: car.z } }),

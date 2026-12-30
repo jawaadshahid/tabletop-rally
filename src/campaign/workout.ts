@@ -122,6 +122,7 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
       const stars = workout.stars.filter(least => reps >= least).length
       return { stars, line: `${reps} reps of ${most}.` + (stars ? stars === 3 ? ' Personal best!' : '' : ` You need ${workout.stars[0]}.`) }
     },
+    done: () => Math.min(1, reps / workout.stars[0]),
     hud: () => `Reps ${reps} · ` + (running() ? 'Dodge the weights' : !swung && pads.some(pad => pad.state === 'ahead') ? 'Hit the pads' : !swung ? 'Mind the kettlebell' : 'Clear the plates'),
     clock: () => running() ? workout.belt - time : Math.max(0, workout.clock - time),
     weights: () => coming.filter(({ wait }) => wait <= 0).map(({ id, kind, look, ahead, aside, turn, fly }) => ({ id, kind, look, turn, heading: belt.heading, tip: fly * 5, ...at(ahead, aside, (fly ? Math.max(0, 210 * fly - 420 * fly * fly) : 0) - Math.max(0, -ahead) * 1.3) })),

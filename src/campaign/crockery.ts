@@ -3,6 +3,7 @@
 import { fixedStep } from '../driving.ts'
 import { count, down, hop, lives, random, signed } from './rules.ts'
 import type { Mark, Rule, Spot, Table } from './rules.ts'
+import { closeCall, justMissed } from './near-miss.ts'
 
 export type DishKind = 'plate' | 'bowl' | 'mug'
 /** `spin` and `lean` are how it is turned as it lands, in radians, and `turns` and `tips` how fast it does on the way. `edge` is where its rim comes down first. */
@@ -55,6 +56,7 @@ export function dinnerRush(table: Table): Rule & { crockery(): Crockery } {
         dish.age += fixedStep
         if (before >= dish.due || dish.age < dish.due) continue
         table.moment('smash')
+        if (justMissed(car, dish, rush.reach[dish.kind] * dish.scale)) closeCall(car, table.moment)
         if (car.phase === 'crashed' || Math.abs(car.z - dish.z) > 40 || Math.hypot(car.x - dish.x, car.y - dish.y) > rush.reach[dish.kind] * dish.scale) continue
         hop(car, .3, 170)
         life.lost++
@@ -64,6 +66,7 @@ export function dinnerRush(table: Table): Rule & { crockery(): Crockery } {
       while (dishes[0]?.age > dishes[0]?.due + rush.lies) dishes.shift()
     },
     outcome: () => life.over() ? { stars: 0, line: 'You’ve been served.' } : table.along() >= total ? { stars: life.stars(), line: life.lost ? `Service is over. ${count(life.lost, 'hit')}.` : 'Three courses and not a scratch!' } : undefined,
+    done: () => Math.max(0, Math.min(1, table.along() / total)),
     hud: () => rush.courses[course()] + ' · ' + count(life.left(), 'life').replace('lifes', 'lives') + ' left',
     marks: (): Mark[] => dishes.filter(({ age, due }) => age < due).map(({ x, y, z, age, due, kind, scale, heading, climb }) => ({ x, y, z, heading, climb, radius: rush.reach[kind] * scale + 26 * (1 - age / due), tone: age > due * .55 ? 'pounce' : 'ghost' })),
     crockery: () => ({ dishes, car }),

@@ -48,7 +48,8 @@ export type BuiltRoom = CourseId
 export type DirectRoom = 'bedroom' | 'nursery'
 type Collect = { what: string; clock: number; each?: number; count: number; stars: number[]; offs: number[]; /** Only the next two are lit. */ ordered?: boolean; /** One is lost for good every so many seconds, the first after `first`. */ lost?: { first: number; every: number } }
 export const rules = {
-  countdown: 3,
+  /** s before "go", and for somebody who is trying the same thing again straight away. */
+  countdown: 3, again: 2,
   /** Two laps, at about a minute each: this is played standing at a bus stop. */
   laps: 2,
   /** The rivals, and how quick each is: 1 never lifts (ai-driver.ts). The first is the room's own, the second always Ace. */
@@ -87,7 +88,7 @@ export const rules = {
 
 export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean }
 export type Result = { stars: number; line: string }
-export type Moment = Played | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam'
+export type Moment = Played | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam' | 'close'
 
 const wrap = (value: number, n: number) => ((value % n) + n) % n
 const plural = (count: number, one: string) => count + ' ' + one + (count === 1 ? '' : 's')
@@ -138,7 +139,8 @@ const { bed, phone } = bedroom.hazards
 export const onBed = (car: { x: number; y: number; z: number }) => car.z > bed.z - 30 && car.x > bed.x0 && car.x < bed.x1 && car.y > bed.y0 && car.y < bed.y1
 
 /** One try. Call `step` 120 times a second. `help` is for a driver who has lost three times running. */
-export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help: asked = false, ticket = false } = {}) {
+/** `again` is for somebody who has just lost this and is straight back in: the countdown is shorter. */
+export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help: asked = false, ticket = false, again = false } = {}) {
   const drawn = room === 'bedroom' || room === 'nursery' ? room : undefined, boss = event !== 'boss' ? undefined : room === 'nursery' ? 'baby' : room === 'bedroom' ? 'sleeper' : 'room'
   // Only the bosses have an easier way through, so only they cost a star for it.
   const help = asked && event === 'boss'
@@ -183,7 +185,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   // One of the nine pieces of the holiday ticket is at the edge of the road in every room of the house, until it is found.
   const hidden = ticket ? hidesTicket[room] : undefined, piece = hidden && lay(race.course.pose, n, hidden[0], 1, [hidden[1]])[0]
   const run = {
-    phase: 'countdown' as 'countdown' | 'running' | 'done', left: rules.countdown, time: 0,
+    phase: 'countdown' as 'countdown' | 'running' | 'done', left: again ? rules.again : rules.countdown, time: 0,
     /** s left of a task. */
     clock: task.clock, taken: 0,
     /** The most grabs there may be, and how many there have been. */
@@ -191,25 +193,28 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     /** How near the sleeper is to waking, 0 to 1, the loudest it has been, and whether the last lap's alarm is ringing. */
     noise: 0, loudest: 0, alarm: 'waiting' as 'waiting' | 'ringing' | 'stopped',
     result: undefined as Result | undefined,
+    /** Near misses in a boss: each fills the boost meter (near-miss.ts). */
+    close: 0,
     /** Something to tell the player, and for how many seconds. */
     said: undefined as { text: string; seconds: number } | undefined, found: false,
     state: race.garageState(),
     /** What has happened since they were last read, for the sounds, and what each car has run into. */
     moments: [] as Moment[], heard: [] as NonNullable<ReturnType<typeof race.garageState>['hits']>,
   }
+  const tell = (name: Moment) => { if (name === 'close') run.close++; run.moments.push(name) }
   // How far the player has come by the road, in units, however the lap is counted. Going back counts backwards.
   const per = race.course.length / n, from = me.sample
   let came = 0, before = from
   rule = event === 'race' || collects[room] && event === 'task' ? undefined : roomRules[`${room}/${event}`]?.({
     race, seed, ease: help, per, water: () => run.state.water, support, bathroom: water, air, pads: pads && { pads, triangles },
     along: () => came * per, place: units => race.course.pose(wrap(from + units / per, n)), lap: () => Math.max(0, Math.floor((came * per + 60) / race.course.length)),
-    moment: name => run.moments.push(name), say: (text, seconds = 2) => { run.said = { text, seconds } },
+    moment: tell, say: (text, seconds = 2) => { run.said = { text, seconds } },
   })
   if (boss === 'baby') rule = tot = babyBoss({
     race, seed, ease: help, sides, allowed: run.allowed, strikes: () => run.grabs, strike: () => { run.grabs++ },
     napping: () => { const { clock, baby } = hazards!.nursery!; return baby().actAt(clock.time).act.kind === 'nap' },
     lull: () => { const { clock } = hazards!.nursery!, last = clock.lulls.at(-1); return last === undefined ? undefined : clock.time - last },
-    moment: name => run.moments.push(name), say: (text, seconds = 2) => { run.said = { text, seconds } },
+    moment: tell, say: (text, seconds = 2) => { run.said = { text, seconds } },
   })
   if (rule?.rogue) run.state.rogue = rule.rogue()
   let riding: string | undefined, laps = 0, stirred = false, upTo = 0, shredded = 0
@@ -223,6 +228,10 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     return laps + (gate === 0 && ahead > .5 ? ahead - 1 : ahead)
   }
   const position = () => 1 + rivals.filter(({ slot, home }) => home || far(slot) > far(0)).length
+  /** How much of it is done, 0 to 1, for whoever is told that they lost. Nobody loses a race, so it has none. */
+  const done = () => event === 'race' ? undefined : collects[room] && event === 'task' ? Math.min(1, run.taken / task.stars[0]) : rule ? rule.done?.()
+    // Once they are up it is the way to the line that counts.
+    : fled ? Math.max(0, Math.min(1, (far(0) - fled.from) / Math.max(.01, fled.to - fled.from))) : boss === 'sleeper' ? Math.max(0, Math.min(1, far(0) / rules.laps)) : undefined
 
   function finish(stars: number, line: string) {
     run.phase = 'done'
@@ -264,9 +273,10 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     if (run.noise > .6 !== stirred) { stirred = !stirred; if (stirred) run.moments.push('stir') }
   }
   /** They get up, and are after the car until it is over the line. */
-  let awake: Giant | undefined
+  let awake: Giant | undefined, fled: { from: number; to: number } | undefined
   function wake() {
     const { car } = me, come = far(0), next = Math.ceil(come), goal = Math.min(rules.laps, next - come < giantRules.least ? next + 1 : next)
+    fled = { from: come, to: goal }
     run.alarm = 'stopped'
     run.moments.push('awake')
     awake = giant({
@@ -277,7 +287,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
         return { ...spot, z: support?.(spot.x, spot.y, spot.z + 60, 90)?.height ?? spot.z }
       },
       left: () => Math.max(0, goal - far(0)) * race.course.length, home: () => me.laps >= goal,
-      moment: name => run.moments.push(name), say: (text, seconds = 2) => { run.said = { text, seconds } },
+      moment: tell, say: (text, seconds = 2) => { run.said = { text, seconds } },
     })
   }
   const alarmFrom = room === 'bedroom' ? race.course.locate((bed.x0 + bed.x1) / 2 - 300, -1160, 0).sample : 0
@@ -335,6 +345,6 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   const cars = (): (GarageCar | undefined)[] => [me.car, ...[1, 2, 3].map(slot => rivals.find(rival => rival.slot === slot && !rival.home) && race.driver(slot).car)]
   /** The next thing on the road to collect. */
   const next = () => pickups.filter(pickup => pickup.shown && !pickup.taken).map(pickup => ({ ...pickup, ahead: wrap(pickup.sample - me.sample + 6, n) })).sort((a, b) => a.ahead - b.ahead)[0] ?? rule?.goal?.()
-  return { get giant() { return awake }, room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far }
+  return { get giant() { return awake }, room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far, done }
 }
 export type CampaignEvent = ReturnType<typeof campaignEvent>

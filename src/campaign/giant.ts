@@ -6,6 +6,7 @@ import { bedroom } from '../bedroom/bedroom-course.ts'
 import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
 import { fixedStep } from '../driving.ts'
 import type { Mark, Outcome, Spot } from './rules.ts'
+import { closeCall, justMissed } from './near-miss.ts'
 
 export const giantRules = {
   /** s of watching them sit up, while the car waits; then s until they are on their feet, which is the driver's start on them. */
@@ -29,7 +30,7 @@ type Table = {
   ahead(units: number): Spot
   /** units left to the line they have to reach, and whether they are over it. */
   left(): number; home(): boolean
-  moment(name: 'stomp' | 'slam' | 'grab' | 'warn' | 'yawn'): void
+  moment(name: 'stomp' | 'slam' | 'grab' | 'warn' | 'yawn' | 'close'): void
   say(text: string, seconds?: number): void
 }
 
@@ -250,6 +251,7 @@ export function giant({ car, ease, support, ahead, left, home, moment, say }: Ta
         going.done = true
         moment('slam')
         if (car.phase !== 'crashed' && !covered(car) && Math.abs(car.z - going.spot.z) < 60 && Math.hypot(car.x - going.spot.x, car.y - going.spot.y) < grab.radius) seize()
+        else if (!covered(car) && justMissed(car, going.spot, grab.radius, 60)) closeCall(car, moment)
       }
       if (stage === 'after' && going.t > grab.warns + grab.lies) { going = undefined; rests = ease ? grab.eased : grab.rests }
     } else if ((rests -= fixedStep) <= 0 && !hidden && car.phase !== 'crashed' && off < reaches(car.z)) {

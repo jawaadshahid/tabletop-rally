@@ -9,7 +9,8 @@ import { babyRules } from '../src/campaign/baby-boss.ts'
 import { pace, sharpness } from '../src/campaign/care.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
 import { covered } from '../src/campaign/giant.ts'
-import { bossFaced, eventIds, hidesTicket, ticketsFound, tripOpen, trips, helpAfter, helped, hourNow, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
+import { bossFaced, eventIds, hidesTicket, ticketsFound, tripOpen, trips, helpAfter, helped, hourNow, lostTitle, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
+import { closeCall, justMissed, lastMoment, narrowEscapes, nearMiss } from '../src/campaign/near-miss.ts'
 import { acts, lastScene, lastStraight, straight } from '../src/campaign/last-straight.ts'
 import { openingRace } from '../src/campaign/opening.ts'
 import { aiDriver } from '../server/ai-driver.ts'
@@ -590,4 +591,103 @@ test('dinner rush sends down plates, bowls and mugs, each lands where its ring w
   }
   assert.deepEqual([...kinds].sort(), ['bowl', 'mug', 'plate'])
   assert.ok(fallen.size > 20)
+})
+
+test('a near miss is one that only just missed, and it fills a quarter of the boost meter', () => {
+  const car = { x: 0, y: 0, z: 0, phase: 'surface', charge: .5 }, told = [], reach = 36
+  // Something that lands: inside its reach is a hit, and a car's length and a half beyond it is nothing at all.
+  assert.equal(justMissed(car, { x: reach - 1, y: 0, z: 0 }, reach), false)
+  assert.equal(justMissed(car, { x: reach + nearMiss.within - 1, y: 0, z: 0 }, reach), true)
+  assert.equal(justMissed(car, { x: reach + nearMiss.within + 1, y: 0, z: 0 }, reach), false)
+  assert.equal(justMissed({ ...car, phase: 'crashed' }, { x: reach + 5, y: 0, z: 0 }, reach), false, 'a wreck has had enough')
+  assert.equal(justMissed(car, { x: reach + 5, y: 0, z: 90 }, reach), false, 'on the shelf above')
+  closeCall(car, name => told.push(name))
+  assert.deepEqual([car.charge, told], [.5 + nearMiss.charge, ['close']])
+  for (let i = 0; i < 4; i++) closeCall(car, () => {})
+  assert.equal(car.charge, 1, 'and no more than full')
+
+  // What follows the car has it at 34 units: a second for each step here.
+  const escaped = narrowEscapes(34), gaps = steps => steps.map(([gap, caught = false, seconds = 1]) => escaped(gap, caught, seconds))
+  assert.deepEqual(gaps([[400], [200], [150]]), [false, false, false], 'it was never near')
+  assert.deepEqual(gaps([[60], [100], [130], [300]]), [false, false, true, false], 'near, then left behind: once')
+  assert.deepEqual(gaps([[60], [130]]), [false, false], 'not again so soon')
+  assert.deepEqual(gaps([[60, false, 5], [20, true], [300]]), [false, false, false], 'caught is not a near miss')
+  assert.deepEqual(gaps([[60, false, 5], [200], [300]]), [false, false, false], 'nor is one that dropped back by itself')
+  assert.deepEqual(gaps([[60, false, 5], [95], [128]]), [false, false, true])
+
+  // A floor that turns: the seconds until it does, and whether the car is dry.
+  const calls = steps => { const inTime = lastMoment(); return steps.map(([left, dry, caught]) => inTime(left, dry, caught)) }
+  assert.deepEqual(calls([[2, false], [.5, false], [.2, true], [.1, true], [-.3, true]]), [false, false, true, false, false], 'up with a fifth of a second to go, once')
+  assert.deepEqual(calls([[2, false], [1, true], [.5, true], [-.2, true]]), [false, false, false, false], 'in good time')
+  assert.deepEqual(calls([[2, false], [.5, false], [-.1, false, true], [-.3, true]]), [false, false, false, false], 'caught')
+  assert.deepEqual(calls([[2, false], [.5, false], [-.4, true]]), [false, false, true], 'still in the air as it turned, and down dry')
+  assert.deepEqual(calls([[2, false], [.5, false], [-2, true]]), [false, false, false], 'long after')
+})
+
+test('near misses happen in the bosses: each is counted, puts the boost up, and a car that only sits there gets none', () => {
+  /** Plays it, and says how many there were. */
+  function shaves(game, drive, seconds = 300) {
+    let close = 0
+    for (let k = 0; k < seconds * 120 && game.run.phase !== 'done'; k++) {
+      const had = game.me.car.charge ?? 1
+      game.step(drive())
+      const now = game.run.moments.splice(0).filter(moment => moment === 'close').length
+      if (now) assert.ok(game.me.car.charge >= Math.min(1, had + nearMiss.charge * now) - .01, 'the boost goes up')
+      close += now
+    }
+    assert.equal(game.run.close, close)
+    const done = game.done()
+    assert.ok(done >= 0 && done <= 1, 'how far it got is a share of the way')
+    return close
+  }
+  // Crockery, a thrown toy, the cue ball, the lava, the tide, tins and the cat: the game's own driver cuts some of them fine.
+  for (const [name, seed, driver] of [['kitchen/boss', 3], ['nursery/boss', 3], ['games/boss', 1], ['living/boss', 2], ['beach/boss', 3], ['supermarket/boss', 3], ['desk/boss', 3, { pace: .8 }]]) {
+    const [room, event] = name.split('/'), game = campaignEvent(room, event, { seed })
+    assert.ok(shaves(game, campaignPilot(game, driver)) >= 1, name)
+  }
+  // The wave nearly has a slow driver, who gets away with it.
+  const slow = campaignEvent('bathroom', 'boss', { seed: 1 })
+  assert.ok(shaves(slow, campaignPilot(slow, { pace: .7 })) >= 2)
+  assert.ok(slow.run.result.stars >= 1)
+  const parked = campaignEvent('bathroom', 'boss', { seed: 1 })
+  assert.equal(shaves(parked, () => idle), 0, 'being caught is not a near miss')
+  // The giant's hand comes down beside a driver who never looks.
+  const woken = campaignEvent('bedroom', 'boss', { seed: 3 }), lead = campaignPilot(woken)
+  while (woken.run.time < 6) woken.step(lead())
+  woken.run.noise = 1.05
+  assert.equal(shaves(woken, campaignPilot(woken, { careless: true })), 1)
+  assert.equal(woken.run.result.stars, 0)
+  assert.ok(woken.done() > 0 && woken.done() < .8, 'caught part of the way to the line')
+})
+
+test('whoever loses is told how far they got, and is back in after a shorter countdown', () => {
+  assert.deepEqual([undefined, 0, .39, .4, .79, .8, 1].map(lostTitle), ['Not this time', 'Not this time', 'Not this time', 'Getting there', 'Getting there', 'So close', 'So close'])
+  // Run down by the trolley a third of the way round: a car that never moves has got nowhere.
+  const parked = campaignEvent('supermarket', 'boss', { seed: 2 })
+  for (let k = 0; k < 120 * 120 && parked.run.phase !== 'done'; k++) parked.step(idle)
+  assert.equal(parked.run.result.stars, 0)
+  assert.ok(parked.done() < .5, parked.done().toFixed(2))
+  // A task with things to collect is measured against what earns its first star.
+  const bubbles = campaignEvent('nursery', 'task', { seed: 2 })
+  assert.equal(bubbles.done(), 0)
+  bubbles.run.taken = rules.bubbles.stars[0] / 2
+  assert.equal(bubbles.done(), .5)
+  // Nobody loses a race.
+  assert.equal(campaignEvent('bedroom', 'race').done(), undefined)
+
+  const count = options => { const game = campaignEvent('bathroom', 'boss', options), heard = []; for (let k = 0; k < 4 * 120 && game.run.phase === 'countdown'; k++) { game.step(idle); heard.push(...game.run.moments.splice(0)) } return [game.run.time > 0, heard.filter(name => name === 'beep' || name === 'go')] }
+  assert.deepEqual(count({}), [true, ['beep', 'beep', 'go']])
+  assert.deepEqual(count({ again: true }), [true, ['beep', 'go']])
+  assert.ok(rules.again < rules.countdown)
+})
+
+test('the words match the rules: doors name the boss as its card does, and air hockey says what the clock is for', () => {
+  const page = read('../src/campaign/campaign-page.ts'), hockey = read('../src/campaign/hockey.ts')
+  for (const room of [...rooms, ...trips]) assert.ok(page.includes(`boss: { name: '${room.boss}'`), room.name + ': ' + room.boss)
+  assert.match(page, /first to three goals, or ahead when the clock runs out/)
+  assert.match(hockey, /or ahead when time is up/)
+  assert.match(hockey, /Next goal wins/)
+  // Things to collect are counted against all there are, with what is needed beside it until that is done.
+  assert.match(page, /run\.taken \+ ' of ' \+ collect\.count/)
+  assert.doesNotMatch(page, /' of ' \+ collect\.stars\[0\]/)
 })
