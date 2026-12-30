@@ -10,6 +10,7 @@ import { carMenu, savedCar } from '../garage/car-menu.ts'
 import { courseMap } from '../garage/course-map.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
 import { follow, followerOf } from '../office/office-camera.ts'
+import { heldWords } from '../room-protocol.ts'
 import { beach, beachSession } from './beach-course.ts'
 import { beachRenderer } from './beach-render.ts'
 
@@ -39,7 +40,7 @@ const write = (element: Element, text: string) => { if (element.textContent !== 
 
 async function start() {
   // ?at=<0 to 1> starts part of the way round the lap, to look at one place; ?clock=<0 to 24> starts the hazards at that second,
-  // ?squirt=<n> and ?peck=<n> say which of their spots the razor clam and the gull are at,
+  // ?squirt=<n> and ?peck=<n> say which of their spots the razor clam and the gull are at, and ?jelly=<n> the jellyfish,
   // and ?hold keeps everything still there. ?look=<x,y> stands the camera over that spot of the plan, in metres, and ?zoom=<.2 to 4> goes
   // closer or further off, and ?bare takes the lap clock and the buttons out of the picture.
   const asked = new URLSearchParams(location.search), at = Number(asked.get('at')), hold = asked.has('hold')
@@ -50,6 +51,7 @@ async function start() {
   if (at > 0 && at < 1) session.startAt(at)
   session.hazards.clock.time = Number(asked.get('clock')) % 24 || 0
   if (asked.has('squirt')) session.hazards.clock.squirts = [Number(asked.get('squirt')), -1]
+  if (asked.has('jelly')) session.hazards.clock.jelly = Number(asked.get('jelly'))
   if (asked.has('peck')) session.hazards.clock.gull = [Number(asked.get('peck')), -1]
   const { draw, setCar } = await beachRenderer(canvas, [chosen], session)
   const menu = carMenu(chosen, model => setCar(0, model)), toggle = find<HTMLButtonElement>('#car-toggle')
@@ -101,6 +103,7 @@ async function start() {
     write(find('#best-lap'), best === undefined ? '' : 'Best ' + clock(best))
     write(status, car.phase === 'crashed' ? 'Recovering to the last safe section…'
       : session.skipped.missed ? 'You skipped ' + session.skipped.missed + ', so you’re back where you left the road.'
+      : car.caught ? heldWords
       : missed ? 'Lap didn’t count. Missed ' + missed + '.'
       : lost ? 'Off the course. Use Recover to get back on.' : lap !== undefined && time < 2.5 ? 'Lap complete · ' + clock(lap) : '')
   }
