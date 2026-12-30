@@ -265,7 +265,7 @@ export async function beachRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
       node.enabled = !fallen
       place(node, x, y, z0, heading)
     }
-    things(clock, seen)
+    things(clock, poses)
     const heard = mine === undefined ? seen.length === 1 ? seen[0] : undefined : poses[mine]
     sounds(clock, view, heard && grounded(heard) ? heard : undefined)
     camera.camera!.fov = trackFov(w, h, shared ?? false, effect?.zoom)

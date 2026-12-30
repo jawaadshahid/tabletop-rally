@@ -2,7 +2,7 @@ import { savedCar } from './garage/car-menu.ts'
 import type { GarageCarModel } from './garage/cars.ts'
 import { fixedStep } from './driving.ts'
 import { downloadAhead } from './download.ts'
-import { skippedWords } from './room-protocol.ts'
+import { heldWords, skippedWords } from './room-protocol.ts'
 import { stuckHint } from './stuck-hint.ts'
 import { followGarageCar } from './garage/garage-camera.ts'
 import { finishLoading, loadingStage } from './loading-screen.ts'
@@ -220,7 +220,7 @@ const adapters = {
       },
       timing() {
         const { time, best, last, lost } = session.frame(), skipped = session.skipped.missed
-        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : undefined }
+        return { time, best, last, lost, hint: skipped ? skippedWords(skipped) : car.caught ? heldWords : undefined }
       },
     }
   },

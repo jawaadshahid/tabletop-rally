@@ -51,7 +51,7 @@ interface Player extends PlayerState, LapProgress {
   steeringProbe?: number
   inputExpires: number
   /** A computer driver: nobody is connected, and the room works its controls. `mind` is made for the track it last drove. */
-  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk']; use?: CarriedKind }
+  ai?: { seed: number; pace: number; mind?: AiDriver; on?: Room['desk']; use?: CarriedKind; caught?: number }
 }
 
 /** How quick each computer driver is, by how many there are: 1 is as fast as one can go without boost. With three there is one to
@@ -141,6 +141,9 @@ function followed(car: Player['car'], other: Player['car']) {
   return back > 60 && back < 400 && Math.abs(dy * Math.cos(car.heading) - dx * Math.sin(car.heading)) < 70 && Math.abs((other.z ?? 0) - (car.z ?? 0)) < 20
 }
 
+/** Steps, at 120 a second, before the quickest computer driver boosts out of something's hold. */
+const caughtOn = 84
+
 /** What a computer driver does with its controls this step: it drives in a race, and sits on the grid in the lobby. */
 function computerControls(room: Room, player: Player, racing: boolean, others: Array<Player['car']>) {
   const ai = player.ai!
@@ -161,7 +164,11 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
       slick: () => others.some(car => car !== player.car && followed(player.car, car)) }
     ai.use = ai.use ? undefined : carried.find(kind => suits[kind]())
     // A supercharged boost is for the straights.
-    const boost = !!desk.driver(player.slot).car.supercharge && controls.gas && Math.abs(controls.steering ?? 0) < .1
+    const { car } = desk.driver(player.slot)
+    // Something has hold of it: the Beach's jellyfish. It boosts out of that, as a person would, once it has seen what is up.
+    ai.caught = car.caught ? (ai.caught ?? 0) + 1 : 0
+    if (ai.caught > caughtOn / ai.pace) return { ...controls, gas: true, brake: false, boost: true }
+    const boost = !!car.supercharge && controls.gas && Math.abs(controls.steering ?? 0) < .1
     return { ...controls, ...(ai.use && { use: ai.use }), ...(boost && { boost }) }
   }
   ai.mind!.rest()

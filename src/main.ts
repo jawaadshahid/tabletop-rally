@@ -21,7 +21,7 @@ import { OnlineRoom } from './online-room.ts'
 import { RoomVoice } from './room-voice.ts'
 import type { RoomUpdate } from './online-room.ts'
 import type { RaceSetupCommand } from './room-protocol.ts'
-import { driverNameLimit, isDriverOut, parseDriverName, raceLaps, startingLivesFor, maxStartingLives, maxDrivers, roomCodePattern } from './room-protocol.ts'
+import { driverNameLimit, heldInRoom, isDriverOut, parseDriverName, raceLaps, startingLivesFor, maxStartingLives, maxDrivers, roomCodePattern } from './room-protocol.ts'
 import './style.css'
 import './garage/garage-ui.css'
 import './menus.css'
@@ -966,7 +966,8 @@ class RaceView {
         lastRoomUpdate = update
         const driving = update.snapshot && !update.reconnecting
         const skipped = update.snapshot?.garage?.skipped?.[update.slot ?? 0]
-        this.status.textContent = driving && !skipped ? '' : update.message ?? ''
+        const held = heldInRoom(update.snapshot?.garage, update.slot ?? 0)
+        this.status.textContent = driving && !skipped && !held ? '' : update.message ?? ''
       }, undefined, soloCourse, gameplayViewport, rtt, jitter)
       finishLoading()
     } else if (!roomCode) {
