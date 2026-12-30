@@ -162,6 +162,8 @@ export const skippedWords = (what: string) => what === 'leap' ? 'Your jump canâ€
 
 /** Told to a driver whom the Beach's jellyfish has hold of: src/beach/beach-motion.ts keeps a bit for each driver's place. */
 export const heldWords = 'Grabbed! Boost to break free.'
+/** ...and to one who carries something that would do it as well. */
+export const heldArmedWords = 'Grabbed! Boost or use your power-up.'
 export const heldInRoom = (garage: GarageMotion | undefined, slot: number) => !!((garage?.beach?.[10] ?? 0) >> slot & 1)
 
 export interface RoomSnapshot {

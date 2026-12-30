@@ -11,6 +11,7 @@ import { beachBetween, packBeach } from '../src/beach/beach-motion.ts'
 import { beachSounds } from '../src/beach/beach-sounds.ts'
 import { presses, pressing } from '../src/beach/beach-press.ts'
 import * as h from '../src/beach/hazards.ts'
+import { powerUpKinds } from '../src/power-ups.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 import { garageCar } from '../src/garage/garage-physics.ts'
 import { courses } from '../src/courses.ts'
@@ -214,7 +215,7 @@ test('there is room to pass the jellyfish along the top of the road, wherever th
     assert.ok(it.y > track.points[i][1], 'it lies on the side the sea is on')
     assert.ok(it.y - spec.jelly.reach - 24 > track.points[i][1] - edges[i], 'a car fits by on the road')
   }
-  assert.equal(grabbed({ up: 135 }).at, undefined)
+  assert.equal(grabbed({ up: 158 }).at, undefined)
 })
 
 test('the jellyfish comes for whoever drives along the water’s edge', () => {
@@ -244,6 +245,51 @@ test('in a room everyone is told whom the jellyfish has hold of, until they boos
   assert.deepEqual(held(), [], 'a car out of the race is let go')
 })
 
+/** Four cars in a room, all in the jellyfish's hold with no boost left. The second has first been to fetch a power-up, if one is named. */
+function fourHeld(kind) {
+  const race = beachRace(3), drivers = [0, 1, 2, 3].map(slot => race.join(slot)), spot = spec.jelly.spots[0]
+  const go = (controls = {}) => race.step([0, 1, 2, 3].map(slot => ({ slot, controls: { ...idle, ...controls[slot] } })), true, true)
+  const held = () => { const { beach } = race.garageState(); return [0, 1, 2, 3].filter(slot => heldInRoom({ beach }, slot)) }
+  race.usePowerUps()
+  if (kind) {
+    const { spots, holds } = race.garageState().pick, at = race.course.pose(spots[holds.indexOf(powerUpKinds.indexOf(kind))])
+    Object.assign(drivers[1].car, { x: at.x, y: at.y, z: at.z, heading: at.heading, vx: 0, vy: 0 })
+    go()
+    assert.deepEqual(race.carries(1), [kind])
+  }
+  while (race.garageState().beach[0] < h.jellyFrom - .05) {
+    for (const [slot, { car }] of drivers.entries()) Object.assign(car, { x: spot.x + [-100, 100, -60, 60][slot], y: spot.y + [-20, -20, -70, -70][slot], z: 0, vx: 0, vy: 0, heading: 0, phase: 'surface', charge: 0 })
+    go()
+  }
+  for (let k = 0; k < 24; k++) go()
+  return { drivers, go, held }
+}
+
+test('the jellyfish holds four cars at once', () => {
+  assert.deepEqual(fourHeld().held(), [0, 1, 2, 3])
+})
+
+for (const kind of ['slick', 'horn', 'jets']) test(`using the ${kind} shakes the jellyfish off with no boost left, and only for whoever used it`, () => {
+  const { drivers, go, held } = fourHeld(kind)
+  assert.deepEqual(held(), [0, 1, 2, 3])
+  for (let k = 0; k < 6; k++) go({ 1: { use: true } })
+  assert.deepEqual(held(), [0, 2, 3])
+  for (let k = 0; k < 60; k++) go()
+  assert.deepEqual(held(), [0, 2, 3], 'nor does it take them again at once')
+  assert.notEqual(drivers[1].car.phase, 'crashed')
+})
+
+test('the jellyfish crawls after a car that is nearly out of reach, and leaves the top of the road alone', () => {
+  const session = beachSession(false, () => .5), { car } = session.state, { clock } = session.hazards, it = spec.jelly.spots[3]
+  Object.assign(clock, { time: 1, jelly: 3 })
+  for (let k = 0; k < 120 * 2 && !car.caught; k++) {
+    Object.assign(car, garageCar(session.world, it.x + 330, it.y, 0, 0), { vx: 0, vy: 0 })
+    session.tick(idle)
+  }
+  assert.ok(car.caught)
+  assert.ok(clock.creep > 100 && clock.creep <= 220, `${clock.creep}`)
+})
+
 test('the crab and the beach ball are on the road for a good part of the time, and there is room to pass the crab', () => {
   const across = (x, y) => {
     let best = Infinity, at = 0
@@ -264,10 +310,10 @@ test('the crab and the beach ball are on the road for a good part of the time, a
 })
 
 test('what a room sends is what everyone sees, and is small', () => {
-  const clock = { ...h.newClock(), time: 5.25, ball: { x: 12, y: -4, vx: 30, vy: 2 }, squirts: [3, 7], gull: [2, 5], jelly: 4, held: 5 }
+  const clock = { ...h.newClock(), time: 5.25, ball: { x: 12, y: -4, vx: 30, vy: 2 }, squirts: [3, 7], gull: [2, 5], jelly: 4, held: 5, creep: -31 }
   const packed = packBeach(clock), back = beachBetween(JSON.parse(JSON.stringify(packed)))
   assert.ok(Math.abs(back.time - clock.time) < .01 && Math.abs(back.ball.x - 12) < .1)
-  assert.deepEqual([back.squirts[0], back.gull[0], back.jelly, back.held], [3, 2, 4, 5])
+  assert.deepEqual([back.squirts[0], back.gull[0], back.jelly, back.held, back.creep], [3, 2, 4, 5, -31])
   assert.ok(JSON.stringify(packed).length < 160)
   const later = beachBetween(packBeach({ ...clock, time: 23.99 }), packBeach({ ...clock, time: .03 }), .5)
   assert.ok(later.time > 23.9 || later.time < .1, 'over the end of the cycle, not back through it')

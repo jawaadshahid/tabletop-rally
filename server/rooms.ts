@@ -162,7 +162,11 @@ function computerControls(room: Room, player: Player, racing: boolean, others: A
     const { car } = room.desk.driver(player.slot)
     // Something has hold of it: the Beach's jellyfish. It boosts out of that, as a person would, once it has seen what is up.
     ai.caught = car.caught ? (ai.caught ?? 0) + 1 : 0
-    if (ai.caught > caughtOn / ai.pace) return { ...controls, gas: true, brake: false, boost: true }
+    if (ai.caught > caughtOn / ai.pace) {
+      // With no boost left, whatever it carries does as well.
+      ai.use = ai.use || (car.charge ?? 1) > .02 ? undefined : carried[0]
+      return { ...controls, gas: true, brake: false, boost: true, ...(ai.use && { use: ai.use }) }
+    }
     const boost = !!car.supercharge && controls.gas && Math.abs(controls.steering ?? 0) < .1
     return { ...controls, ...(ai.use && { use: ai.use }), ...(boost && { boost }) }
   }
