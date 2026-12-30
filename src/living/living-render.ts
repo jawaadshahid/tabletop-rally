@@ -109,8 +109,9 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const sunOnRoom = sunshine('Sun on the room', MASK_AFFECT_LIGHTMAPPED, 0, 0), inView = new BoundingBox(new Vec3(), new Vec3(1, .4, 1))
   sunOnRoom.shadowBounds = inView
 
+  // Nothing in the room comes nearer the camera than .7 m. The further off its range begins, the finer it can tell two surfaces apart.
   const camera = new Entity('Camera', app)
-  camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.1, .085, .08), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
+  camera.addComponent('camera', { nearClip: .4, farClip: 20, clearColor: new Color(.1, .085, .08), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
   camera.camera!.layers = camera.camera!.layers.filter(id => id !== LAYERID_SKYBOX)      // the panorama is for reflections only
   app.root.addChild(camera)
 
