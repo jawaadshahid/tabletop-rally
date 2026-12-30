@@ -71,7 +71,8 @@ them; only which freezer lid opens next is chance, and the server decides that f
 - The light: strip lights over each aisle, the freezers' own cold light, the dairy cabinet's, and a warm one over the fruit, all in
   `lamps` in `fixtures.py`; the game's own sun (`supermarket-render.ts`) stands for the strips overhead as one light, as strong and
   as white as `SUN` in `pieces.py`.
-- `src/supermarket/supermarket-render.ts` draws the shop with the shared camera and cars; `supermarket-effects.ts` moves the models,
+- `src/supermarket/supermarket-render.ts` draws the shop with the shared camera and cars; `glass.ts` is the freezers' glass, with the lights in it and the
+  condensation that an opened lid leaves (`?run=7` lets the hazards go on for that long before a held picture); `supermarket-effects.ts` moves the models,
   runs the belt and draws the cold air, the sprays, the scanner's light and the strip lights' reflections in the floor (placed each
   frame where a mirror would show them); `supermarket-sounds.ts` makes the hazards' sounds
   from the same clock. Driving, crashes and recovery are the Garage Shed's (`src/garage/garage-physics.ts`, `route-recovery.ts`);
