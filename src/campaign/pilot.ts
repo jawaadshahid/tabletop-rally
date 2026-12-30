@@ -23,6 +23,7 @@ export function campaignPilot({ boss, race, pickups, me, rule }: CampaignEvent, 
     if (own) return own
     const controls = mind.drive(me), most = careless ? Infinity : rule?.advice?.most?.() ?? Infinity
     if (Math.hypot(me.car.vx, me.car.vy) > most) Object.assign(controls, { gas: false, boost: false, brake: true })
+    if (!careless && rule?.advice?.push?.()) Object.assign(controls, { gas: true, brake: false, boost: true })
     // On tiptoe across the bed.
     if (boss === 'sleeper' && !careless && onBed(me.car) && Math.hypot(me.car.vx, me.car.vy) > rules.sleeper.tiptoe - 15) controls.gas = false
     return controls

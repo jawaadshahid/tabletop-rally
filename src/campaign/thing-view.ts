@@ -3,7 +3,7 @@
 import { BLEND_NORMAL, Color, Entity, Mesh, MeshInstance, StandardMaterial, TorusGeometry, CylinderGeometry } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import type { Mark, Thing, ThingKind } from './rules.ts'
-import { roughMower } from './rough-mower.ts'
+import { realMower } from './real-mower.ts'
 
 type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'hoop' | 'disc'
 /** `size` and `at` are in units: along, up and across. */
@@ -14,9 +14,12 @@ const models: Partial<Record<ThingKind, Part[]>> = {
   trolley: [wheel(-20, 11, -34), wheel(-20, 11, 34), wheel(-120, 11, -34), wheel(-120, 11, 34), bar([-70, 32, 0], [120, 5, 66], 0x8d96a8),
     ...[-34, -11, 12, 35].map(z => bar([-70, 72, z], [128, 4, 4])), ...[-8, -46, -84, -132].map(x => bar([x, 66, 0], [4, 70, 74])), ...[-37, 37].flatMap(z => [44, 64, 84, 101].map(y => bar([-70, y, z], [128, 4, 4]))),
     bar([-6, 101, 0], [5, 5, 78], 0xd3222c), bar([-150, 112, 0], [9, 9, 80], 0xd3222c), { shape: 'box', colour: 0xe0a326, size: [44, 52, 30], at: [-50, 62, -14] }, { shape: 'box', colour: 0x5fc3a4, size: [30, 64, 26], at: [-96, 68, 14] }],
-  vacuum: [{ shape: 'cylinder', colour: 0x2a303b, size: [156, 34, 156], at: [-60, 22, 0] }, { shape: 'cylinder', colour: 0x4b5566, size: [110, 6, 110], at: [-60, 41, 0] }, { shape: 'sphere', colour: 0xff4b3a, size: [18, 14, 18], at: [-6, 42, 0], flat: true },
-    { shape: 'box', colour: 0xff9809, size: [10, 14, 120], at: [2, 12, 0] }],
-  bee: [{ shape: 'sphere', colour: 0xffc83d, size: [15, 11, 11], flat: true }, { shape: 'sphere', colour: 0x23272f, size: [6, 12, 12] }, { shape: 'sphere', colour: 0xffffff, size: [8, 3, 24], at: [0, 6, 0], opacity: .7, flat: true }],
+  // A honey bee: a striped tail, a furry chest, a dark head and two pairs of wings.
+  bee: [{ shape: 'sphere', colour: 0xe2a21c, size: [13, 8.5, 8.5], at: [-5, 0, 0] }, ...[-9, -5.4, -1.8].map((x, i): Part => ({ shape: 'cylinder', colour: 0x241a10, size: [[6.6, 8.6, 8.4][i], 1.7, [6.6, 8.6, 8.4][i]], at: [x, 0, 0], turn: [0, 0, 90] })),
+    { shape: 'sphere', colour: 0xb98428, size: [8, 7.6, 7.6], at: [4, .6, 0] }, { shape: 'sphere', colour: 0x1c1610, size: [5, 5.4, 6], at: [9, 0, 0] },
+    ...[-1, 1].flatMap((z): Part[] => [{ shape: 'sphere', colour: 0xe9f1f6, size: [7, .7, 14], at: [1, 4.6, z * 8], turn: [0, z * 22, 0], opacity: .5, flat: true }, { shape: 'sphere', colour: 0xe9f1f6, size: [5, .6, 9], at: [-3, 4.2, z * 6], turn: [0, z * -24, 0], opacity: .45, flat: true }])],
+  rope: [{ shape: 'box', colour: 0xf0dfb4, size: [1, 1, 1] }],
+  pointer: [{ shape: 'box', colour: 0xffc83d, size: [30, 5, 11], at: [-9, 0, 0], flat: true }, ...[-1, 1].map((z): Part => ({ shape: 'box', colour: 0xffc83d, size: [30, 5, 11], at: [6, 0, z * 9], turn: [0, z * 45, 0], flat: true }))],
   tin: [{ shape: 'cylinder', colour: 0xd3222c, size: [42, 50, 42], at: [0, 25, 0] }, { shape: 'cylinder', colour: 0xd9dfe6, size: [43, 5, 43], at: [0, 50, 0] }, { shape: 'cylinder', colour: 0xfff8eb, size: [43, 16, 43], at: [0, 25, 0] }],
   // The baby's toys: a painted wooden block with a raised face on every side, a rubber duck, a rattle, and what it really wants.
   block: [{ shape: 'box', colour: 0xe8635a, size: [30, 30, 30], at: [0, 15, 0] }, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]): Part => ({ shape: 'box', colour: 0xfff3d6, size: [x ? 1.4 : 23, 23, z ? 1.4 : 23], at: [x * 15, 15, z * 15] })), { shape: 'box', colour: 0xfff3d6, size: [23, 1.4, 23], at: [0, 30, 0] },
@@ -101,15 +104,15 @@ export function thingView(app: AppBase, metres: number) {
     used.set(kind, i + 1)
     return pool[i] ??= build(kind)
   }
-  let mower: ReturnType<typeof roughMower> | undefined, mowing = false
+  let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked = false, mowing = false
   const deg = 180 / Math.PI
   return (things: readonly Thing[], marks: readonly Mark[], seconds: number) => {
     used.clear()
     mowing = false
     for (const { kind, x, y, z, heading, tilt = 0, size } of things) {
       if (kind === 'mower') {
-        mower ??= roughMower(app as Parameters<typeof roughMower>[0], metres)
-        mower.place(x, y, Math.max(0, z), heading)
+        if (!asked) { asked = true; void realMower(app, metres).then(made => { mower = made }) }
+        mower?.place(x, y, Math.max(0, z), heading)
         mowing = true
         continue
       }

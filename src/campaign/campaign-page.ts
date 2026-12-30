@@ -21,6 +21,7 @@ import type { Controls, DigitalControl } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
 import { garageCars } from '../garage/cars.ts'
 import { courseMap } from '../garage/course-map.ts'
+import { workout } from './workout.ts'
 import { garageWorld } from '../garage/garage-physics.ts'
 import { finishLoading } from '../loading-screen.ts'
 import { bedroom } from '../bedroom/bedroom-course.ts'
@@ -101,13 +102,13 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   garage: {
     race: { name: 'Under repair', what: raceWords('garage'), tip: 'Beat Dusty. Ace is quicker still.' },
-    task: { name: 'Treadmill test', what: 'Stay on the belt for 45 seconds while it speeds up. Fifteen earns a star. Save your boost for the end.', tip: 'Stay in the middle of the belt.' },
-    boss: { name: 'The robot vacuum', what: `It’s after you. With it close behind, drive over the blue pedal and the pressure washer will soak it. Twice should do. You can be caught three times.`, tip: 'Lead it to the washer.' },
+    task: { name: 'Gym circuit', what: `A full workout. Dodge the weights on the treadmill, hit the pads, get past the kettlebell and leap over the plates. ${workout.stars[0]} reps earns a star.`, tip: 'Keep up with the belt!' },
+    boss: { name: 'The robot vacuum', what: `It’s gone haywire and it’s after you. With it close behind, drive over the blue pedal and the pressure washer will soak it. Twice should do. You can be caught three times.`, tip: 'Lead it to the washer.' },
   },
   garden: {
     race: { name: 'The final, again', what: raceWords('garden'), tip: 'Beat Sprout. Ace is quicker still.' },
-    task: { name: 'Bee line', what: 'One lap with the bees behind you all the way. Slow down and they sting. You can be stung twice.', tip: 'Don’t slow down!' },
-    boss: { name: 'The mower', what: 'The finale. Outrun it down the stripes, find Nine, and get everyone home.', tip: 'Tow Nine to safety!' },
+    task: { name: 'Bee line', what: 'One lap, and the bees are faster than you. Knock over the honey jars and they’ll stop to eat. Miss one and they’ll soon catch you. You can be stung twice.', tip: 'Knock over the honey!' },
+    boss: { name: 'The mower', what: 'The finale. Outrun it down the stripes, find Nine and tow him clear. Then go back for Ace, and get everyone out.', tip: 'Tow Nine to safety!' },
   },
   supermarket: {
     race: { name: 'Express lane', what: raceWords('supermarket'), tip: 'Beat Trundle. Ace is quicker still.' },
@@ -251,7 +252,9 @@ async function build() {
     const drawWater = toSun && (await import('./wave-view.ts')).waveView(view.app, 1 / nursery.track.unitsPerMetre, toSun, (x, y) => view.world.support(x, y, 30)?.height)
     const drawLava = here === 'living' ? (await import('./lava-view.ts')).lavaView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
     const drawCrockery = here === 'kitchen' ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => view.world.support(x, y, z)?.height) : undefined
-    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' ? 'bubble' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre) }
+    const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
+    const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
+    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' ? 'bubble' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre) }
   }
   const quiet = campaignEvent(here!, 'task')
   // The renderer keeps hold of its world and hazards, so these stand for whichever try is on. `tell` gives them the hazards of a step
@@ -272,7 +275,7 @@ async function build() {
 }
 function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], setCar: (i: number, car: ReturnType<typeof savedCar>) => Promise<void>, kind: 'bubble' | 'star', more: T) {
   carMenu(savedCar(), car => setCar(0, car))
-  return { ...more, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
+  return { ...more, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawWeights: undefined, drawHoney: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
 }
 let built: ReturnType<typeof build> | undefined
 const stage = () => built ??= build().catch(error => { built = undefined; throw error })
@@ -413,7 +416,7 @@ async function play(event: EventId) {
   let ready: Awaited<ReturnType<typeof build>>
   try { ready = await stage() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
-  const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, care, hosted } = ready, help = helped(progress, room, event)
+  const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room) }), { run, me } = game
   const collect = event === 'task' ? collecting(room) : undefined, note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
   others.forEach((car, i) => hosted?.setCar(i + 1, car))
@@ -483,6 +486,8 @@ async function play(event: EventId) {
     drawWater?.(game.rule?.water?.(), now / 1000)
     drawLava?.(game.rule?.lava?.(), now / 1000)
     drawCrockery?.(game.rule?.crockery?.(), now / 1000)
+    drawWeights?.(game.rule?.weights?.())
+    drawHoney?.(game.rule?.jars?.())
     drawPickups(game.pickups, now / 1000, run.alarm === 'ringing' && run.phase === 'running' ? bedroom.hazards.phone : undefined)
     if (ready.hosted) ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.(), game.rule?.camera?.())
     else {

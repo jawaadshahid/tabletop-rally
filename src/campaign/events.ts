@@ -5,6 +5,7 @@ import { bathroomRace } from '../../server/bathroom-race.ts'
 import { beachRace } from '../../server/beach-race.ts'
 import { gamesRace } from '../../server/games-race.ts'
 import type { HockeyMatch } from '../../server/games-race.ts'
+import { track as shed } from '../garage/garage-course.ts'
 import { garageRace, trackRace } from '../../server/garage-race.ts'
 import { gardenRace } from '../../server/garden-race.ts'
 import { kitchenRace } from '../../server/kitchen-race.ts'
@@ -121,6 +122,8 @@ const direct = {
 const hosted: Record<Exclude<BuiltRoom, DirectRoom>, (seed: number) => ReturnType<typeof trackRace>> = {
   bathroom: bathroomRace, desk: officeRace, games: gamesRace, living: livingRace, kitchen: kitchenRace, garage: garageRace, garden: gardenRace, supermarket: supermarketRace, beach: beachRace,
 }
+/** The Garage without the robot vacuum on its round: it is after the player. */
+const robotless = { ...shed, gym: shed.gym && { ...shed.gym, robot: { ...shed.gym.robot, height: -1 } } }
 const collects: Partial<Record<BuiltRoom, Collect>> = { nursery: rules.bubbles, desk: rules.photos, supermarket: rules.shopping, beach: rules.shells }
 export const collecting = (room: BuiltRoom) => collects[room]
 type Extras = NonNullable<Parameters<typeof trackRace>[1]>
@@ -163,7 +166,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       return { step(cars) { ledges.step(cars, scene.props); run.step(cars) }, clear: () => true, moving: true, state: () => ({ office: packOffice({ clock: run.clock, cat: rule?.cat ?? { spot: 0, mood: 'play', since: 0, bearing: 0 } }) }),
         driver(session) { const unstick = officeUnstick(session); return { step(controls) { unstick.step(controls) } } } }
     }, sample => office.edges[sample])
-    : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
+    : room === 'garage' && boss ? trackRace(robotless) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
   const { n, finishSample } = race.course
   const sides = room !== 'nursery' ? [] : [...new Set(nursery.hazards.baby.spots.map(spot => spot.side))].map(side => {
     const here = nursery.hazards.baby.spots.filter(spot => spot.side === side), { grab } = here[Math.floor(here.length / 2)]
@@ -205,6 +208,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     lull: () => { const { clock } = hazards!.nursery!, last = clock.lulls.at(-1); return last === undefined ? undefined : clock.time - last },
     moment: name => run.moments.push(name), say: (text, seconds = 2) => { run.said = { text, seconds } },
   })
+  if (rule?.rogue) run.state.rogue = rule.rogue()
   let riding: string | undefined, laps = 0, stirred = false, upTo = 0, shredded = 0
   // The next two glow stars are lit. Taking the second gives up the first.
   const show = () => { if (ordered) pickups.forEach((pickup, i) => { pickup.shown = i >= upTo && i < upTo + 2 }) }
@@ -283,6 +287,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     riding = by
     if (boss === 'sleeper') listen(car, hits?.find(([slot]) => slot === 0))
     rule?.step((hits ?? []) as unknown as Hit[])
+    if (rule?.rogue) run.state.rogue = rule.rogue()
+    if (rule?.belt) run.state.belt = rule.belt()
     if (piece && !run.found && car.phase !== 'crashed' && Math.abs(car.z - piece.z) < 60 && Math.hypot(car.x - piece.x, car.y - piece.y) < 42) { run.found = true; run.moments.push('ticket') }
     // The next piece goes into the shredder, whichever is still there.
     if (task.lost && event === 'task' && run.time > task.lost.first + shredded * task.lost.every) { const next = pickups[shredded++]; if (next && !next.taken) { next.taken = true; next.shown = false; run.moments.push('grab'); run.said = { text: 'One went in the shredder!', seconds: 1.6 } } }

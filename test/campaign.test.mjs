@@ -392,9 +392,40 @@ test('the snake: three taps, two strikes to dodge, and then it follows the car h
   assert.ok(play('bedroom', 'task', { pace: .72 }).stars >= 1, 'it tires, for a slower driver')
 })
 
-test('driving on without Ace is not the ending', () => {
-  const { run } = play('garden', 'boss', { careless: true })
-  assert.match(run.result.line, /Nine never left anyone behind/)
+test('the finale: Nine is towed clear, Ace is fetched, and nobody gets out without him', () => {
+  const stages = [], game = campaignEvent('garden', 'boss', { seed: 3 }), drive = campaignPilot(game)
+  for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) { game.step(drive()); const stage = game.rule.hud().split(' ').slice(0, 2).join(' '); if (stage !== stages.at(-1)) stages.push(stage) }
+  assert.deepEqual(stages, ['Tow Nine', 'Go back', 'Way out'])
+  assert.ok(game.run.result.stars >= 2)
+  // Driving on is called back, again and again, and the way out is never reached.
+  const alone = campaignEvent('garden', 'boss', { seed: 3 }), away = campaignPilot(alone, { careless: true }), said = new Set()
+  for (let k = 0; k < 240 * 120 && alone.run.phase !== 'done'; k++) { alone.step(away()); if (alone.run.said) said.add(alone.run.said.text) }
+  assert.equal(alone.run.result.stars, 0)
+  assert.ok([...said].some(text => /Not without Ace/.test(text)) && [...said].some(text => /Ace is behind you/.test(text)), [...said].join(' | '))
+})
+
+test('the gym: weights come down the belt, and only a car that dodges, aims and jumps gets its stars', () => {
+  const game = campaignEvent('garage', 'task', { seed: 2 }), drive = campaignPilot(game), kinds = new Set()
+  let quickest = 0
+  for (let k = 0; k < 60 * 120 && game.run.phase !== 'done'; k++) { game.step(drive()); for (const { kind } of game.rule.weights()) kinds.add(kind); quickest = Math.max(quickest, game.rule.belt()) }
+  assert.deepEqual([...kinds].sort(), ['dumbbell', 'plate'])
+  assert.ok(quickest > 20 && game.run.result.stars >= 2)
+  assert.equal(play('garage', 'task', { careless: true }).stars, 0)
+})
+
+test('the bees: spilt honey stops them', () => {
+  const { run, stars } = play('garden', 'task')
+  assert.ok(stars >= 2 && run.time < 90)
+  const game = campaignEvent('garden', 'task', { seed: 3 }), drive = campaignPilot(game)
+  let before, gained
+  for (let k = 0; k < 30 * 120 && gained === undefined; k++) {
+    game.step(drive())
+    // They are left behind while they eat.
+    const { gap, eating } = game.rule.swarm()
+    if (eating) before ??= gap
+    else if (before !== undefined) gained = gap - before
+  }
+  assert.ok(gained > 150, 'they fall back by ' + gained)
 })
 
 test('a piece of the ticket is within reach of the road in every room, and the two trips open when they should', () => {

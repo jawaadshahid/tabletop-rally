@@ -1,7 +1,7 @@
 // What the two tries at the mower chase share (mower-chase-page.ts and long-grass-page.ts): the mower itself, out of boxes, its engine,
 // and the red edge the picture gets as it closes. All rough, to find out what is fun before anything is modelled or recorded.
 import { BLEND_NORMAL, Color, Entity, StandardMaterial } from 'playcanvas'
-import type { Application } from 'playcanvas'
+import type { AppBase, Application } from 'playcanvas'
 import { catchTimes } from './mower-catch.ts'
 
 /** units behind its front edge that the mower's middle is, to turn it along the road. */
@@ -10,6 +10,34 @@ export const wheelbase = 300
 export const boxBack = .77, boxTop = .33
 /** A number from 0 to 1 that is always the same for the same two numbers: where each grass clipping goes. */
 const chance = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v) }
+
+/** What it flings about when it has caught a car, `t` seconds ago. */
+export function clippings(app: AppBase, mower: Entity) {
+  // Grass clippings, for when it has caught a car: the first out of the side of the deck as it chokes, then a puff from the grass
+  // box as the car is thrown out and another as the lid shuts on it.
+  const grass = [[.3, .62, .16], [.5, .76, .24]].map(([r, g, b]) => { const material = new StandardMaterial(); Object.assign(material, { useLighting: false, useSkybox: false, diffuse: Color.BLACK, emissive: new Color(r, g, b) }); material.update(); return material }), { over, pop, land } = catchTimes
+  const bits = Array.from({ length: 34 }, (_, i) => {
+    const bit = new Entity('Clipping', app)
+    bit.addComponent('render', { type: 'box', material: grass[i % 2], castShadows: false })
+    bit.setLocalScale(.05, .016, .03)
+    bit.enabled = false
+    mower.addChild(bit)
+    const side = i < 18, born = side ? over * .5 + i / 18 * (pop - over * .5) : (i < 26 ? pop : land) + chance(i, 0) * .05
+    // Out of both sides of the deck, and high enough to be seen over it.
+    const out = i % 2 ? 1 : -1
+    return { bit, born, from: side ? [-.3, .1, .26 * out] : [-boxBack, boxTop, 0],
+      speed: side ? [chance(i, 1) - .5, 1.5 + chance(i, 2) * 1.2, (.9 + chance(i, 3) * 1.3) * out] : [chance(i, 1) * 1.4 - .7, 1.4 + chance(i, 2) * 1.3, chance(i, 3) * 1.6 - .8] }
+  })
+  return (t: number) => {
+    for (const { bit, born, from, speed } of bits) {
+      const age = t - born
+      bit.enabled = age > 0 && age < .6
+      if (!bit.enabled) continue
+      bit.setLocalPosition(from[0] + speed[0] * age, Math.max(.008, from[1] + speed[1] * age - 3.2 * age * age), from[2] + speed[2] * age)
+      bit.setLocalEulerAngles(age * 700, age * 900, 0)
+    }
+  }
+}
 
 /** A mower out of boxes, life size beside toy cars: deck, engine, grass box with a lid, wheels and handle. Its front edge is at its own
  *  x = 0, and its shadow lies on the road ahead of that, so the shadow reaches a car first. `metres` is how many of them a game unit is. */
@@ -49,18 +77,7 @@ export function roughMower(app: Application, metres: number) {
   hinge.setLocalPosition(-boxBack - .15, boxTop, 0)
   mower.addChild(hinge)
   box(paint(.22, .26, .22), [.3, .02, .44], [.15, 0, 0], { on: hinge })
-  // Grass clippings, for when it has caught a car: the first out of the side of the deck as it chokes, then a puff from the grass
-  // box as the car is thrown out and another as the lid shuts on it.
-  const grass = [paint(.3, .62, .16, { lit: false }), paint(.5, .76, .24, { lit: false })], { over, pop, land } = catchTimes
-  const bits = Array.from({ length: 34 }, (_, i) => {
-    const bit = box(grass[i % 2], [.05, .016, .03], [0, 0, 0])
-    bit.enabled = false
-    const side = i < 18, born = side ? over * .5 + i / 18 * (pop - over * .5) : (i < 26 ? pop : land) + chance(i, 0) * .05
-    // Out of both sides of the deck, and high enough to be seen over it.
-    const out = i % 2 ? 1 : -1
-    return { bit, born, from: side ? [-.3, .1, .26 * out] : [-boxBack, boxTop, 0],
-      speed: side ? [chance(i, 1) - .5, 1.5 + chance(i, 2) * 1.2, (.9 + chance(i, 3) * 1.3) * out] : [chance(i, 1) * 1.4 - .7, 1.4 + chance(i, 2) * 1.3, chance(i, 3) * 1.6 - .8] }
-  })
+  const fling = clippings(app, mower)
   let busy = false
   app.root.addChild(mower)
   return {
@@ -73,13 +90,7 @@ export function roughMower(app: Application, metres: number) {
       if (t === undefined && !busy) return
       busy = t !== undefined
       hinge.setLocalEulerAngles(0, 0, lid * 105)
-      for (const { bit, born, from, speed } of bits) {
-        const age = (t ?? -1) - born
-        bit.enabled = age > 0 && age < .6
-        if (!bit.enabled) continue
-        bit.setLocalPosition(from[0] + speed[0] * age, Math.max(.008, from[1] + speed[1] * age - 3.2 * age * age), from[2] + speed[2] * age)
-        bit.setLocalEulerAngles(age * 700, age * 900, 0)
-      }
+      fling(t ?? -1)
     },
   }
 }

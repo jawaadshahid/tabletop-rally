@@ -6,7 +6,6 @@ import {
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
-import envUrl from '../assets/garden/garden-env.webp?url&no-inline'
 import { download } from '../download.ts'
 import { loadModel } from '../load-model.ts'
 import { deskCameraDistance, trackFov } from '../track-camera.ts'
@@ -18,7 +17,8 @@ import type { GarageCar } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { garden } from './garden-course.ts'
 import type { gardenSession, GardenRoof } from './garden-course.ts'
-import { gardenLook, sunColour, sunPower } from './garden-look.ts'
+import { gardenSky, sunColour, sunPower } from './garden-light.ts'
+import { gardenLook } from './garden-look.ts'
 import { gardenThings } from './garden-things.ts'
 import type { GardenClock } from './hazards.ts'
 import { Sketch } from './sketch.ts'
@@ -52,13 +52,7 @@ export async function gardenRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   camera.addComponent('camera', { nearClip: .05, farClip: 20, clearColor: new Color(.2, .28, .16), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
   app.root.addChild(camera)
 
-  // The sky, for what mirrors it.
-  const picture = await createImageBitmap(await download(envUrl), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-  const panorama = new Texture(device, { width: picture.width, height: picture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
-  panorama.setSource(picture)
-  const lighting = EnvLighting.generateLightingSource(panorama, { size: 128 }), reflections = EnvLighting.generateAtlas(lighting, { size: 512 })
-  lighting.destroy()
-  panorama.destroy()
+  const reflections = await gardenSky(device)
 
   const materialFor = (c: string) => {
     const material = new StandardMaterial()

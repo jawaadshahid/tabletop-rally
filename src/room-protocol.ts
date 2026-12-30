@@ -139,6 +139,10 @@ export type GarageMotion = {
   games?: number[]
   /** Only in the campaign, which never sends them: the air hockey puck, and the pool table. */
   puck?: number[]
+  /** The same: the Garage's robot vacuum when it has gone rogue. */
+  rogue?: import('./garage/gym.ts').RogueRobot
+  /** And how much faster than usual its treadmill runs, units/s. */
+  belt?: number
   pool?: number[]
   /** Only in the Bathroom. */
   bathroom?: BathroomMotion
