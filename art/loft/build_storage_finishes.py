@@ -135,6 +135,68 @@ bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
 for v in case.data.vertices:
     v.co.y/=1.024
 case.data.update()
+# Two additional storage silhouettes: an open slatted timber crate with a
+# folded cloth inside, and a slightly askew pile of hardback books. They use
+# the already shared oak / fabric maps, and the original Office page texture.
+# Every named kit object is one joined mesh; no per-slat scene nodes.
+pages=finish('Old book pages',(.78,.70,.51),.94,image('art/office/textures/pages.png',128))
+cloth=finish('Stored blanket',(.27,.34,.32),.95)
+cover=finish('Cloth book covers',(.21,.12,.075),.84)
+binding=finish('Book binding and foil',(.56,.35,.12),.69)
+
+def joined(name):
+    bpy.ops.object.select_all(action='DESELECT')
+    for obj in pieces: obj.select_set(True)
+    bpy.context.view_layer.objects.active=pieces[0]
+    bpy.ops.object.join()
+    obj=bpy.context.object
+    obj.name=name
+    bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+    obj.data.validate()
+    pieces.clear()
+    return obj
+
+pieces.clear()
+# Vertical wooden side battens and horizontal ribs, open at the top. This is
+# not an opaque cube painted with grooves; inner surfaces remain visible.
+block('Crate base',(0,0,.08),(.98,.98,.16),wood,.014)
+for x in [-.445,.445]:
+    for y in [-.445,.445]:
+        block('Crate corner post',(x,y,.53),(.10,.10,.94),wood,.01)
+for z in [.24,.53,.82]:
+    for y in [-.455,.455]:
+        block('Crate long slat',(0,y,z),(.98,.073,.22),wood,.009)
+    for x in [-.455,.455]:
+        block('Crate end slat',(x,0,z),(.073,.86,.22),wood,.009)
+for y in [-.395,.395]:
+    block('Crate rim',(0,y,.955),(.96,.16,.09),wood,.016)
+for x in [-.435,.435]:
+    block('Crate end rim',(x,0,.955),(.09,.65,.09),wood,.016)
+# Folded dusty textile, physically recessed from the rim. Shared silhouette;
+# the creases are geometric rather than high frequency texture noise.
+for n,(x,y,z,w,d) in enumerate([(-.16,.02,.28,.53,.73),(-.12,.00,.42,.51,.69),(-.16,.03,.56,.50,.64)]):
+    block('Folded blanket',(x,y,z),(w,d,.17),cloth,.06)
+joined('LoftCrate')
+
+for n,(height,w,d,x,y,angle) in enumerate([(.32,.91,.83,0,0,.02),(.31,.82,.76,-.025,.035,-.085),(.31,.77,.67,.065,-.04,.10)]):
+    z=sum([.32,.31,.31][:n])
+    # Set each whole volume's pose about its own centre.
+    start=len(pieces)
+    block('Page block',(x,y,z+height*.50),(w*.94,d*.88,height*.79),pages,.012)
+    for dz in [height*.055,height*.945]:
+        block('Hardback cover',(x,y,z+dz),(w,d,height*.11),cover,.012)
+    block('Spine',(x,y-d*.455,z+height*.5),(w,d*.10,height),cover,.018)
+    for dx in [-.32,.32]:
+        block('Spine gilding',(x+w*dx,y-d*.508,z+height*.50),(.018,.012,height*.67),binding,.003)
+    for o in pieces[start:]:
+        co=o.location.copy()
+        co.x-=x;co.y-=y
+        import math
+        o.location.x=x+math.cos(angle)*co.x-math.sin(angle)*co.y
+        o.location.y=y+math.sin(angle)*co.x+math.cos(angle)*co.y
+        o.rotation_euler.z=angle
+joined('LoftBooks')
+
 out=ROOT/'src/assets/loft/loft-finishes.glb'
-bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',export_image_format='WEBP',export_image_quality=90,export_cameras=False,export_lights=False,export_animations=False)
+bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',export_image_format='WEBP',export_image_quality=88,export_cameras=False,export_lights=False,export_animations=False)
 print(f'{out}: {out.stat().st_size} bytes')

@@ -28,7 +28,9 @@ test('Loft reusable floor and carton kit contains only shared geometry and finis
   assert.ok(size<=400_000)
   assert.ok(triangles(json,'LoftCarton')<1000)
   assert.equal(triangles(json,'LoftFloor'),2)
-  assert.equal(json.images.length,5)
+  assert.equal(json.images.length,6)
+  assert.ok(triangles(json,'LoftCrate')<=1200)
+  assert.ok(triangles(json,'LoftBooks')<=1000)
   assert.ok(triangles(json,'LoftCase')<=2000)
 })
 test('Box Canyon and Old Luggage artwork never intersects neighbouring storage objects across mirrored seeds',()=>{

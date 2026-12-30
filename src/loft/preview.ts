@@ -17,18 +17,21 @@ import { span, firstSection, type Part } from './route.ts'
 
 const canvas = document.querySelector('canvas')!
 const app = new pc.Application(canvas)
+// The shared camera uses the negotiated viewport, so do not retain the
+// canvas's default 2:1 intrinsic aspect ratio (300×150).
+app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW)
 const decorate = sectionArt(app)
 const pool = new Primitives()
 const storage = loftStorage(app,pool)
 const camera = new pc.Entity()
-camera.addComponent('camera', { projection: pc.PROJECTION_ORTHOGRAPHIC, farClip: 3000, clearColor: new pc.Color(.14,.11,.1) })
+camera.addComponent('camera', { projection: pc.PROJECTION_ORTHOGRAPHIC, farClip: 3000, toneMapping: pc.TONEMAP_NEUTRAL, gammaCorrection: pc.GAMMA_SRGB, clearColor: new pc.Color(.14,.11,.1) })
 camera.setEulerAngles(-70,0,0)
 app.root.addChild(camera)
 const sun = new pc.Entity()
-sun.addComponent('light', { type: 'directional', intensity: 1.1 })
+sun.addComponent('light', { type: 'directional', color: new pc.Color(1,.93,.84), intensity: 1.35 })
 sun.setEulerAngles(-55,30,0)
 app.root.addChild(sun)
-app.scene.ambientLight.set(.62,.57,.53)
+app.scene.ambientLight.set(.31,.30,.29)
 const materials = new Map<string,pc.StandardMaterial>()
 function box(parent: pc.Entity, tint: string, x:number, y:number, z:number, w:number, d:number, h:number, angle=0) {
   let mat = materials.get(tint)

@@ -69,35 +69,96 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
   // The joist crossing leaves four open bays. Keep the same grain on both approaches.
   let wood:pc.StandardMaterial
   let approaches:pc.StandardMaterial[]
+  let patina:pc.StandardMaterial
+  let patinaApproaches:pc.StandardMaterial[]
   let batten:pc.StandardMaterial
   let carton:pc.Entity | undefined
   let travelCase:pc.Entity | undefined
+  let crate:pc.Entity | undefined
+  let books:pc.Entity | undefined
   const caseFinishes:pc.StandardMaterial[]=[]
   const cardFinishes:pc.StandardMaterial[]=[]
   function prepareFloor(mat:pc.StandardMaterial) {
     wood=mat
+    // Narrower real boards, not the large floorboards of Home Office.
+    wood.diffuseMapTiling.set(1,2)
+    wood.normalMapTiling.set(1,2)
+    wood.diffuse.fromString('#e1cdb6')
+    wood.update()
     batten=mat.clone()
     batten.diffuse.fromString('#9c8061')
     batten.update()
     approaches=[0,2/3].map(offset=>{
       const crop=mat.clone()
-      crop.diffuseMapTiling.set(1/3,1)
+      crop.diffuseMapTiling.set(1/3,2)
       crop.diffuseMapOffset.set(offset,0)
-      crop.normalMapTiling.set(1/3,1)
+      crop.normalMapTiling.set(1/3,2)
       crop.normalMapOffset.set(offset,0)
       crop.update()
       return crop
     })
+    // Staggered board ends and subtle accumulated dust are composited once
+    // with the shared floor map. No per-section texture or dynamic lighting.
+    patina=surface('Loft plank ends and patina',1024,512,c=>{
+      for(let row=0;row<16;row++) {
+        const y=row*32
+        const start=90+(row*127)%290
+        for(let x=start;x<1024;x+=320+(row%3)*46) {
+          c.fillStyle='#3d2b2066'
+          c.fillRect(x,y+1,1.5,30)
+          c.fillStyle='#edcea64a'
+          c.fillRect(x+1.5,y+2,1,28)
+          for(const nx of [x-5,x+7]) for(const ny of [y+5,y+26]) {
+            c.fillStyle='#392b2455'
+            c.beginPath();c.arc(nx,ny,1.1,0,Math.PI*2);c.fill()
+          }
+        }
+      }
+      // Dust and slight discolouration, deliberately more subdued than spill hazards.
+      const bands=[0,512]
+      for(const edge of bands) {
+        const grad=c.createLinearGradient(0,edge,0,edge===0?180:332)
+        grad.addColorStop(0,'#432f2560');grad.addColorStop(1,'#432f2500')
+        c.fillStyle=grad;c.fillRect(0,edge===0?0:332,1024,180)
+      }
+      for(let i=0;i<30;i++) {
+        const x=random()*1024,y=random()*512,r=16+random()*62
+        const cloud=c.createRadialGradient(x,y,0,x,y,r)
+        cloud.addColorStop(0,i%3?'#d7c5a537':'#6a46382c')
+        cloud.addColorStop(1,'#d7c5a500')
+        c.fillStyle=cloud;c.fillRect(x-r,y-r,r*2,r*2)
+      }
+    })
+    patina.useLighting=false
+    patina.useSkybox=false
+    patina.blendType=pc.BLEND_NORMAL
+    patina.opacityMap=patina.diffuseMap
+    patina.opacityMapChannel='a'
+    patina.depthWrite=false
+    patina.update()
+    patinaApproaches=[0,2/3].map(offset=>{
+      const finish=patina.clone()
+      finish.diffuseMapTiling.set(1/3,1)
+      finish.diffuseMapOffset.set(offset,0)
+      finish.opacityMapTiling.set(1/3,1)
+      finish.opacityMapOffset.set(offset,0)
+      finish.update()
+      return finish
+    })
   }
   const shadow=surface('Contact shadow',128,64,c=>{
-    c.filter='blur(5px)'
-    c.fillStyle='#271506cd'
+    c.filter='blur(6px)'
+    c.fillStyle='#38271ada'
     c.beginPath()
     c.roundRect(11,8,106,48,13)
     c.fill()
   })
+  shadow.useLighting=false
+  shadow.useSkybox=false
   shadow.blendType=pc.BLEND_NORMAL
   shadow.opacityMap=shadow.diffuseMap
+  shadow.diffuseMap=null
+  shadow.diffuse.fromString('#302119')
   shadow.opacityMapChannel='a'
   shadow.depthWrite=false
   shadow.update()
@@ -219,6 +280,8 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
       carton=scene.findByName('LoftCarton') as pc.Entity | undefined
       const card=carton?.render?.meshInstances.find(mesh=>mesh.material?.name==='Garage corrugated card')?.material as pc.StandardMaterial | undefined
       travelCase=scene.findByName('LoftCase') as pc.Entity | undefined
+      crate=scene.findByName('LoftCrate') as pc.Entity | undefined
+      books=scene.findByName('LoftBooks') as pc.Entity | undefined
       const fabric=travelCase?.render?.meshInstances.find(mesh=>mesh.material?.name==='Travel case canvas')?.material as pc.StandardMaterial | undefined
       if(fabric) for(const tint of ['#3f6660','#774e3b','#55566b']) {
         const finish=fabric.clone()
@@ -249,7 +312,7 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
   return {
     ready,
     samples(root:pc.Entity) {
-      for(const mat of [...approaches,...cartons,...trunks,...stickers,wood,batten,shadow]) top(root,mat,0,0,0,1,1)
+      for(const mat of [...approaches,...patinaApproaches,...cartons,...trunks,...stickers,wood,batten,patina,shadow]) top(root,mat,0,0,0,1,1)
       toys.forEach((_,i)=>toy(root,0,0,0,i))
       if(carton) for(const shade of cardFinishes.length?cardFinishes:[undefined]) {
         const sample=carton.clone()
@@ -258,6 +321,7 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
         }
         root.addChild(sample)
       }
+      for(const model of [crate,books]) if(model) root.addChild(model.clone())
       if(travelCase) for(const shade of caseFinishes.length?caseFinishes:[undefined]) {
         const sample=travelCase.clone()
         for(const mesh of sample.render?.meshInstances??[]) {
@@ -273,10 +337,16 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
       if(part.gap) {
         top(root,approaches[0],200,0,.1,400,1024)
         top(root,approaches[1],1000,0,.1,400,1024)
+        top(root,patinaApproaches[0],200,0,.22,400,1024)
+        top(root,patinaApproaches[1],1000,0,.22,400,1024)
         return
       }
       top(root,wood,600,0,.1,1200,1024)
-      if(part.path) top(root,wood,600,part.sign*1024,.1,1200,1024)
+      top(root,patina,600,0,.22,1200,1024)
+      if(part.path) {
+        top(root,wood,600,part.sign*1024,.1,1200,1024)
+        top(root,patina,600,part.sign*1024,.22,1200,1024)
+      }
     },
     carton(root:pc.Entity,part:Part,i:number) {
       // Representative art pass: actual folded cartons and travel cases.
@@ -293,24 +363,46 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
       rail.setLocalScale(wall.length*2,5,10)
       rail.setLocalEulerAngles(0,-wall.heading*180/Math.PI,0)
       root.addChild(rail)
-      const isCase=travelCase && (part.id==='luggage' ? i%5!==0 : i%7===1)
-      const item=(isCase ? travelCase! : carton).clone()
+      // Vary the storage story in clusters, rather than use a generic
+      // repeating wall. The low batten still marks the unchanged solid edge.
+      const n=(Math.abs(part.index)*3+Math.floor(i/2)*5+i%2)%12
+      const variant=part.id==='luggage'
+        ? (n===0||n===7 ? 'books' : n===3 ? 'crate' : n===5||n===10 ? 'carton' : 'case')
+        : (n===3||n===9 ? 'crate' : n===6||n===11 ? 'books' : n===4 ? 'case' : 'carton')
+      const template=variant==='crate'?crate:variant==='books'?books:variant==='case'?travelCase:carton
+      const item=(template??carton).clone()
+      const isCase=!!travelCase && template===travelCase
+      const isCarton=!template || template===carton
+      const high=variant==='books'&&template ? h*.66 : variant==='crate'&&template ? h*1.27 : h
       const shade=(isCase ? caseFinishes:cardFinishes)[Math.abs(part.index+Math.floor(i/2)+i%2)%3]
       const materialName=isCase?'Travel case canvas':'Garage corrugated card'
       if(shade) for(const mesh of item.render?.meshInstances??[]) {
         if(mesh.material?.name===materialName) mesh.material=shade
       }
       item.setLocalPosition(x,1,wall.y)
-      item.setLocalScale(w,h,d)
+      item.setLocalScale(w,high,d)
       item.setLocalEulerAngles(0,-wall.heading*180/Math.PI,0)
       root.addChild(item)
-      top(root,shadow,x+2,wall.y+4,.32,w+16,d+15,wall.heading)
-      if(!isCase && i%3===0) {
+      // A soft cast/contact shadow offset along the one directional key;
+      // one existing shared decal per prop, not a per-prop light or shadow map.
+      top(root,shadow,x+high*.18,wall.y+high*.30,.34,w+28+high*.25,d+24+high*.30,wall.heading)
+      if(isCarton && i%3===0) {
         const offset=d*.28
         top(root,stickers[((part.index+i/3)%stickers.length+stickers.length)%stickers.length],x-Math.sin(wall.heading)*offset,
           wall.y+Math.cos(wall.heading)*offset,h+1.4,w*.59,d*.26,wall.heading)
       }
-      if([3,6,10,17,20].includes(i)) toy(root,x,wall.y,h+1.4,Math.abs(part.index*13+i*7+part.kind)%3)
+      if(isCarton && (i===4 || i===13 || i===21) && w>=55) {
+        const stacked=carton.clone()
+        // A small parcel sitting back from the playable edge; varied heights
+        // and a different angle make identifiable little storage clusters.
+        const out=(i%2?1:-1)*d*.12
+        const offX=x-Math.sin(wall.heading)*out, offY=wall.y+Math.cos(wall.heading)*out
+        stacked.setLocalPosition(offX,high+1.4,offY)
+        stacked.setLocalScale(w*.57,high*.65,d*.55)
+        stacked.setLocalEulerAngles(0,-wall.heading*180/Math.PI+9,0)
+        root.addChild(stacked)
+        top(root,shadow,offX+2,offY+3,high+1.2,w*.63,d*.62,wall.heading)
+      } else if((isCarton || isCase) && [3,6,10,17,20].includes(i)) toy(root,x,wall.y,high+1.4,Math.abs(part.index*13+i*7+part.kind)%3)
       return true
     },
     lid(root:pc.Entity,part:Part,i:number,lift:number) {

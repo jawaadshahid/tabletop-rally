@@ -174,3 +174,37 @@ selected reference tracks and both orientations of the representative Loft
 storage sections. Review each screenshot and capture repeatable before/after
 evidence; the workflow remains optional, not a merge prerequisite. Software
 rendering is not evidence of physical-phone FPS or touch responsiveness.
+
+## 30 Dec 2026 — pass 1 runtime review: REVISE
+
+Actual PlayCanvas/WebGL2 frames are now available from the
+[optional runner (run 52810425966)](https://github.com/jawaadshahid/tabletop-rally/actions/runs/52810425966),
+commit `fdfc2349e26be244702df6c4496577f81e8a3855`, Chrome 158 ANGLE SwiftShader.
+All nine render probes completed, with actual draw calls, four seeded Loft
+mid-section views and four streamed crossings. Reviewed each representative
+orientation plus the crossing into missing planks and jump/bypass. The
+Garage reference was darkened by the start gate; Nursery was blank at the
+chosen location, so neither counts as valid artwork evidence. Repaired the
+capture workflow to dismiss the gate and reject nearly uniform frames.
+
+| Item | Runtime comparison against Home Office, Games Room, Kitchen | Decision |
+| --- | --- | --- |
+| Surface detail | Oak grain reads well at driving distance, but boards are unusually wide, span the entire section and lack aged seams. | REVISE |
+| Prop silhouette/material | Folded cartons, canvas cases and small toys read clearly, but the repeated row dominates the composition. | REVISE |
+| Lighting | Ground shadows lack the convincing directional depth of the baked reference tracks. | REVISE |
+| Scene construction | Clear road, but crossing to other hazard sections reveals flat, oversized labels and primitive ramps/hole rectangles. | REVISE |
+| Browser framing | Render canvas was 960×480 inside a 960×540 viewport; the default intrinsic canvas aspect ratio did not match the negotiated shared view. | REVISE |
+| Crossings | All four sampled autopilot crossings rendered; this is not a clearance or device-performance benchmark. | Smoke pass |
+
+## Pass 2 — representative storage, aged floor and directional depth (under review)
+
+Keep the first runtime frames as before evidence. Narrow the real wood boards,
+add staggered end joints, restrained dust and nail impressions through one
+shared transparent overlay, use a warmer key with reduced ambient lighting,
+improve the existing single shared contact/cast decal, and add two new
+compact silhouettes (open slatted crate with folded cloth and a stack of
+hardback books). Vary grouped storage regularly; stack a small parcel back
+from the driving edge on selected boxes. Existing collider footprints, route
+and simulation are untouched. Correct the canvas fill mode so the camera
+viewport and canvas match. Render both mirrored representative storage scenes
+again before accepting or expanding. This pass is not yet visually approved.
