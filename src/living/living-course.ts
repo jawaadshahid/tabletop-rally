@@ -2,6 +2,7 @@
 import data from '../assets/living/living-track.json' with { type: 'json' }
 import type { Controls } from '../driving.ts'
 import { garageCar, garageSession } from '../garage/garage-physics.ts'
+import { lightBooks } from '../garage/loose-books.ts'
 import type { GarageTrack, GarageZone } from '../garage/garage-physics.ts'
 import { routeRecovery } from '../garage/route-recovery.ts'
 import { officeUnstick } from '../office/unstick.ts'
@@ -22,11 +23,12 @@ export const living = data as unknown as { track: GarageTrack; edges: number[]; 
 
 /** `calm` leaves the hazards out, to try the layout by itself. */
 export function livingSession(calm = false, random = Math.random) {
-  const session = garageSession(living.track), hazards = livingHazards(living.hazards, session.world, session.props, random),
+  const session = garageSession(living.track), shove = lightBooks(living.track, session.world), hazards = livingHazards(living.hazards, session.world, session.props, random),
     unstick = officeUnstick(session), skips = routeRecovery(session, sample => living.edges[sample])
   const { car } = session.state
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
+    shove([car])
     if (!calm) hazards.step([car])
     unstick.step(controls)
     skips.step()

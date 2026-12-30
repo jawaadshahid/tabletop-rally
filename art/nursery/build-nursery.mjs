@@ -424,6 +424,12 @@ const place = p => `(${(p[0] / metre + room.x / 2).toFixed(2)}, ${(p[1] / metre 
 
 const zone = (name, x, y, w, d, z0, z1) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: r2(w * metre / 2), halfY: r2(d * metre / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
 const gate = (label, x, y, z, either = 160) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: either })
+// Thin books and magazines left on the road, which a car shoves aside (src/garage/loose-books.ts): where, how long, wide and thick,
+// and which way round. All are lower than a car's roof; a book that is part of the track stands higher and stays where it is.
+for (const [i, [x, y, z, w, d, thick, turn]] of [[4.199, 5.823, 0.0, 0.19, 0.125, 0.024, -0.55], [6.109, 3.072, 0.0, 0.18, 0.12, 0.022, -3.39], [7.499, 1.513, 0.2, 0.2, 0.135, 0.026, -1.74],
+  [2.901, 1.295, 0.0, 0.175, 0.115, 0.021, 1.64], [1.312, 3.733, 0.0, 0.19, 0.13, 0.025, 1.78], [4.03, 2.989, 0.0, 0.185, 0.12, 0.023, 0.78]].entries())
+  knick('Book.' + i, x, y, z, w, d, thick, '#d8cbb0', turn)
+
 const track = {
   id: 'nursery', name: 'Nursery', unitsPerMetre: metre, halfWidth: r2(half * metre), railWidth: 0,
   points, start: { x: r2(X(1.4)), y: r2(Y(5.9)), z: 0, heading: 0 },

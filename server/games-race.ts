@@ -1,5 +1,6 @@
 // The Games Room in rooms: the Garage Shed's race on this track, with its hazards run here for everyone.
 import { fixedStep } from '../src/driving.ts'
+import { lightBooks } from '../src/garage/loose-books.ts'
 import { ballReturn, games } from '../src/games/games-course.ts'
 import { gamesHazards, hazardFree, toppleAgain } from '../src/games/hazards.ts'
 import { packGames, packPool } from '../src/games/games-motion.ts'
@@ -20,12 +21,14 @@ const matchTrack = { ...games.track, surfaces: games.track.surfaces.map(surface 
 /** `seed` picks which of the bridge's blocks are loose: others each race, the same for everyone in it. */
 export const gamesRace = (seed = Math.floor(Math.random() * 1e9), match?: HockeyMatch) => trackRace(match ? matchTrack : games.track, ({ world, props, course }) => {
   const hazards = gamesHazards(games.hazards, world, seed, props)
+  const shove = lightBooks(games.track, world)
   // No round starts on the bridge's loose stretch or so close to it that nobody could see which blocks are bare.
   const { bridge } = games.hazards, rows = bridge.loose.flat(), across = (bridge.y0 + bridge.y1) / 2
   const [on, off] = [Math.max(...rows) + 1, Math.min(...rows)].map(row => course.locate(bridge.x0 + row * bridge.cell, across, bridge.z).sample), [one, two] = course.points, before = seesAhead / Math.hypot(two.x - one.x, two.y - one.y)
   let left = 0
   return {
     step(cars, busy) {
+      shove(cars)
       left = busy ? lingers : Math.max(0, left - fixedStep)
       if (match) {
         Object.assign(hazards.clock, { puck: match.puck, pool: match.pool })

@@ -301,14 +301,18 @@ def sun_hat(m, long, rng):
 
 @row("paperback", 0.125)
 def paperback(m, long, rng):
-    """A paperback left face down and open, its spine cracked, a pair of reading glasses on it."""
-    w, d = long * .46, .15
-    for e in (-1, 1):
-        with m.moved((e * w * .5, -.03, 0), 0, e * .16):
-            m.box("pages", "#efe7d2", (w, d, .013), (0, 0, 0), .001)
-            m.box("matte", ("#c8483c", "#d95f4a")[e > 0], (w + .003, d + .004, .0012), (0, 0, .013), .0004)
-    m.box("matte", "#a53a30", (.012, d + .004, .016), (0, -.03, .006), .003)
-    m.text("matte", "#f4e9cf", "LOW TIDE", .015, (w * .52, -.03, .0232), (0, .16, math.pi / 2), wide=d * .72)
+    """The fattest book of the holiday, shut, swollen with damp, a pair of sunglasses folded on it. It is thick because it stays put: the thin ones are loose."""
+    w, d, h = min(.215, long * .80), .118, .046
+    cloth, y0 = "#c8483c", -.012
+    m.box("pages", "#efe7d2", (w - .004, d - .004, h - .0024), (0, y0, .0012), .001)
+    for k in range(1, 8):                                                  # damp pages do not lie flat
+        m.box("pages", "#d9cba9", (w - .0036 + rng.uniform(0, .0012), d - .0036, .0006), (0, y0, h * k / 8), 0)
+    for z in (0, h - .0013):
+        m.box("matte", cloth, (w, d, .0013), (0, y0, z), .0004)
+    m.box("matte", "#a53a30", (w, .004, h), (0, y0 - d / 2 + .001, 0), .0018, steps=2)
+    m.box("matte", "#f4e9cf", (w * .62, .0004, h * .30), (0, y0 - d / 2 - .0014, h * .35), 0)
+    m.text("matte", "#f4e9cf", "LOW TIDE", .030, (0, y0 + .006, h + .0006), wide=w * .72)
+    m.box("matte", "#f0b65a", (w * .74, .0035, .0003), (0, y0 - .026, h), 0)
 
 
 @row("chips", 0.095)

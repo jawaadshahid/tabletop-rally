@@ -373,7 +373,7 @@ def fender(m, line, high):
 # ------------------------------------------------------------------ books, records and papers
 @kind("books")
 def books(m, line, high):
-    """What has come off the shelves, along the bookcase's foot: piles, a row gone over like dominoes, and one left open."""
+    """What has come off the shelves, along the bookcase's foot: piles, and a row gone over like dominoes."""
     covers = list(range(40))
     k, t = 0, .01
 
@@ -414,12 +414,8 @@ def books(m, line, high):
         with m.moved((0, FACE - things.NEAR, 0)):
             things.tent(m, .18, .14, .05, .24, cover=next_cover())
 
-    def opened():
-        with m.moved((0, FACE - things.NEAR, 0)):
-            things.open_book(m, .3, .2, .03, .24)
-
-    # `tent` and `open_book` lie behind their own near face, not round their middle.
-    row = [pile(4, .12), leaning(5), (tent, .2), pile(3, .3), (opened, .32), pile(5, .08), leaning(4), pile(2, .5), (tent, .2), pile(3, .2), leaning(3), pile(4, .1)]
+    # `tent` lies behind its own near face, not round its middle. None of these lies flat by itself: a thin book is one a car can shove.
+    row = [pile(4, .12), leaning(5), (tent, .2), pile(3, .3), pile(4, .22), pile(3, .15), pile(5, .08), leaning(4), pile(2, .5), (tent, .2), pile(3, .2), leaning(3), pile(4, .1)]
     for make, wide in row:
         if t + wide > line.long:
             continue

@@ -5,6 +5,10 @@ The track supports solo play and rooms. `src/office/office-room-course.ts` is th
 added. The server says where the cat and the hazards are, and `office-room-render.ts` draws them there. `home-office.html` is
 only for work on the track (`?at=0.2` starts part of the way round) and is not built.
 
+- **Books: thin ones are loose, thick ones are track.** `Book.0` and on in `build-office.mjs` lie on the road for a car to shove aside. They are lower than a
+  car's roof, 2.7 cm at most (`thinBook` in `src/garage/loose-books.ts`), and a car that shoves one keeps most of its speed. A book that is part of the track or marks its edge stands
+  at least 3.9 cm high and does not move (`thickBook`). `test/loose-books.test.mjs` checks both. The game draws the loose ones, covers and all (`src/garage/loose-books-view.ts`,
+  `libraries` has each room's titles), so adding or moving one needs no light baked: run `node art/office/build-office.mjs`.
 - `build-office.mjs` holds the whole layout: the route, furniture, surfaces, collisions, checkpoints and where each hazard
   stands. It writes `src/assets/office/office-track.json`. Run `node art/office/build-office.mjs` after every change; it
   prints the lap length and anything solid that stands in the road.

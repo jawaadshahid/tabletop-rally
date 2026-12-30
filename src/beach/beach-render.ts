@@ -1,5 +1,7 @@
 // Draws the Beach preview: what stands still (beach-look.ts), what moves (beach-things.ts) and the cars. The camera is the shared one
 // (track-camera.ts); the cars are the Garage Shed's.
+import { looseBooks } from '../garage/loose-books-view.ts'
+import type { GarageTrack } from '../garage/garage-physics.ts'
 import {
   Application, BLEND_NORMAL, Color, DEVICETYPE_WEBGL2, Entity, EnvLighting, GAMMA_SRGB, MASK_AFFECT_DYNAMIC, Mesh, MeshInstance,
   PIXELFORMAT_RGBA8, Quat, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT, TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, createGraphicsDevice,
@@ -30,7 +32,9 @@ type View = { x: number; y: number; z: number }
 type Session = Pick<ReturnType<typeof beachSession>, 'world'>
 export type BeachPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase'> & Partial<Pick<GarageCar, 'lift' | 'slide' | 'vx' | 'vy'>> & { wreck?: { towards: number; angle: number; fade: number } }
 /** `mine` is whose view it is. */
-export type BeachDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
+/** A loose thing: where it is and which way round. */
+export type BeachLoose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
+export type BeachDrawing = { props?: readonly BeachLoose[]; mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
 const { track } = beach
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .07, fadeTime = 200
 
@@ -130,6 +134,18 @@ export async function beachRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   const sounds = beachSounds(beach.hazards, hazardSounds(), hazardVoices())
 
   // ---------------------------------------------------------------- the cars
+  // What lies loose: books, and shells and pebbles half sunk in the sand.
+  const loose = looseBooks(app, track, metres, material => { material.useSkybox = false; material.useMetalness = false; material.gloss = .25; material.specular = new Color(.04, .04, .04); material.diffuse = new Color(.8, .8, .8) })
+  for (const item of track.loose as (GarageTrack['loose'][number] & { c: string })[]) {
+    if (loose.has(item.name)) continue
+    const node = new Entity(item.name, app), stone = new Entity(item.name, app)
+    stone.addComponent('render', { type: 'sphere', material: materialFor(item.c) })
+    stone.setLocalScale(item.halfX * 2 * metres, item.top * 2 * metres, item.halfY * 2 * metres)
+    node.addChild(stone)
+    app.root.addChild(node)
+    loose.set(item.name, node)
+  }
+  for (const { name, x, y, z, heading } of track.loose) place(loose.get(name)!, x, y, z, heading)
   const cars = chosen.map((_, i) => {
     const node = new Entity('Car ' + (i + 1), app)
     app.root.addChild(node)
@@ -217,7 +233,7 @@ export async function beachRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
 
   const grounded = (pose: BeachPose) => pose.phase === 'surface' || pose.phase === 'landed'
   /** Gives back where on the canvas `identify` is, for the marker over the driver's own car. */
-  function draw(view: View, poses: (BeachPose | undefined)[], clock: BeachClock, { mine, shared, identify, effect }: BeachDrawing = {}) {
+  function draw(view: View, poses: (BeachPose | undefined)[], clock: BeachClock, { props, mine, shared, identify, effect }: BeachDrawing = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     if (w !== width || h !== height) {
@@ -242,6 +258,12 @@ export async function beachRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
         over.setFromAxisAngle(axis.set(Math.sin(pose.wreck.towards), 0, -Math.cos(pose.wreck.towards)), pose.wreck.angle * deg)
         node.setRotation(over.mul(node.getRotation()))
       }
+    }
+    for (const { name, x, y, z0, heading, fallen } of props ?? []) {
+      const node = loose.get(name)
+      if (!node) continue
+      node.enabled = !fallen
+      place(node, x, y, z0, heading)
     }
     things(clock, seen)
     const heard = mine === undefined ? seen.length === 1 ? seen[0] : undefined : poses[mine]

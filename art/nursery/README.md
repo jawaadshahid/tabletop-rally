@@ -8,6 +8,10 @@ To work on it, run `npm run dev` and open `/nursery.html`. `?at=0.5` starts half
 keeps the camera on one spot, in metres on the plan, and `&slow=.2` runs everything at a fifth of the speed. The page is not part of the
 production build.
 
+- **Books: thin ones are loose, thick ones are track.** `Book.0` and on in `build-nursery.mjs` lie on the road for a car to shove aside. They are lower than a
+  car's roof, 2.7 cm at most (`thinBook` in `src/garage/loose-books.ts`), and a car that shoves one keeps most of its speed. A book that is part of the track or marks its edge stands
+  at least 3.9 cm high and does not move (`thickBook`). `test/loose-books.test.mjs` checks both. The game draws the loose ones, covers and all (`src/garage/loose-books-view.ts`,
+  `libraries` has each room's titles), so adding or moving one needs no light baked: run `node art/nursery/build-nursery.mjs`.
 - `build-nursery.mjs` holds the whole layout, in metres: the route, furniture, collisions and checkpoints. It writes
   `src/assets/nursery/nursery-track.json`. Run `node art/nursery/build-nursery.mjs` after every change. It prints the lap length, hard
   edges with a gap in them, drops that are not drops, and solids standing in the road. The gaps it reports now are meant: the two ends

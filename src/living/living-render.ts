@@ -1,6 +1,7 @@
 // Draws the Living Room: the baked room from art/living/build_living_art.py, and everything that moves in it, whose models are from
 // build_living_things.py. living-effects.ts moves them with the hazards.
 // The camera is the shared one (track-camera.ts), and light and fading work as in the Kitchen (kitchen-render.ts).
+import { looseBooks } from '../garage/loose-books-view.ts'
 import {
   ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial,
@@ -306,8 +307,10 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     return node
   }
   const kinds: Record<string, (i: number) => string> = { Popcorn: i => 'popcorn_' + i % 2, Wool: i => 'wool_' + i }
+  const books = looseBooks(app, track, metres)
   const loose = new Map(track.loose.map(item => {
-    const [kind, i] = item.name.split('.')
+    const [kind, i] = item.name.split('.'), book = books.get(item.name)
+    if (book) return [item.name, book]
     return [item.name, model(kinds[kind](Number(i)))]
   }))
 

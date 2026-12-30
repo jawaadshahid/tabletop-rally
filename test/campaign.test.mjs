@@ -392,6 +392,13 @@ test('the snake: three taps, two strikes to dodge, and then it follows the car h
   assert.ok(play('bedroom', 'task', { pace: .72 }).stars >= 1, 'it tires, for a slower driver')
 })
 
+test('the floor is lava: the loose books of a race are put away, and lie on the road again in the next one', () => {
+  const game = campaignEvent('living', 'boss', { seed: 3 })
+  // The room puts back whatever has been off the road for a while, but not these.
+  for (let k = 0; k < 20 * 120; k++) { game.step(idle); assert.equal(game.race.propChanges().filter(row => row.length === 1).length, 8) }
+  assert.equal(campaignEvent('living', 'race', { seed: 3 }).race.propChanges().filter(row => row.length === 1).length, 0)
+})
+
 test('the finale: Nine is towed clear, Ace is fetched, and nobody gets out without him', () => {
   const stages = [], game = campaignEvent('garden', 'boss', { seed: 3 }), drive = campaignPilot(game)
   for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) { game.step(drive()); const stage = game.rule.hud().split(' ').slice(0, 2).join(' '); if (stage !== stages.at(-1)) stages.push(stage) }

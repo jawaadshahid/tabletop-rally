@@ -147,8 +147,8 @@ box('Laptop', .885, .3485, desk, .35 * 1.3, .273 * 1.3, .008, '#9aa3ab', { ...on
 colliders.push({ name: 'Laptop screen', x: r2(X(.885)), y: r2(Y(.205)), halfX: r2(.175 * plan), halfY: 4, heading: 0, z0: r2(Z(desk)), z1: r2(Z(desk)) + 100 })
 shapes.push({ k: 'board', n: 'Laptop lid', t: 5, c: '#9aa3ab', g: 'work', p: [[laptop.x0, 0], [laptop.x1, 0], [laptop.x1, laptop.high], [laptop.x0, laptop.high]]
   .map(([x, up]) => [x, r2(laptop.y - up * Math.cos(laptop.lean)), r2(laptop.z + up * Math.sin(laptop.lean))]) })
-box('Notebook', .77, .58, desk, .34, .24, .03, '#3f5fa8', onWork)
-box('Notebook label', .77, .6, desk + .03, .16, .07, .001, cream, { ...onWork, solid: false })
+box('Notebook', .77, .58, desk, .34, .24, .055, '#3f5fa8', onWork)                                     // thick, because it stays put: the thin ones do not
+box('Notebook label', .77, .6, desk + .055, .16, .07, .001, cream, { ...onWork, solid: false })
 // The Newton's cradle's frame stands on the edges of the road. Its thin posts do not stop a car, which would jam on them; the balls do, below.
 for (const x of [.272, .568]) for (const y of [.5405, .6195]) box('Cradle post', x, y, desk, .009, .009, .24, '#8d959e', { ...onWork, solid: false })
 // A portable loudspeaker fills the gap between them, or a car could cut through it.
@@ -513,6 +513,13 @@ const onRoad = (x, y, z) => points.some((p, i) => Math.abs(p[2] - z) < 40 && Mat
 
 const zone = (name, x, y, w, d, z0, z1) => ({ name, x: r2(X(x)), y: r2(Y(y)), halfX: r2(w * plan / 2), halfY: r2(d * plan / 2), heading: 0, z0: r2(Z(z0)), z1: r2(Z(z1)) })
 const gate = (label, x, y, z, either = 200) => ({ label, x: r2(X(x)), y: r2(Y(y)), z: r2(Z(z)), halfWidth: r2(either) })
+// Thin books and magazines left on the road, which a car shoves aside (src/garage/loose-books.ts): where, how long, wide and thick,
+// and which way round. All are lower than a car's roof; a book that is part of the track stands higher and stays where it is.
+for (const [i, [x, y, z, w, d, thick, turn]] of [[4.675, 2.154, 0.42, 0.19, 0.125, 0.024, 2.2], [3.415, 3.699, 0.0, 0.18, 0.12, 0.022, 2.78], [2.174, 3.481, 0.0, 0.2, 0.135, 0.026, 1.52],
+  [2.786, 2.004, 0.0, 0.175, 0.115, 0.021, -1.01], [2.672, 0.655, 0.0, 0.19, 0.13, 0.025, 1.78], [2.308, 0.662, 0.0, 0.185, 0.12, 0.023, -1.17],
+  [1.696, 0.691, 0.0, 0.17, 0.115, 0.022, 1.06], [1.633, 1.304, 0.0, 0.195, 0.13, 0.024, -0.32]].entries())
+  knick('Book.' + i, x, y, z, w, d, thick, '#d8cbb0', turn)
+
 const track = {
   id: 'office', name: 'Home Office', unitsPerMetre: metre, halfWidth: r2(half), railWidth: 0,
   points, start: { x: r2(X(.62)), y: r2(Y(.35)), z: r2(Z(desk)), heading: 0 },

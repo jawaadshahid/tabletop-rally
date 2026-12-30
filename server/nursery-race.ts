@@ -1,5 +1,6 @@
 // The Nursery in rooms: the Garage Shed's race on this track, with its hazards run here for everyone.
 import { fixedStep } from '../src/driving.ts'
+import { lightBooks } from '../src/garage/loose-books.ts'
 import { hazardFree, nurseryHazards } from '../src/nursery/hazards.ts'
 import { nursery } from '../src/nursery/nursery-course.ts'
 import { packNursery } from '../src/nursery/nursery-motion.ts'
@@ -12,9 +13,11 @@ const lingers = 4
 /** `seed` is what the baby's day comes from: a new one for every race. */
 export const nurseryRace = (seed = 1 + Math.floor(Math.random() * 1e9)) => trackRace(nursery.track, ({ world, course }) => {
   const hazards = nurseryHazards(nursery.hazards, seed, world)
+  const shove = lightBooks(nursery.track, world)
   let left = 0
   return {
     step(cars, busy) {
+      shove(cars)
       left = busy ? lingers : Math.max(0, left - fixedStep)
       if (left) hazards.step(cars)
     },

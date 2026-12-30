@@ -1,5 +1,6 @@
 // The Beach in rooms: the Garage Shed's race on this track, with its hazards and the ball run here for everyone.
 import { fixedStep } from '../src/driving.ts'
+import { lightBooks } from '../src/garage/loose-books.ts'
 import { beach } from '../src/beach/beach-course.ts'
 import { packBeach } from '../src/beach/beach-motion.ts'
 import { beachHazards, hazardFree } from '../src/beach/hazards.ts'
@@ -14,9 +15,11 @@ export const beachRace = (seed?: number) => trackRace(beach.track, ({ world, cou
   let r = (seed ?? 0) * 7919 + 13
   const random = seed === undefined ? Math.random : () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
   const hazards = beachHazards(beach.hazards, world, random)
+  const shove = lightBooks(beach.track, world)
   let left = 0
   return {
     step(cars, busy) {
+      shove(cars)
       left = busy ? lingers : Math.max(0, left - fixedStep)
       if (left) hazards.step(cars)
     },

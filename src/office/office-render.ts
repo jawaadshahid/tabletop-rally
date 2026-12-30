@@ -1,4 +1,5 @@
 import { roomReflections } from '../reflections.ts'
+import { looseBooks } from '../garage/loose-books-view.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 // Draws the home office preview. What stands still comes from Blender (art/office/build_office_art.py) with its soft light
@@ -871,7 +872,10 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   })
   let fed = 0, fedAt = -1
 
+  const books = looseBooks(app, track, metres)
   const loose = new Map(track.loose.map(item => {
+    const book = books.get(item.name)
+    if (book) return [item.name, book]
     const node = new Entity(item.name, app)
     app.root.addChild(node)
     for (const { c, gloss, metal, make } of looseThing(item as typeof item & { c: string })) {

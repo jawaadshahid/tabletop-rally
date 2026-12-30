@@ -218,7 +218,7 @@ test('the artwork was built from this layout, and its light covers the lap', () 
   assert.ok(light.flat().every(v => v > .02 && v < 6))
 })
 
-test('there is a model for everything that moves, and the files stay lighter than Home Office\'s', () => {
+test('there is a model for everything that moves, and the files stay within the Games Room\'s download budget', () => {
   const folder = new URL('../src/assets/games/', import.meta.url), file = readFileSync(new URL('games-things.glb', folder))
   const names = new Set(JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12))).nodes.map(node => node.name))
   const { hazards, track } = JSON.parse(readFileSync(new URL('games-track.json', folder), 'utf8'))
@@ -226,9 +226,10 @@ test('there is a model for everything that moves, and the files stay lighter tha
     ...hazards.buttons.flatMap(b => ['dark', 'lit'].map(how => `button.${b.set}.${how}`)), ...hazards.dominoes.row.map((_, i) => `domino.${i % 5}.${i % 2 ? 'pale' : 'dark'}`),
     'pawn.pale', 'pawn.dark', 'small_domino.pale', 'small_domino.dark', 'checker.red', 'checker.black', 'die.red', 'die.pale', 'house', 'hotel', 'chalk']
   assert.deepEqual(wanted.filter(name => !names.has(name)), [], 'run art/games/build_games_things.py')
-  assert.deepEqual([...new Set(track.loose.map(item => item.name.split('.')[0]))].sort(), ['Chalk', 'Checker', 'Die', 'Domino', 'Hotel', 'House', 'Pawn'])
+  assert.deepEqual([...new Set(track.loose.map(item => item.name.split('.')[0]))].sort(), ['Book', 'Chalk', 'Checker', 'Die', 'Domino', 'Hotel', 'House', 'Pawn'])
   const weigh = url => readdirSync(url).reduce((sum, name) => sum + statSync(new URL(name, url)).size, 0)
-  assert.ok(weigh(folder) < weigh(new URL('../src/assets/office/', import.meta.url)), 'heavier than Home Office')
+  // What Home Office weighed when this was set. A fixed figure, so that slimming another map does not fail this one.
+  assert.ok(weigh(folder) <= 9.1e6, `${(weigh(folder) / 1e6).toFixed(2)} MB is over the Games Room's 9.1 MB`)
 })
 
 test('the balls stand in formation where cars come in, beside the road, and are broken from the far end', () => {

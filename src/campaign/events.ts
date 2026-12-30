@@ -1,6 +1,7 @@
 // The campaign's events, played on the phone itself: the race a room runs on the server (server/garage-race.ts) runs here, 120 steps
 // a second, with the campaign's rules over it. Each room has a race, a task and a boss. No drawing, so that a test can drive them.
 import { aiDriver } from '../../server/ai-driver.ts'
+import { lightBooks } from '../garage/loose-books.ts'
 import { bathroomRace } from '../../server/bathroom-race.ts'
 import { beachRace } from '../../server/beach-race.ts'
 import { gamesRace } from '../../server/games-race.ts'
@@ -67,7 +68,7 @@ export const rules = {
   /** Bubble trouble: s to pop them in, how many there are, and how many earn one, two and three stars. */
   bubbles: { what: 'bubble', clock: 80, count: 16, stars: [10, 13, 16], offs: [-56, 50, -24, 56, -50] } as Collect,
   /** The paper round: the pieces of a photo of last summer (torn-photo.ts), one of which goes into the shredder every so often. */
-  photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [48, -46, 38, -50], lost: { first: 21, every: 11 } } as Collect,
+  photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [-44, 46, -38, 50], lost: { first: 21, every: 11 } } as Collect,
   /** The shopping list. */
   shopping: { what: 'item', clock: 88, count: 14, stars: [8, 11, 14], offs: [46, -44, 26, -52, 0] } as Collect,
   /** Shells along the beach, a few seconds for each. */
@@ -162,8 +163,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
         driver(session) { const unstick = officeUnstick(session), { car } = session.state; return { step(controls) { if (car.phase === 'crashed') run.gone(car); unstick.step(controls) } } } }
     }, sample => bathroom.edges[sample])
     : room === 'desk' && boss ? trackRace(office.track, scene => {
-      const run = officeHazards(office.hazards, scene.world), ledges = officeLedges(office.shapes)
-      return { step(cars) { ledges.step(cars, scene.props); run.step(cars) }, clear: () => true, moving: true, state: () => ({ office: packOffice({ clock: run.clock, cat: rule?.cat ?? { spot: 0, mood: 'play', since: 0, bearing: 0 } }) }),
+      const run = officeHazards(office.hazards, scene.world), ledges = officeLedges(office.shapes), shove = lightBooks(office.track, scene.world)
+      return { step(cars) { shove(cars); ledges.step(cars, scene.props); run.step(cars) }, clear: () => true, moving: true, state: () => ({ office: packOffice({ clock: run.clock, cat: rule?.cat ?? { spot: 0, mood: 'play', since: 0, bearing: 0 } }) }),
         driver(session) { const unstick = officeUnstick(session); return { step(controls) { unstick.step(controls) } } } }
     }, sample => office.edges[sample])
     : room === 'garage' && boss ? trackRace(robotless) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)

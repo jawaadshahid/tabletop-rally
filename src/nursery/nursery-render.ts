@@ -1,6 +1,7 @@
 // Draws the Nursery, for its preview page and for rooms. What stands still comes from Blender (art/nursery/build_nursery_art.py) with its soft light baked on;
 // the sun is live, so whatever moves throws a true shadow. How the baked light, the two suns and the fading work is Home Office's
 // (office-render.ts). The bubbles, the balls, the monitor's lights and the lullaby's button are made here.
+import { looseBooks } from '../garage/loose-books-view.ts'
 import { BUFFER_STATIC, INDEXFORMAT_UINT16, INDEXFORMAT_UINT32, IndexBuffer, PRIMITIVE_TRIANGLES,
   ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BUFFER_DYNAMIC, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT,
@@ -401,7 +402,8 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     }
     return node
   }
-  const loose = new Map(track.loose.map(item => [item.name, part(shownAs(item.name))]))
+  const books = looseBooks(app, track, metres)
+  const loose = new Map(track.loose.map(item => [item.name, books.get(item.name) ?? part(shownAs(item.name))]))
 
   // ---------------------------------------------------------------- what moves
   const own = { x: 0, y: 0, heading: 0 }

@@ -1011,14 +1011,24 @@ def denoise_image(image):
     scene.view_settings.exposure, scene.view_settings.gamma = 0, 1
     scene.render.image_settings.file_format = "OPEN_EXR"
     scene.render.image_settings.color_depth = "32"
-    scene.use_nodes = True
-    nt = scene.node_tree
+    newer = hasattr(scene, "compositing_node_group")          # Blender 5 keeps these nodes in a group of their own
+    if newer:
+        nt = scene.compositing_node_group = bpy.data.node_groups.new("_denoise", "CompositorNodeTree")
+        nt.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        # Without a screen there is no Workbench. Cycles draws the empty scene just as well.
+        scene.render.engine, scene.cycles.samples, scene.cycles.device = "CYCLES", 1, "CPU"
+    else:
+        scene.use_nodes = True
+        nt = scene.node_tree
     nt.nodes.clear()
     src = nt.nodes.new("CompositorNodeImage")
     src.image = image
     den = nt.nodes.new("CompositorNodeDenoise")
-    den.use_hdr = True
-    out = nt.nodes.new("CompositorNodeComposite")
+    if newer:
+        den.inputs["HDR"].default_value = True
+    else:
+        den.use_hdr = True
+    out = nt.nodes.new("NodeGroupOutput" if newer else "CompositorNodeComposite")
     nt.links.new(src.outputs["Image"], den.inputs["Image"])
     nt.links.new(den.outputs["Image"], out.inputs["Image"])
     path = os.path.join(bpy.app.tempdir, "lightmap-denoised.exr")
@@ -1031,6 +1041,8 @@ def denoise_image(image):
     bpy.data.images.remove(result)
     bpy.data.objects.remove(cam)
     bpy.data.scenes.remove(scene)
+    if newer:
+        bpy.data.node_groups.remove(nt)
     os.remove(path)
 
 

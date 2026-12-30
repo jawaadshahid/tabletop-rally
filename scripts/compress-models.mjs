@@ -1,8 +1,9 @@
 // Packs the geometry inside the room models so each room is a smaller download. Nothing a driver sees changes: every position, normal,
-// UV and colour unpacks to the same numbers the art scripts exported, and textures, names and materials are left alone.
+// UV and colour unpacks to the same numbers the art scripts exported, and names, materials and the pixels of textures are left alone.
+// Blender 5 labels every texture as sRGB with a 488-byte colour profile. That is what the game takes them for anyway, so the label goes.
 // Run it after an art script has written a room model again: node scripts/compress-models.mjs
 // Name files to pack others: node scripts/compress-models.mjs src/assets/garage/garage-loose.glb
-// A model that is already packed is left as it is, so running it twice is harmless.
+// A model that is already packed is left as it is, so running it twice is harmless. Name one to drop its texture labels too.
 //
 // It writes the glTF extension EXT_meshopt_compression. The game unpacks it with the decoder in src/model-decoder.ts.
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -59,6 +60,38 @@ function packing(gltf, index) {
   return { mode: 'ATTRIBUTES', stride, count: view.byteLength / stride }
 }
 
+/** A WebP picture without its colour profile. The compressed pixels are copied as they are. */
+function unlabelled(picture) {
+  if (picture.toString('latin1', 0, 4) !== 'RIFF' || picture.toString('latin1', 8, 12) !== 'WEBP') return picture
+  const kept = [picture.subarray(0, 12)]
+  for (let at = 12; at + 8 <= picture.length;) {
+    const next = at + 8 + (picture.readUInt32LE(at + 4) + 1 & ~1), name = picture.toString('latin1', at, at + 4)
+    if (name !== 'ICCP') kept.push(picture.subarray(at, next))
+    at = next
+  }
+  if (kept.length < 2) return picture
+  const out = Buffer.concat(kept)
+  out.writeUInt32LE(out.length - 8, 4)
+  if (out.toString('latin1', 12, 16) === 'VP8X') out[20] &= ~0x20
+  return out
+}
+
+/** The same model with every texture unlabelled, or the file itself when none of them has a label. */
+function withoutLabels(file) {
+  const { gltf, bin } = read(file), pictures = new Set((gltf.images ?? []).map(image => image.bufferView)), pieces = []
+  let length = 0, saved = 0
+  const bufferViews = gltf.bufferViews.map((view, index) => {
+    const packed = view.extensions?.[extension], from = packed ?? view, start = from.byteOffset ?? 0
+    const source = bin.subarray(start, start + from.byteLength), data = pictures.has(index) ? unlabelled(source) : source, byteOffset = length
+    saved += source.length - data.length
+    pieces.push(data, Buffer.alloc(pad(data.length) - data.length))
+    length += pad(data.length)
+    return packed ? { ...view, extensions: { ...view.extensions, [extension]: { ...packed, byteOffset } } } : { ...view, byteOffset, byteLength: data.length }
+  })
+  if (!saved) return file
+  return write({ ...gltf, bufferViews, buffers: [{ ...gltf.buffers[0], byteLength: length }, ...gltf.buffers.slice(1)] }, Buffer.concat(pieces))
+}
+
 function compress(file) {
   const { gltf, bin } = read(file)
   if (gltf.extensionsUsed?.includes(extension)) return
@@ -110,7 +143,8 @@ await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready])
 const named = process.argv.slice(2)
 const megabytes = bytes => (bytes / 1e6).toFixed(1) + ' MB'
 for (const path of named.length ? named : rooms) {
-  const file = readFileSync(path), name = String(path).split('/').pop(), result = compress(file)
+  const file = readFileSync(path), name = String(path).split('/').pop(), plain = withoutLabels(file)
+  const result = compress(plain) ?? (named.length && plain !== file ? plain : undefined)
   if (!result) { console.log(name, 'is already packed, or has nothing to pack'); continue }
   writeFileSync(path, result)
   console.log(name, megabytes(file.length), '→', megabytes(result.length))

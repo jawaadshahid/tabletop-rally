@@ -1,4 +1,5 @@
 import { blockAt, buttonAt, diceAt, dominoAt, onAir, poolNow, puckAt, topAt } from './hazards.ts'
+import { looseBooks } from '../garage/loose-books-view.ts'
 import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
@@ -270,7 +271,8 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
     Chalk: () => 'chalk', House: () => 'house', Hotel: () => 'hotel',
     Checker: c => 'checker.' + (reds.includes(c) ? 'red' : 'black'), Die: c => 'die.' + (reds.includes(c) ? 'red' : 'pale'),
   }
-  const loose = new Map(track.loose.map(item => [item.name, model(kinds[item.name.split('.')[0]]((item as typeof item & { c: string }).c))]))
+  const books = looseBooks(app, track, metres)
+  const loose = new Map(track.loose.map(item => [item.name, books.get(item.name) ?? model(kinds[item.name.split('.')[0]]((item as typeof item & { c: string }).c))]))
   const screen = television(app, shapes.find(s => s.n === 'Television picture') as Box, metres)
 
   const hazards = hazardShapes(games.hazards, session.hazards, { model, place, pool: poolThings({ app, metres, show }),
