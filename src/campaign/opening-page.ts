@@ -1,4 +1,5 @@
 // Plays the campaign's opening (opening.ts) on campaign.html: the Garden as it is raced, seen as every race is seen, with Nine to drive.
+import { Color, Vec3 } from 'playcanvas'
 import type { Entity } from 'playcanvas'
 import { countdownAudio, driveAudio, setMap, setMix, setScene, stopDriving } from '../audio.ts'
 import { fixedStep } from '../driving.ts'
@@ -17,9 +18,15 @@ import { aiDriver } from '../../server/ai-driver.ts'
 import { pictureCare } from './care.ts'
 import type { DrivingHands } from './hands.ts'
 import { opening, openingRace } from './opening.ts'
+import { finalDay } from './final-day.ts'
 import { dangerEdge, roughEngine, roughMower, wheelbase } from './rough-mower.ts'
 
 type Hands = { canvas: HTMLCanvasElement; keys: Set<string>; actions: Map<string, DigitalControl>; hands: DrivingHands }
+type Shot = { eye: [number, number, number]; look: [number, number, number]; fov: number; /** What the Garden draws its detail round. */ focus: { x: number; y: number; z: number } }
+/** s from the moment the mower comes: when the picture cuts to the little car, and when Nine may drive again. Until then time crawls. */
+const scenes = { look: 2.1, run: 4.4, slow: .2 }
+/** What goes through Nine's mind, from and to when. */
+const thoughts: [number, number, string][] = [[.2, 1.9, 'The mower! Now?'], [2.2, 4.3, 'Oh no. The little one won’t start!'], [4.7, 7.2, 'I have to save them.']]
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 const model = (id: string, tint: number) => ({ ...garageCars.find(car => car.id === id)!, tint })
@@ -31,13 +38,32 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
   const game = openingRace(1 + Math.floor(Math.random() * 1e6)), { run, me, rules, place } = game, { chase } = rules
   // Nine, Ace and the other two, and last the small car that has stalled: it is the player's own.
   const nine = model('classic', 0xc8202a), cars = [nine, model('dome', 0xe0a326), model('hyper', 0x22252c)]
-  const { draw, app } = await gardenRenderer(canvas, [...cars, savedCar()], { world: game.world as ReturnType<typeof garageWorld> })
+  const { draw, app } = await gardenRenderer(canvas, [...cars, { ...savedCar(), tint: 0xb9bcc2 }], { world: game.world as ReturnType<typeof garageWorld> })
   const metres = 1 / garden.track.unitsPerMetre, mower = roughMower(app, metres), engine = roughEngine(), redden = dangerEdge()
   const own = garageWorld(garden.track), mind = aiDriver(game.race.course, 4, .95)
   // It has a flat shadow of its own, and the sun's costs a second drawing of it.
   for (const part of (app.root.findByName('Mower') as Entity).findComponents('render')) (part as { castShadows: boolean }).castShadows = false
+  // None where the film's first shot is taken from.
+  finalDay(app, metres, game.race.course, [opening.mower - 16, opening.mower + 24])
+  // The camera is the shared one until the mower comes. Then it is the film's: these are where it is and what it looks at.
+  const camera = app.root.findByName('Camera') as Entity, usual = camera.lookAt.bind(camera), lens = camera.camera!, sky = new Color(.93, .86, .7), eyeAt = new Vec3(), lookAt = new Vec3()
+  let film: Shot | undefined
+  const seen = lens.clearColor.clone()
+  camera.lookAt = ((...args: Parameters<typeof usual>) => {
+    lens.clearColor = film ? sky : seen
+    if (!film) return usual(...args)
+    lens.fov = film.fov
+    camera.setPosition(eyeAt.set(film.eye[0] * metres, film.eye[2] * metres, film.eye[1] * metres))
+    usual(lookAt.set(film.look[0] * metres, film.look[2] * metres, film.look[1] * metres))
+  }) as typeof camera.lookAt
+  const dust = document.createElement('div'), thought = document.createElement('div')
+  dust.id = 'film'
+  thought.id = 'thought'
+  thought.setAttribute('aria-live', 'polite')
+  find('main').append(dust, thought)
+  const think = (text: string) => { if (text && thought.textContent !== text) thought.textContent = text; thought.classList.toggle('shown', !!text) }
   const black = document.createElement('div')
-  Object.assign(black.style, { position: 'fixed', inset: '0', zIndex: '7', background: '#07090d', opacity: '0', pointerEvents: 'none' })
+  Object.assign(black.style, { position: 'fixed', inset: '0', zIndex: '7', background: '#fff3d2', opacity: '0', pointerEvents: 'none' })
   document.body.append(black)
   // Everything is drawn once before anyone is racing, the mower above all: the first sight of a thing is what holds a phone up.
   const care = pictureCare(canvas, app.graphicsDevice), still = packGarden(game.hazards.clock)
@@ -63,8 +89,28 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
   const follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
   const small: GardenPose = { ...game.stalled, pitch: 0, roll: 0, phase: 'surface' }
   let was = game.cars().map(car => car && { ...car }), wasClock = packGarden(game.hazards.clock), recoveries = me.recovery, first = true, carry = 0, last = performance.now()
-  let told = 'Last lap. Beat Ace to the line!', toldFor = opening.countdown + 2.5, near = 0, looping = 0, done = false, rolled = 0, pictures = 0, since = last
+  let scene = 0, told = 'Last lap. Beat Ace to the line!', toldFor = opening.countdown + 2.5, near = 0, looping = 0, done = false, rolled = 0, pictures = 0, since = last
   let quiet = false
+  /** Where the film's camera is. First it looks back at the mower, then at the little car, and then it rides behind Nine. */
+  function shot(car: GardenPose, front: number): Shot {
+    if (scene < scenes.look) {
+      const at = place(front), k = scene / scenes.look
+      // On the line from the mower through Nine, so that both are in the picture on a phone held upright.
+      const dx = car.x - at.x, dy = car.y - at.y, far = Math.hypot(dx, dy) || 1, ahead = 215 - 40 * k
+      return { eye: [car.x + dx / far * ahead - dy / far * 22, car.y + dy / far * ahead + dx / far * 22, car.z + 62], look: [car.x - dx / far * 60, car.y - dy / far * 60, car.z + 40], fov: 54, focus: car }
+    }
+    if (scene < scenes.run) {
+      const { x, y, z } = game.stalled, before = place(rules.length + opening.short - 170 + 34 * (scene - scenes.look))
+      return { eye: [before.x, before.y, z + 46], look: [x, y, z + 14], fov: 46, focus: { x, y, z } }
+    }
+    // The way the car is going, smoothed, so that a twitch of the wheel does not throw the picture about.
+    const ease = scene - turnedAt > .5 ? 1 : 1 - Math.exp(-(scene - turnedAt) / .22), turn = Math.atan2(Math.sin(car.heading - ride), Math.cos(car.heading - ride))
+    ride += turn * ease
+    turnedAt = scene
+    const c = Math.cos(ride), s = Math.sin(ride), k = run.phase === 'ending' ? smooth(run.ended / opening.ending) : 0, shake = 1.4 * near
+    return { eye: [car.x - c * (128 - 30 * k) + Math.sin(performance.now() * .09) * shake, car.y - s * (128 - 30 * k) + Math.cos(performance.now() * .11) * shake, car.z + 66 - 14 * k], look: [car.x + c * 120 + (game.stalled.x - car.x - c * 120) * k * .75, car.y + s * 120 + (game.stalled.y - car.y - s * 120) * k * .75, car.z + 14], fov: 66, focus: { x: car.x + c * 130, y: car.y + s * 130, z: car.z } }
+  }
+  let ride = 0, turnedAt = -9
   function silence() {
     if (quiet) return
     quiet = true
@@ -77,6 +123,8 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     cancelAnimationFrame(looping)
     stopDriving()
     engine.run(0, 1)
+    dust.remove()
+    think('')
     over()
   }
   function frame(now: number) {
@@ -89,16 +137,18 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     if (showRate && (pictures++, now - since >= 1000)) { write(find('#best-lap'), Math.round(pictures * 1000 / (now - since)) + ' fps'); pictures = 0; since = now }
     let controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[actions.get(key)!] = true
-    hands.apply(controls, me.car)
+    const chasing = run.phase === 'chased' || run.phase === 'ending', cut = chasing && scene < scenes.run
+    if (chasing) scene += delta / 1000
+    hands.apply(controls, me.car, chasing)
     // The last moment is drawn out.
-    carry += delta / 1000 * (run.phase === 'ending' ? opening.slow : 1)
+    carry += delta / 1000 * (run.phase === 'ending' ? opening.slow : cut ? scenes.slow : 1)
     while (carry >= fixedStep && run.phase !== 'done') {
       // Only the last step's start is needed, to draw between it and its end.
       if (carry < fixedStep * 2) {
         was = game.cars().map(car => car && { ...car })
         wasClock = packGarden(game.hazards.clock)
       }
-      if (demo) controls = mind.drive(me)
+      if (demo || cut) controls = mind.drive(me)
       game.step(controls)
       if (run.phase === 'ending') rolled += chase.speed * fixedStep
       carry -= fixedStep
@@ -118,35 +168,32 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     const looked = { ...view }, danger = chased ? Math.max(.35, rules.danger()) : 0
     near += (danger - near) * Math.min(1, delta / 500)
     if (chased) {
-      const at = chase.mower + rolled, front = place(at), back = place(at - wheelbase), shake = 5 * near * near
+      const at = chase.mower + rolled, front = place(at), back = place(at - wheelbase)
       mower.place(front.x, front.y, Math.max(0, front.z), Math.atan2(front.y - back.y, front.x - back.x))
-      // The picture leans back towards it, so that it is seen coming, and at the end across to the car it is coming for.
-      const lean = Math.min(230, .42 * Math.hypot(front.x - shown.x, front.y - shown.y)) * smooth(near * 1.6), far = Math.hypot(front.x - shown.x, front.y - shown.y) || 1
-      looked.x += (front.x - shown.x) / far * lean + Math.sin(now * .09) * shake
-      looked.y += (front.y - shown.y) / far * lean + Math.cos(now * .11) * shake
-      if (run.phase === 'ending') {
-        const k = smooth(run.ended / opening.ending * 1.6) * .7
-        looked.x += (game.stalled.x - looked.x) * k
-        looked.y += (game.stalled.y - looked.y) * k
-      }
     }
-    draw(looked, [...poses, small], gardenBetween(wasClock, packGarden(game.hazards.clock), part), { mine: 0, effect: { orbit: 0, zoom: 1 - .22 * smooth(near * 1.4) } })
+    film = chased ? shot(shown, chase.mower + rolled) : undefined
+    if (film) Object.assign(looked, { x: film.focus.x, y: film.focus.y, z: film.focus.z })
+    // It will not start.
+    const cough = chased && scene > scenes.look && scene < scenes.run ? .035 * Math.sin(now * .05) * Math.max(0, Math.sin(now * .006)) : 0
+    draw(looked, [...poses, { ...small, heading: small.heading + cough, roll: cough }], gardenBetween(wasClock, packGarden(game.hazards.clock), part), { mine: 0, effect: { orbit: 0, zoom: 1 } })
     care(took)
     showPlace(game.cars().map(car => car ?? { x: 1e5, y: 1e5 }), 0)
     const heard = run.heard.splice(0)
     driveAudio(own, me.car, nine.engine, controls, delta, game.cars().flatMap((car, slot) => slot && car ? [{ slot, car, engine: cars[slot].engine }] : []),
       heard.flatMap(([slot, material, speed]) => { const car = game.cars()[slot]; return car ? [{ material, speed, x: car.x, y: car.y }] : [] }))
+    find('main').classList.toggle('telling-it', chased)
+    think(run.phase === 'ending' ? '' : chased ? thoughts.find(([from, to]) => scene >= from && scene < to)?.[2] ?? '' : '')
     engine.run(chased ? .25 + .75 * near * near : 0, .85 + .4 * near)
     redden(chased ? Math.max(0, near * near - .1) : 0)
     black.style.opacity = String(run.phase === 'ending' ? smooth((run.ended / opening.ending - .45) / .5) : 0)
     for (const moment of run.moments.splice(0)) {
       if (moment === 'beep' || moment === 'go') countdownAudio(moment === 'go')
       // The music stops dead.
-      if (moment === 'mower') { setMix({ ...mix, music: 0 }); engine.note(70, 130, .8, 'sawtooth', .5); told = 'The mower!'; toldFor = 2 }
+      if (moment === 'mower') { setMix({ ...mix, music: 0 }); engine.note(70, 130, .8, 'sawtooth', .5); told = '' }
     }
     hands.meter(me.car.charge)
     const ahead = game.rivals.filter(({ slot, gone }) => !gone && game.along(game.race.driver(slot).sample) > game.along(me.sample)).length
-    write(find('#lap-number'), chased ? 'Get to the line!' : 'Last lap · ' + (run.phase === 'countdown' ? '1st' : ['1st', '2nd', '3rd'][ahead]))
+    write(find('#lap-number'), chased ? 'Get to the little car!' : 'Last lap · ' + (run.phase === 'countdown' ? '1st' : ['1st', '2nd', '3rd'][ahead]))
     write(find('#lap-time'), (tenths => Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + '.' + tenths % 10)(Math.floor(run.time * 10)))
     write(find('#status'), run.phase === 'countdown' ? Math.ceil(run.left) + ' · You are Nine, in the red car' : me.car.phase === 'crashed' ? 'Back on the road in a moment…' : toldFor > 0 && run.phase !== 'ending' ? told : '')
   }

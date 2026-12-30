@@ -8,6 +8,7 @@ import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
 import { bossFaced, eventIds, hidesTicket, ticketsFound, tripOpen, trips, helpAfter, helped, hourNow, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
 import { openingRace } from '../src/campaign/opening.ts'
 import { aiDriver } from '../server/ai-driver.ts'
+import { captions } from '../src/campaign/captions.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
 import { strip } from '../src/campaign/strips.ts'
 import { handAt } from '../src/nursery/baby.ts'
@@ -36,10 +37,10 @@ test('the opening is a race, then the mower: every kind of driver gets to the en
     assert.ok(closest < 620, 'the mower came within ' + closest.toFixed(0))
     assert.equal(rivals[0].gone, false, 'Ace drove on')
   }
-  // Nobody has to win it: a driver who stops when the mower comes is caught, and the story goes on just the same.
+  // Nobody can lose it: a driver who stops when the mower comes is spared, and driven the rest of the way to the little car.
   const game = openingRace(), mind = aiDriver(game.race.course, 4, 1)
-  for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) game.step(game.run.phase === 'racing' || game.run.phase === 'countdown' ? mind.drive(game.me) : { ...idle, brake: true })
-  assert.deepEqual([game.run.phase, game.rules.chase.phase], ['done', 'caught'])
+  for (let k = 0; k < 150 * 120 && game.run.phase !== 'done'; k++) game.step(game.run.phase === 'racing' || game.run.phase === 'countdown' ? mind.drive(game.me) : { ...idle, brake: true })
+  assert.deepEqual([game.run.phase, game.rules.chase.phase], ['done', 'escaped'])
 })
 
 test('the house starts in the Bedroom, and finishing each event once always opens the next door', () => {
@@ -184,7 +185,7 @@ test('the ones that chase catch a car that stops, throw it on, and are over once
 
 test('driving on without Ace is not the ending', () => {
   const { run } = play('garden', 'boss', { careless: true })
-  assert.match(run.result.line, /Nine would have turned back/)
+  assert.match(run.result.line, /Nine never left anyone behind/)
 })
 
 test('a piece of the ticket is within reach of the road in every room, and the two trips open when they should', () => {
@@ -230,13 +231,15 @@ test('the campaign steers as the game does: the stick, or the bar for whoever ch
   assert.match(read('../campaign.html'), /data-drive-stick/)
   const hands = read('../src/campaign/hands.ts')
   assert.match(hands, /savedSteering\(\)/)
-  for (const file of ['campaign-page', 'opening-page']) assert.match(read(`../src/campaign/${file}.ts`), /hands\.apply\(controls, me\.car\)/)
+  for (const file of ['campaign-page', 'opening-page']) assert.match(read(`../src/campaign/${file}.ts`), /hands\.apply\(controls, me\.car/)
 })
 
 test('every strip has a few panels that say what they show, and the drawings are whole', () => {
-  for (const id of ['opening', 'ending', 'loft', ...[...rooms, ...trips].flatMap(({ id }) => ['open', 'boss', 'end'].map(part => id + '/' + part))]) {
+  for (const id of ['prologue', 'opening', 'ending', 'loft', ...[...rooms, ...trips].flatMap(({ id }) => ['open', 'boss', 'end'].map(part => id + '/' + part))]) {
     const panels = strip(id, '#ffffff')
     assert.ok(panels.length >= 1 && panels.length <= 4, id)
+    assert.equal(captions[id].length, panels.length, id + ' has words for every panel')
+    for (const words of captions[id]) assert.ok(words.length > 5 && words.length < 115, id + ': ' + words)
     for (const { alt, art } of panels) {
       assert.ok(alt.length > 15 && !alt.includes('"') && !/undefined|NaN/.test(art), id)
       for (const tag of ['g', 'svg', 'text']) assert.equal((art.match(new RegExp(`<${tag}[ >]`, 'g')) ?? []).length, (art.match(new RegExp(`</${tag}>`, 'g')) ?? []).length, id + ' ' + tag)

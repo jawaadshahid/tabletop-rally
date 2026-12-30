@@ -524,7 +524,7 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
         if (at > exit) { away = 0; chase.stopped = true; table.moment('good') }
       }
     },
-    outcome: () => life.over() ? { stars: 0, line: 'Straight into the grass box.' } : away > 1.2 ? left ? { stars: 0, line: 'You got away. Ace didn’t. Nine would have turned back.' } : { stars: life.stars(), line: life.lost ? `Everyone is out. ${count(life.lost, 'close shave')}.` : 'Everyone is out, and nobody was left behind!' } : undefined,
+    outcome: () => life.over() ? { stars: 0, line: 'Straight into the grass box.' } : away > 1.2 ? left ? { stars: 0, line: 'You got away. Ace didn’t. Nine never left anyone behind.' } : { stars: life.stars(), line: life.lost ? `Everyone is out. ${count(life.lost, 'close shave')}.` : 'Everyone is out, and nobody was left behind!' } : undefined,
     hud: () => (stage === 'tow' ? 'Tow Nine to safety. No boost' : stage === 'back' ? 'Go back?' : 'Get to the way out') + ' · ' + count(life.left(), 'life').replace('lifes', 'lives'),
     things: () => dress('mower', table, chase.front, chase.time),
     threat: () => stage === 'back' ? stalled : table.place(chase.front),

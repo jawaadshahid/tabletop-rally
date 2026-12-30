@@ -14,6 +14,7 @@ import roomsPicture from '../assets/brand/rooms.webp'
 import beachPicture from '../assets/brand/room-beach.webp'
 import supermarketPicture from '../assets/brand/supermarket.webp'
 import gardenPicture from '../assets/garden/garden-card.webp'
+import { captions } from './captions.ts'
 import { countdownAudio, driveAudio, enableAudio, setMap, setScene, stopDriving } from '../audio.ts'
 import { fixedStep } from '../driving.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
@@ -198,21 +199,25 @@ function card() {
 function comic(id: StripId, then: () => void, again = false) {
   if (!again && progress.seen.includes(id)) return then()
   if (here) void stage()
-  const panels = strip(id, hex(savedCar().tint))
-  show(`<div class="column"><div class="comic ${panels.length < 3 ? 'few' : ''}">${panels.map(({ alt, art }) => `<svg viewBox="0 0 320 200" role="img" aria-label="${alt}">${art}</svg>`).join('')}</div><div class="row"><button type="button" class="plain" id="skip">Skip</button><button type="button" class="go" id="next">Next</button></div><p class="soft">Placeholder sketches.</p></div>`)
-  const drawn = [...screen.querySelectorAll('.comic svg')]
-  let at = 0, timer = 0
+  const panels = strip(id, hex(savedCar().tint)), words = captions[id]
+  show(`<div class="column telling"><div class="comic"><svg viewBox="0 0 320 200" role="img"></svg></div><p class="told" aria-live="polite"></p><div class="dots" aria-hidden="true">${panels.map(() => '<i></i>').join('')}</div><div class="row"><button type="button" class="plain" id="skip">Skip</button><button type="button" class="go" id="next">Next</button></div><p class="soft">Placeholder sketches.</p></div>`)
+  const picture = find<SVGElement>('.comic svg'), dots = [...screen.querySelectorAll('.dots i')]
+  let at = -1
   const done = () => {
-    clearTimeout(timer)
     if (!progress.seen.includes(id)) { progress.seen.push(id); keepProgress(progress) }
     then()
   }
+  // Whoever is reading turns the page.
   const next = () => {
-    clearTimeout(timer)
-    if (at >= drawn.length) return done()
-    drawn[at++].classList.add('shown')
-    if (at < drawn.length) timer = window.setTimeout(next, 2600)
-    else write(find('#next'), 'Go')
+    if (++at >= panels.length) return done()
+    picture.innerHTML = panels[at].art
+    picture.setAttribute('aria-label', panels[at].alt)
+    picture.classList.remove('shown')
+    void picture.getBoundingClientRect()
+    picture.classList.add('shown')
+    write(find('.told'), words[at] ?? '')
+    dots.forEach((dot, i) => dot.classList.toggle('on', i <= at))
+    write(find('#next'), at < panels.length - 1 ? 'Next' : 'Go')
   }
   on('#next', next)
   on('.comic', next)
@@ -471,7 +476,7 @@ function results(event: EventId, { stars: won, line }: { stars: number; line: st
 
 /** Last summer's final. It has a page to itself: the Garden is a room like any other, and a phone should hold only one. */
 async function lastSummer() {
-  show('<div class="column result"><h2>Last summer</h2><p class="soft">Getting the Garden ready…</p></div>')
+  show('<div class="column result old"><p>One year ago</p><h2 class="big">Last summer</h2><p class="soft">Getting the Garden ready…</p></div>')
   const onward = () => { nowPlaying(); location.href = './campaign.html?from=opening' }
   try {
     const { playOpening } = await import('./opening-page.ts')
@@ -482,7 +487,7 @@ async function lastSummer() {
     addEventListener('keydown', event => { if (screen.hidden && actions.has(event.code)) { event.preventDefault(); if (!event.repeat) keys.add(event.code) } })
     playing = await playOpening({ canvas, keys, actions, hands }, () => {
       nowPlaying('opening')
-      pause.during({ leave: () => playing ? playing.stop() : onward(), again: () => { location.href = './campaign.html?opening=1' } }, 'Skip the opening')
+      pause.during({ leave: () => playing ? playing.stop() : onward(), again: () => { location.href = './campaign.html?opening=2' } }, 'Skip the opening')
       screen.hidden = true
       shell.classList.add('solo-active', 'in-event')
       find('.game-menu').hidden = false
@@ -499,7 +504,7 @@ function interrupted(what: string) {
   const [room, event] = what.split('/') as [BuiltRoom, EventId | undefined]
   show('<div class="column result"><h2>That race was cut off</h2><p>The page had to start again part way through. Nothing you have won is lost. It will use a lighter picture this time.</p><button type="button" class="go" id="retry">Race again</button><button type="button" class="plain" id="home">' + (event ? 'House' : 'Skip the opening') + '</button></div>')
   // Always on a new page, which starts with all the memory there is.
-  on('#retry', () => { location.href = event ? `./campaign.html?room=${room}&event=${event}` : './campaign.html?opening=1' })
+  on('#retry', () => { location.href = event ? `./campaign.html?room=${room}&event=${event}` : './campaign.html?opening=2' })
   on('#home', () => { location.href = event ? './campaign.html' : './campaign.html?from=opening' })
 }
 addEventListener('graphicslost', () => {
@@ -518,11 +523,9 @@ else if (first && everywhere.some(({ id }) => id === first) || straight) {
   here = everywhere.find(({ id }) => id === first)?.id ?? 'bedroom'
   if (straight && eventIds.includes(straight)) void play(straight)
   else comic(`${here}/open`, card)
-} else if (asked.get('opening') === '1') void lastSummer()
+} else if (asked.get('opening') === '2') void lastSummer()
+else if (asked.get('opening') === '1') comic('prologue', lastSummer, true)
 else if (asked.get('from') === 'opening') comic('opening', house, true)
-else if (!progress.seen.includes('opening')) {
-  show('<div class="column result"><p class="soft">The Garden, one year ago</p><h2 class="big">Last summer</h2><p>The Ledge GP final. You are Nine, number 9, and nobody has beaten you yet.</p><button type="button" class="go" id="drive">Drive</button><button type="button" class="plain" id="later">Skip the opening</button></div>')
-  on('#drive', lastSummer)
-  on('#later', () => comic('opening', house))
-} else house()
+else if (!progress.seen.includes('opening')) comic('prologue', lastSummer)
+else house()
 finishLoading()
