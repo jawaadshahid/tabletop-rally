@@ -5,7 +5,7 @@ import { appendFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { deliveryKey, deliveryTypes, releasePath, fingerprint } from '../server/asset-delivery.ts'
-import { cleanupPlan, nextRelease, trialFiles, validate } from './r2-policy.mjs'
+import { cleanupPlan, confirmActiveRelease, nextRelease, trialFiles, validate } from './r2-policy.mjs'
 import { verifyAsset } from './verify-asset.mjs'
 
 const mode = process.argv[2]
@@ -89,11 +89,12 @@ async function cleanup(state, objects, scratch) {
   const size = candidates.reduce((n, item) => n + item.Size, 0)
   await summary('Eligible after 30 days: ' + candidates.length + ' objects, ' + size + ' bytes')
   for (const item of candidates) console.log(item.Key, item.Size)
-  if (mode === 'cleanup-preview' || !candidates.length) return
-  assert.equal(commit, state.current.commit, 'Current main must be published first')
-  const live = await fetch('https://ledgegp.com/healthz', { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) })
-  assert.ok(live.ok)
-  assert.equal(live.headers.get('x-ledge-release'), commit, 'Cannot confirm active production release')
+  if (!candidates.length && mode !== 'cleanup-preview') return
+  await confirmActiveRelease(state, commit)
+  if (mode === 'cleanup-preview') {
+    await summary('Confirmed active production release ' + commit + '. Preview only, no changes.')
+    return
+  }
   const deleted = new Set()
   for (const item of candidates) {
     await aws('delete-object', '--key', item.Key)
