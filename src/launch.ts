@@ -39,3 +39,11 @@ export function soloRaceIn(page: URL): SoloRace | undefined {
   if (!opponents || !isOpponents(opponents)) return
   return { opponents, mode: page.searchParams.get('mode') === 'elimination' ? 'elimination' : 'laps', powerUps: page.searchParams.get('powerUps') !== 'off' }
 }
+
+/** Share only the public room code. A Render bookmark still opens the old browser's saves. */
+export function inviteUrl(page: URL, code: string) {
+  const production = ['https://tabletop-rally.onrender.com', 'https://ledgegp.com', 'https://www.ledgegp.com']
+  const url = production.includes(page.origin) ? new URL('https://www.ledgegp.com/') : new URL('./', page)
+  url.searchParams.set('room', code)
+  return url.href
+}
