@@ -763,8 +763,8 @@ test('near misses happen in the bosses: each is counted, puts the boost up, and 
     assert.ok(done >= 0 && done <= 1, 'how far it got is a share of the way')
     return close
   }
-  // Crockery, a thrown toy, the cue ball, the lava, the tide, tins and the cat: the game's own driver cuts some of them fine.
-  for (const [name, seed, driver] of [['kitchen/boss', 3], ['nursery/boss', 3], ['games/boss', 1], ['living/boss', 2], ['beach/boss', 3], ['supermarket/boss', 3], ['desk/boss', 1]]) {
+  // Crockery, a thrown toy, the cue ball, the lava, the tide, tins and the cat: the game's own driver cuts some of them fine. At the tide it parks on a mound early, and it is a slower one that cuts it fine.
+  for (const [name, seed, driver] of [['kitchen/boss', 3], ['nursery/boss', 3], ['games/boss', 1], ['living/boss', 2], ['beach/boss', 3, { pace: .7 }], ['supermarket/boss', 3], ['desk/boss', 1]]) {
     const [room, event] = name.split('/'), game = campaignEvent(room, event, { seed })
     assert.ok(shaves(game, campaignPilot(game, driver)) >= 1, name)
   }

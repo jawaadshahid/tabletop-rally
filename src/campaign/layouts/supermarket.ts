@@ -18,15 +18,15 @@ const aisle = 58
  *  and the one coming back has the edge of the spilt milk in it. */
 const shoppingTrip: Corner[] = [
   // Along the front from the door, round short of the baskets, and back to the gap between the drinks pallet and the race's road.
-  at(-1920, 1180, 150), at(-1010, 1180, 140), at(-1010, 965, 105), at(-1735, 965, 150),
+  at(-1924, 1180, 150), at(-1120, 1180, 140), at(-1120, 965, 105), at(-1808, 965, 130),
   // Up to the back aisle and along the shelves' side of it, north of the wet floor sign, south again past the jam.
-  at(-1735, -1070, 150), at(-250, -1070, 400), at(130, -1258, 300), at(510, -1258, 300), at(1250, -1040, 500), at(1960, -1040, 200),
+  at(-1808, -1070, 150), at(-250, -1070, 400), at(130, -1258, 300), at(510, -1258, 300), at(1250, -1040, 500), at(1960, -1040, 200),
   // Round by the bread crates, where the race comes down the end of the shelves.
   at(2245, -790, 100), at(2245, -1315, 110), at(1900, -1315, 200),
   // Back: south of the jam, through the edge of the milk, past the sign on the cabinets' side, and along the freezers.
   at(1620, -1190, 400), at(1250, -1190, 500), at(510, -1397, 300), at(130, -1397, 300), at(-250, -1290, 400),
   // Down past the fruit and vegetables, on the rack's side of the gap.
-  at(-1920, -1290, 150),
+  at(-1924, -1290, 150),
 ]
 function shoppingList(): Layout {
   return floorRoute(track, shoppingTrip, { half: aisle, from: .028 })

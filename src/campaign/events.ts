@@ -77,7 +77,7 @@ export const rules = {
   /** The paper round: the pieces of a photo of last summer (torn-photo.ts). They ride the paper to the shredder (paper-feed.ts), so `clock` is only the longest it can last. */
   photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [] } as Collect,
   /** The shopping list. */
-  shopping: { what: 'item', clock: 88, count: 14, stars: [8, 11, 14], offs: [46, -44, 26, -52, 0] } as Collect,
+  shopping: { what: 'item', clock: 60, count: 14, stars: [8, 11, 14], offs: [46, -44, 26, -52, 0] } as Collect,
   /** Shells along the beach, a few seconds for each. */
   shells: { what: 'shell', clock: 13, each: 4.4, count: 13, stars: [7, 10, 13], offs: [44, -40, 30, -46], ordered: true } as Collect,
   /** The baby on the first lap: this many hits by a toy or a hand and no more, or `eased` once it has won three times running. The rest of it is in baby-boss.ts. */

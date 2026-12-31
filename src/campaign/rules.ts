@@ -250,7 +250,8 @@ function called(table: Table, spec: CallSpec): Rule {
       const was = cycle()
       time += fixedStep
       const left = calm + spec.warns - cycle(), before = calm + spec.warns - was
-      if (was < calm && cycle() >= calm) { table.say(spec.shout, spec.warns); table.moment('warn'); beeped = 3 }
+      // It is said once. After that the sea drawing back, the count and the beeps say it.
+      if (was < calm && cycle() >= calm) { if (time < spec.every) table.say(spec.shout, spec.warns); table.moment('warn'); beeped = 3 }
       else if (warning() && Math.ceil(left) < Math.ceil(before) && beeped-- > 0) table.moment('warn')
       // Up on one, or on high ground, with no time to spare.
       if (justInTime(calm + spec.warns - cycle(), down(me.car) && (!!standsOn() || me.car.z > spec.high), burnt)) closeCall(me.car, table.moment)
@@ -680,5 +681,5 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * 1.6, soaks: 3, tuning: { cruise: .85, slowest: .58 }, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',
     // Its shopping flies out over the driver's head.
     also(own, hunt) { const tins = dropper(own, { every: 5.4, from: 5 }, () => { hunt.fallBack(120); own.say('Tin on the bonnet!', 1.4) }); return { step: () => tins.step(), things: tins.things, marks: tins.marks, off: tins.off } } }),
-  'beach/boss': table => called(table, { laps: 2, every: 10, warns: 3.6, lasts: 1.6, high: 38, wide: 98, apart: 400, soaks: 3, shout: 'Big wave! Get to high ground!', pad: 'Get on a mound', what: 'Washed off your wheels!', lost: 'Out with the tide.', won: 'The tide has turned.', unit: 'dunking', clean: 'High and dry!' }),
+  'beach/boss': table => called(table, { laps: 2, every: 10, warns: 3.6, lasts: 1.6, high: 38, wide: 98, apart: 800, soaks: 3, shout: 'Big wave! Get to high ground!', pad: 'Get on a mound', what: 'Washed off your wheels!', lost: 'Out with the tide.', won: 'The tide has turned.', unit: 'dunking', clean: 'High and dry!' }),
 }
