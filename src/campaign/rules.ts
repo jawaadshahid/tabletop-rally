@@ -517,9 +517,10 @@ function egg(table: Table, { laps, clock }: { laps: number; clock: number }): Ru
 }
 
 // ---------------------------------------------------------------- the Garage's robot vacuum
-/** It follows the car round. Hit the washer's pedal with the vacuum close behind, and it drives into the jet. */
-function vacuumHunt(table: Table, { quick, soakings, laps, soaks }: { quick: number; soakings: number; laps: number; soaks: number }): Rule {
-  const { race } = table, me = race.driver(0), hunt = chaser(quick, { ease: table.ease, tuning: { cruise: .9, slowest: .55, fastest: 1.4, keep: 230, pull: .8, falls: 620 } }), { chase } = hunt, life = lives(table.ease, soaks), { jet, trigger } = shed.washer!, escaped = narrowEscapes(chaseTuning.bite)
+/** It follows the car round. Hit the washer's pedal with the vacuum close behind, and it drives into the jet. `laps` is how many times round
+ *  there is to do it in, and need not be whole. `tuning` is how it chases (chase.ts). */
+function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { quick: number; soakings: number; laps: number; soaks: number; tuning: Partial<ChaseTuning> }): Rule {
+  const { race } = table, me = race.driver(0), hunt = chaser(quick, { ease: table.ease, tuning }), { chase } = hunt, life = lives(table.ease, soaks), { jet, trigger } = shed.washer!, escaped = narrowEscapes(tuning.bite ?? chaseTuning.bite)
   let wet = 0, last = -9, over = 0
   return {
     step() {
@@ -531,22 +532,22 @@ function vacuumHunt(table: Table, { quick, soakings, laps, soaks }: { quick: num
       // The treadmill holds a car back, and would make a present of it.
       if (me.surface === 'treadmill') chase.front -= 170 * fixedStep
       const at = table.place(chase.front - 80)
+      // Soaked: seen and heard, not said. It spins on the spot and its light stutters (`rogue`).
       if (last > 3 && jetOn(table.water()) && Math.abs(at.x - jet.x) < jet.halfX + 90 && Math.abs(at.y - jet.y) < jet.halfY + 120 && at.z < 60) {
         wet++
         last = 0
         hunt.fallBack(900)
         table.moment('good')
-        table.say(wet < soakings ? 'Soaked! Once more should do it.' : 'It’s shorted out!', 2.4)
       }
     },
-    outcome: () => life.over() ? { stars: 0, line: 'You’re in the dust bag.' } : over > 1.2 ? { stars: life.stars(), line: life.lost ? `Fizz, pop, gone. ${count(life.lost, 'close shave')}.` : 'Fizz, pop, gone. It never touched you!' } : table.lap() >= laps ? { stars: 0, line: 'It’s still running. Lure it into the water.' } : undefined,
+    outcome: () => life.over() ? { stars: 0, line: 'You’re in the dust bag.' } : over > 1.2 ? { stars: life.stars(), line: life.lost ? `Fizz, pop, gone. ${count(life.lost, 'close shave')}.` : 'Fizz, pop, gone. It never touched you!' } : table.along() >= laps * race.course.length ? { stars: 0, line: 'It’s still running. Lure it into the water.' } : undefined,
     done: () => clamp(wet / soakings, 0, 1),
     hud: () => `Soaked ${wet} of ${soakings} · ${count(life.left(), 'life').replace('lifes', 'lives')} left`,
     // It is the one that goes round the gym floor the rest of the time. Its light stutters: something in there has come loose.
     rogue() {
       const nose = table.place(chase.front + 22), tail = table.place(chase.front - 142), { time } = chase, reach = Math.hypot(nose.x - tail.x, nose.y - tail.y) || 1
       const wobble = chase.stopped ? 0 : .10 * Math.sin(time * 11) + .06 * Math.sin(time * 17.3), flash = Math.sin(time * 13) > -.25
-      return { x: (nose.x + tail.x) / 2, y: (nose.y + tail.y) / 2, z: (nose.z + tail.z) / 2, heading: Math.atan2(nose.y - tail.y, nose.x - tail.x) + wobble, pitch: Math.atan2(nose.z - tail.z, reach),
+      return { x: (nose.x + tail.x) / 2, y: (nose.y + tail.y) / 2, z: (nose.z + tail.z) / 2, heading: Math.atan2(nose.y - tail.y, nose.x - tail.x) + wobble + (wet && last < 1.6 ? last * 9 : 0), pitch: Math.atan2(nose.z - tail.z, reach),
         lit: chase.stopped ? 0 : last < 1.6 && wet ? Number(Math.sin(time * 17) > .5) * .6 : flash ? 1 : 0 }
     },
     threat: () => table.place(chase.front),
@@ -656,10 +657,10 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
 
 // ---------------------------------------------------------------- room by room
 /** What a quick driver averages on each track, in units/s: the game's own computer driver at its best. */
-const quick = { bedroom: 370, bathroom: 376, garage: 347, garden: 382, supermarket: 346 }
+const quick = { bedroom: 370, bathroom: 376, garage: 370, garden: 382, supermarket: 346 }
 const sink = bathroom.hazards.sink
 /** Where on the lap an event begins, if not on the grid. */
-export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/task': 214, 'games/boss': 146, 'living/task': 772, 'garage/task': 762, 'garage/boss': 1010, 'garden/boss': 962 }
+export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/task': 214, 'games/boss': 146, 'living/task': 772, 'garage/task': 762, 'garden/boss': 962 }
 export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) => Rule>> = {
   'bedroom/task': table => snakeHunt(table, { quick: quick.bedroom, taps: 3, bites: 2, clock: 170 }),
   'bathroom/task': table => dryRun(table, { laps: 2, clock: 160, most: [0, 1, 3] }),
@@ -675,7 +676,7 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'kitchen/task': table => egg(table, { laps: 1, clock: 110 }),
   'kitchen/boss': dinnerRush,
   'garage/task': table => gymWorkout(table),
-  'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 3, soaks: 3 }),
+  'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 2.4, soaks: 3, tuning: { cruise: .9, slowest: .78, fastest: 1.4, keep: 230, pull: .8, falls: 1000 } }),
   'garden/task': table => beeLine(table),
   'garden/boss': table => finale(table, { quick: quick.garden, tow: 8000, ace: 7600, exit: 12100, soaks: 2 }),
   'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * 1.6, soaks: 3, tuning: { cruise: 1, slowest: .7 }, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',
