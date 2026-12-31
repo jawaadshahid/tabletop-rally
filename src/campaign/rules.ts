@@ -37,12 +37,16 @@ import { closeCall, justMissed, lastMoment, narrowEscapes } from './near-miss.ts
 type Race = ReturnType<typeof trackRace>
 export type Hit = readonly [slot: number, material: string, speed: number, ...rest: unknown[]]
 export type Spot = { x: number; y: number; z: number }
-/** A ring or disc on the road. `safe` ones are places to stand. */
-export type Mark = Spot & { /** How it lies where the road climbs, in radians, and which way that is. */ climb?: number; heading?: number; radius: number; tone: 'warn' | 'hot' | 'safe' | 'blue' | 'dig' | 'pounce' | 'ghost' | 'pot' }
+/** A ring or disc on the road. `safe` ones are places to stand. `park` is a green ring to stop in, `count` a red one that closes as time
+ *  runs out, and `reach` a faint red one round something that is not to be come near. */
+export type Mark = Spot & { /** How it lies where the road climbs, in radians, and which way that is. */ climb?: number; heading?: number; radius: number
+  /** How many times longer than it is wide, the way it is headed: 1 is round. */ long?: number; tone: 'warn' | 'hot' | 'safe' | 'blue' | 'dig' | 'pounce' | 'ghost' | 'pot' | 'park' | 'count' | 'reach' }
 export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
   | 'note0' | 'note1' | 'note2' | 'note3' | 'note4' | 'landing' | 'landingOn' | 'string'
   /** A room laid out again for one event (layouts.ts): what its road is made of, and its fences. */
   | 'paper' | 'print' | 'plank' | 'ruler' | 'pencil'
+  /** On the paper as it runs into the shredder (paper-feed.ts): what is in the way, the stripes before the slot, and what is left of a car. */
+  | 'stapler' | 'rubber' | 'hazard' | 'shred' | 'strip'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number] }
 /** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from

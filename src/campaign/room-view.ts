@@ -61,11 +61,12 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
       // The tape and arrows on a room's floor mark the road of its race. An event on a road of its own (layouts.ts) is drawn without them.
       for (const render of app.root.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) if (instance.material?.name === 'tape') instance.visible = !game.own
     },
-    /** `part` is how far this picture is from the last step but one to the last. */
-    draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }, still?: { x: number; y: number; z: number }) {
+    /** `part` is how far this picture is from the last step but one to the last. `jolt` is how far the picture is knocked aside this
+     *  instant, in units, when something has hit the car. */
+    draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }, still?: { x: number; y: number; z: number }, jolt = 0) {
       const me = poses[0]!, [x, y] = lean(me, threat, delta)
       // The picture follows this instead of the car itself.
-      poses = [...poses, { ...me, x: me.x + x, y: me.y + y }]
+      poses = [...poses, { ...me, x: me.x + x + jolt, y: me.y + y + jolt }]
       const cars = poses.map(car => car && { ...car })
       const desk = { models: models.map((index, slot) => [slot, index]), garage: state, nextGarage: game.run.state, props, nextProps: game.race.propChanges(), progress: part, round,
         cars: poses.map((car, i) => car && { ...car, recovery: i && i < 4 ? 0 : recovery }) }

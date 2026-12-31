@@ -41,7 +41,7 @@ import type { GarageWorld } from '../garage/garage-physics.ts'
 import { layPads, padSurfaces } from './lava-boss.ts'
 import { studyLayouts } from './layouts.ts'
 import type { Layout } from './layouts.ts'
-import { paperFeed } from './paper-feed.ts'
+import { paperFeed, paperStart } from './paper-feed.ts'
 import { down, roomRules, starts } from './rules.ts'
 import type { Hit, Played, Rule, Thing } from './rules.ts'
 import type { CourseId } from '../route.ts'
@@ -162,7 +162,6 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     const { car } = race.driver(0), left = Math.atan2(car.y - catSits.y, car.x - catSits.x) - catSits.heading, bearing = Math.atan2(Math.sin(left), Math.cos(left)), sees = Math.abs(bearing) < 1.5
     return { spot: 0, mood: sees ? 'watch' as const : 'play' as const, since: idle += fixedStep, bearing: sees ? bearing : 0, at: catSits, ball: { x: catSits.x + 62, y: catSits.y - 40, z: 0 } }
   }
-  const backOn = () => { run.said = { text: 'Off the paper! Back you go.', seconds: 1.4 } }
   const round = room === 'desk' && event === 'task' ? studyLayouts.paperRound() : undefined, layout: Layout | undefined = round ?? (room === 'desk' && boss ? studyLayouts.catArena() : undefined)
   const race = drawn ? trackRace(direct[drawn].track, scene => {
     props = scene.props
@@ -183,12 +182,11 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       return { step(cars) { shove(cars); ledges.step(cars, scene.props); if (!still) run.step(cars) }, clear: () => true, moving: true, state: () => ({ office: packOffice({ clock: run.clock, cat: rule?.cat ?? watching() }) }),
         driver(session) {
           const unstick = officeUnstick(session), { car } = session.state
-          let off = 0
           return { step(controls) {
-            // A car that has come down on the floor beside a road that is high above it is not left to find that out: back it goes.
-            off = down(car) && layout.fallen?.(car) ? off + fixedStep : 0
-            if (off > .4) { off = 0; session.recover(); backOn() }
-            unstick.step(controls)
+            // A car that has come down on the floor beside the paper, high above it, is not left to find that out: back it goes (paper-feed.ts).
+            paper?.hold(session, down(car) && !!layout.fallen?.(car))
+            // A car that is keeping its place against the paper is getting nowhere, and is not stuck.
+            if (!paper?.carried()) unstick.step(controls)
           } }
         } }
     }, sample => layout.edges[sample])
@@ -200,9 +198,24 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   })
   const rivals = event === 'race' ? rules.rivals[room].map((rival, i) => ({ ...rival, slot: i + 1, mind: aiDriver(race.course, seed * 10 + i, rival.pace), home: 0 })) : []
   // The player starts at the back, with everyone to pass.
-  if (event === 'race') { for (const { slot } of rivals) race.join(slot, undefined, slot - 1); race.join(0, undefined, 3) } else { const from = starts[`${room}/${event}`]; race.join(0, from === undefined ? undefined : race.restartNear(from, 1)) }
+  if (event === 'race') { for (const { slot } of rivals) race.join(slot, undefined, slot - 1); race.join(0, undefined, 3) }
+  // The paper round starts out on the paper, facing the way it comes from.
+  else if (round) race.join(0, { ...paperStart(), nextGate: 0 }, 1)
+  else { const from = starts[`${room}/${event}`]; race.join(0, from === undefined ? undefined : race.restartNear(from, 1)) }
   const me = race.driver(0), task = collects[room] ?? rules.bubbles, ordered = !!task.ordered, high = room === 'nursery' ? 45 : 80
-  const paper = round && paperFeed({ course: race.course, car: me.car, count: task.count, seed, lost() { run.moments.push('grab'); run.said = { text: 'One went in the shredder!', seconds: 1.6 } }, close() { tell('close'); run.said = { text: 'Snatched from the shredder!', seconds: 1.4 } }, shredded() { run.moments.push('smash'); run.said = { text: 'Not you! Turn off before the slot.', seconds: 2 } } })
+  /** The pieces the car has, in the order it took them: the shredder takes the last one back with the car. */
+  const has: number[] = []
+  let warned = false
+  const paper = round && paperFeed({ course: race.course, car: me.car, count: task.count, seed, lost() { run.moments.push('dud') }, close() { tell('close') }, bump() { run.moments.push('bang') },
+    shredded() {
+      run.moments.push('smash')
+      const back = has.pop()
+      if (back === undefined) return
+      pickups[back].shown = false
+      run.taken--
+      // Said once: it is the one thing here that cannot be seen happening.
+      if (!warned) { warned = true; run.said = { text: 'The shredder took a piece back.', seconds: 2.6 } }
+    } })
   const pickups = event !== 'task' || !collects[room] ? [] : paper ? paper.pickups : lay(race.course.pose, n, finishSample, task.count, task.offs)
   // One of the nine pieces of the holiday ticket is at the edge of the road in every room of the house, until it is found: the road of its race, so not where an event has one of its own.
   const hidden = ticket && !layout ? hidesTicket[room] : undefined, piece = hidden && lay(race.course.pose, n, hidden[0], 1, [hidden[1]])[0]
@@ -238,6 +251,9 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     lull: () => { const { clock } = hazards!.nursery!, last = clock.lulls.at(-1); return last === undefined ? undefined : clock.time - last },
     moment: tell, say: (text, seconds = 2) => { run.said = { text, seconds } },
   })
+  // What the room is drawn from was noted before there were any rules: note it again, so that the countdown shows the Study's cat and its yarn
+  // where the rules have put them.
+  if (layout && rule) run.state = race.garageState()
   if (rule?.rogue) run.state.rogue = rule.rogue()
   let riding: string | undefined, laps = 0, stirred = false, upTo = 0
   // The next two glow stars are lit. Taking the second gives up the first.
@@ -354,6 +370,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       if (pickup.taken || !pickup.shown || car.phase === 'crashed' || Math.abs(car.z - pickup.z) > high || Math.hypot(car.x - pickup.x, car.y - pickup.y) > rules.reach + (ordered ? 8 : 0)) continue
       pickup.taken = true
       run.taken++
+      has.push(i)
       if (ordered) { run.clock += task.each! * (i + 1 - upTo); upTo = i + 1 }
       car.charge = Math.min(1, (car.charge ?? 1) + rules.charge)
       run.moments.push('take')

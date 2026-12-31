@@ -83,8 +83,8 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   desk: {
     race: { name: 'Rush job', what: raceWords('desk'), tip: 'Beat Scuff. Ace is quicker still.' },
-    task: { name: 'Paper round', what: `Ace has torn up a photo of last summer’s final, and the ${rules.photos.count} pieces are riding the paper into the shredder. Drive out along the paper and take them before they get there, then turn off down the slide. Save ${rules.photos.stars[0]} or more.`, tip: 'Save the pieces!' },
-    boss: { name: 'The cat', what: 'The cat lands on whatever is in its red ring. Push the ball of yarn over to it and get out. Later it comes for you instead, but only if you hold still: stop beside the yarn, and go when the ring turns red. Five times and it’s tangled up.', tip: 'Push the yarn, then back off.' },
+    task: { name: 'Paper round', what: `Ace has torn up a photo of last summer’s final and fed it to the shredder. The paper only gets faster: drive against it, take the ${rules.photos.count} pieces as they come and steer round the rest. Go in the slot yourself and it takes your last piece back. Save ${rules.photos.stars[0]} or more.`, tip: 'Stay ahead of the shredder.' },
+    boss: { name: 'The cat', what: 'The cat lands in its red ring. Push the ball of yarn over to it, and get out before the ring closes. Later it comes for you instead, but only if you hold still: stop in the green ring by the yarn, and go when yours turns red. Keep clear of its paws. Five times and it’s tangled up.', tip: 'Push the yarn, then back off.' },
   },
   games: {
     race: { name: 'Your move', what: raceWords('games'), tip: 'Beat Domino. Ace is quicker still.' },
@@ -502,8 +502,10 @@ async function play(event: EventId, again = false) {
     drawWeights?.(game.rule?.weights?.())
     drawHoney?.(game.rule?.jars?.())
     drawPickups(game.pickups, now / 1000, run.alarm === 'ringing' && run.phase === 'running' ? bedroom.hazards.phone : undefined)
-    if (ready.hosted) ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.(), game.rule?.camera?.())
-    else {
+    if (ready.hosted) {
+      ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.(), game.rule?.camera?.(), shake * Math.sin(now * .09))
+      shake *= Math.exp(-delta / 90)
+    } else {
       follow(view, poses[0]!, delta, first || me.recovery !== recoveries)
       ready.tell(game, part)
       // Ahead to what is being chased, or back to what is chasing.
@@ -532,9 +534,11 @@ async function play(event: EventId, again = false) {
 
     for (const moment of run.moments.splice(0)) {
       if (moment === 'beep' || moment === 'go') countdownAudio(moment === 'go')
-      if (moment === 'take') { blip(620, 1240, .12); if (collect && run.taken === collect.stars[0]) { told = 'That’s enough! Get the rest for more stars.'; toldFor = 3 } }
+      if (moment === 'take') { blip(620, 1240, .12); if (collect && !game.own && run.taken === collect.stars[0]) { told = 'That’s enough! Get the rest for more stars.'; toldFor = 3 } }
       if (moment === 'grab') {
         blip(300, 90, .4)
+        // Where an event has the floor to itself, whatever gets the car is felt.
+        if (game.own && !calm) shake = Math.max(shake, 7)
         if (game.boss === 'baby') { const left = run.allowed - run.grabs; told = left > 0 ? 'Got you! ' + left + (left === 1 ? ' hit' : ' hits') + ' left.' : left === 0 ? 'Last chance. Not one more!' : ''; toldFor = 2.5 }
       }
       if (moment === 'good') { blip(520, 1040, .16); blip(780, 1560, .22) }
@@ -551,7 +555,7 @@ async function play(event: EventId, again = false) {
       if (moment.includes(':')) { const [by, pitch] = moment.split(':'); playNote(by as keyof typeof instruments, +pitch) }
       if (moment === 'yawn') blip(620, 190, .9)
       if (moment === 'bang') blip(190, 60, .16)
-      if (moment === 'smash') smash()
+      if (moment === 'smash') { smash(); if (game.own && !calm) shake = Math.max(shake, 10) }
       if (moment === 'ticket') {
         blip(660, 1980, .35)
         progress.seen.push('ticket/' + room)
@@ -578,7 +582,8 @@ async function play(event: EventId, again = false) {
     write(find('#lap-time'), clock((game.giant?.seconds || undefined) ?? game.rule?.clock?.() ?? (collect && !game.paper ? run.clock : run.time)))
     write(find('#best-lap'), rate)
     const skipped = me.route.told.missed
-    write(status, run.phase === 'countdown' ? String(Math.ceil(run.left)) + ' · ' + words.tip : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : me.car.phase === 'crashed' ? 'Back on the road in a moment…' : toldFor > 0 ? told : '')
+    write(status, run.phase === 'countdown' ? String(Math.ceil(run.left)) + ' · ' + words.tip : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : me.car.phase === 'crashed' && !game.own ? 'Back on the road in a moment…' : toldFor > 0 ? told : '')
+    status.classList.toggle('counting', run.phase === 'countdown')
     // A breath to see how it ended, then the result.
     if (run.phase === 'done' && (ended += delta) > 900) results(event, run.result!, torn ? soFar() : undefined, game.done(), run.close)
   }

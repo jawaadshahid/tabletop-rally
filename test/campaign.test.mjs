@@ -14,8 +14,10 @@ import { closeCall, justMissed, lastMoment, narrowEscapes, nearMiss } from '../s
 import { acts, lastScene, lastStraight, straight } from '../src/campaign/last-straight.ts'
 import { openingRace } from '../src/campaign/opening.ts'
 import { aiDriver } from '../server/ai-driver.ts'
-import { pounceReach, rounds } from '../src/campaign/cat-boss.ts'
+import { pawNear, pounceReach, rounds } from '../src/campaign/cat-boss.ts'
 import { den, feed } from '../src/campaign/layouts.ts'
+import { onPaper, paper, paperLength, paperTurn } from '../src/campaign/paper-feed.ts'
+import { furGap } from '../src/office/cat.ts'
 import { tune } from '../src/campaign/car-band.ts'
 import { rink } from '../src/campaign/hockey.ts'
 import { cloth, poolRules } from '../src/campaign/pool-boss.ts'
@@ -315,10 +317,11 @@ test('the cat: it lands where its ring stopped, on the yarn or on a car still in
   for (let seed = 1; seed < 7; seed++) {
     const game = campaignEvent('desk', 'boss', { seed }), drive = campaignPilot(game), { rule } = game, { cat } = rule, { car } = game.me
     let leaps = 0, got = 0
-    const kinds = new Set()
+    const kinds = new Set(), said = new Set()
     for (let k = 0; k < 300 * 120 && game.run.phase !== 'done'; k++) {
       const before = rule.now().state
       game.step(drive())
+      if (game.run.said) said.add(game.run.said.text)
       const moments = game.run.moments.splice(0), { state, round, ring } = rule.now()
       // It always gathers itself first, so there is a moment to get away in.
       if (state === 'leap' && before !== 'leap') { leaps++; assert.equal(before, 'ready') }
@@ -326,13 +329,15 @@ test('the cat: it lands where its ring stopped, on the yarn or on a car still in
         kinds.add(rounds[round].wants + (rounds[round].comes ? ' it comes for' : ' it waits for'))
         if (rounds[round].wants === 'car') assert.ok(Math.hypot(car.vx, car.vy) < 100, 'the car was holding still')
       }
-      if (moments.includes('good')) { got++; assert.ok(far(car, ring) >= pounceReach, 'clear of it: ' + far(car, ring).toFixed(0)); assert.ok(far(cat.ball, ring) < pounceReach + 1, 'the yarn was in it') }
+      if (moments.includes('good')) { got++; assert.ok(far(car, ring) >= pounceReach, 'clear of it: ' + far(car, ring).toFixed(0)); assert.ok(far(cat.ball, ring) < pounceReach + (rounds[round].wants === 'car' ? 81 : 1), 'the yarn was in it, or had only just been knocked out of it by the car leaving') }
       assert.ok(Object.values(cat.at).every(Number.isFinite) && Object.values(cat.ball).every(Number.isFinite))
       assert.ok(onFloor(cat.ball), 'the yarn stays on its floor')
     }
     assert.deepEqual([got, leaps >= rounds.length, game.run.phase], [rounds.length, true, 'done'], 'seed ' + seed)
     assert.ok(game.run.result.stars >= 2, 'seed ' + seed)
     assert.equal(kinds.size, 3, 'three kinds of round')
+    // What to do is shown on the floor. All that is said is what changes when the cat starts to come for the car.
+    assert.ok(said.size <= 1 && [...said].every(text => text.startsWith('Now it wants you')), [...said].join(' | '))
   }
   // Yarn that nobody pushes brings no cat, and in time it has had enough.
   const parked = campaignEvent('desk', 'boss')
@@ -342,6 +347,30 @@ test('the cat: it lands where its ring stopped, on the yarn or on a car still in
   assert.deepEqual([parked.run.phase, parked.run.result.stars], ['done', 0])
   // A car that only sits beside the yarn is not what the first round is about: it is never landed on.
   assert.equal(parked.run.moments.filter(moment => moment === 'grab').length, 0)
+  // A car left within reach of it gets a paw, with no pounce: it is knocked over, that is one of its lives, and then it is back on its wheels.
+  const beside = campaignEvent('desk', 'boss', { seed: 3 }), at = beside.rule.cat.at, lives = beside.rule.hud()
+  while (beside.run.phase === 'countdown') beside.step(idle)
+  Object.assign(beside.me.car, { x: at.x + Math.cos(at.heading) * 150, y: at.y + Math.sin(at.heading) * 150, heading: at.heading + Math.PI / 2, vx: 0, vy: 0 })
+  assert.ok(furGap(beside.me.car, at) < pawNear, 'that is within reach')
+  let struck = -1, up = -1
+  for (let k = 0; k < 4 * 120 && up < 0; k++) {
+    beside.step(idle)
+    if (struck < 0 && beside.me.car.phase === 'crashed') { struck = k / 120; assert.deepEqual([beside.rule.now().state, beside.rule.now().swipes, beside.run.moments.includes('grab')], ['tangled', 1, true]) }
+    else if (struck >= 0 && beside.me.car.phase !== 'crashed') up = k / 120
+  }
+  assert.ok(struck > .25 && struck < .8 && up > struck + .5, `struck at ${struck} s, up at ${up} s: there is a moment to get away in, and it is thrown properly`)
+  assert.notEqual(beside.rule.hud(), lives, 'and the lives it has left are fewer')
+  // Nobody drives through it. Driven at it flat out from every side, a car gets no further than its fur.
+  for (let k = 0; k < 16; k++) {
+    const game = campaignEvent('desk', 'boss', { seed: 3 }), { car } = game.me, cat = game.rule.cat.at, way = k * Math.PI / 8
+    while (game.run.phase === 'countdown') game.step(idle)
+    Object.assign(car, { x: cat.x + Math.cos(way) * 330, y: cat.y + Math.sin(way) * 330, heading: way + Math.PI, vx: 0, vy: 0 })
+    for (let i = 0; i < 4 * 120 && game.run.phase !== 'done'; i++) {
+      const wish = Math.atan2(cat.y - car.y, cat.x - car.x) - car.heading
+      game.step({ ...idle, gas: true, steering: Math.max(-1, Math.min(1, Math.atan2(Math.sin(wish), Math.cos(wish)) * 2.2)) })
+      if (car.phase === 'surface' && ['sits', 'ready', 'paws', 'tangled'].includes(game.rule.now().state)) assert.ok(furGap(car, cat) > -14, `from side ${k}: ${furGap(car, cat).toFixed(1)} into it`)
+    }
+  }
   // Yarn that is left against a fence rolls back out, far enough for a car to get behind it.
   const corner = campaignEvent('desk', 'boss'), { ball } = corner.rule.cat
   while (corner.run.phase === 'countdown') corner.step(idle)
@@ -357,28 +386,69 @@ test('the Study’s task and boss are on roads of their own, laid over the room,
   assert.ok(task.race.course.length < race.race.course.length && boss.race.course.length < task.race.course.length)
   // The hidden piece of the ticket is on the race's road, so only the race has it.
   assert.deepEqual([!!race.piece, task.piece, boss.piece], [true, undefined, undefined])
-  // The paper: every piece rides it towards the shredder, and one that nobody takes goes in.
+  // The paper: every piece rides it towards the shredder, faster all the time, and one that nobody takes goes in.
+  const along = ({ x, y }) => Math.hypot(x - feed.ream.x, y - feed.ream.y)
+  assert.ok(Math.abs(along(task.me.car) - paper.starts) < 40 && Math.cos(task.me.car.heading - Math.atan2(feed.ream.y - feed.slot.y, feed.ream.x - feed.slot.x)) > .99, 'the car starts out on the paper, facing where it comes from')
   while (task.run.phase === 'countdown') task.step(idle)
-  const first = task.pickups[0], from = first.x
-  for (let k = 0; k < 2 * 120; k++) task.step(idle)
-  assert.ok(Math.abs(first.x - from - 2 * feed.speed) < 2 && first.x < feed.slot.x, 'it rides at the speed of the paper')
-  const shreds = []
-  for (let k = 0; k < 120 * 120 && task.run.phase !== 'done'; k++) { task.step(idle); shreds.push(...task.run.moments.splice(0).filter(moment => moment === 'grab')) }
-  assert.deepEqual([task.run.phase, task.run.result.stars, task.run.taken, shreds.length], ['done', 0, 0, rules.photos.count])
+  const first = task.pickups[0], from = along(first), slow = task.paper.speed()
+  for (let k = 0; k < 120; k++) task.step(idle)
+  assert.ok(Math.abs(along(first) - from - task.paper.speed()) < 3 && Math.abs(slow - feed.speed) < 1, 'it rides at the speed of the paper')
+  const shreds = [], taken = []
+  let fastest = 0, things = new Set()
+  for (let k = 0; k < 120 * 120 && task.run.phase !== 'done'; k++) {
+    task.step(idle)
+    const moments = task.run.moments.splice(0)
+    shreds.push(...moments.filter(moment => moment === 'dud'))
+    taken.push(...moments.filter(moment => moment === 'take'))
+    fastest = Math.max(fastest, task.paper.speed())
+    for (const { kind } of task.paper.junk()) things.add(kind)
+  }
+  // Left alone the car rides in with them, again and again, and is put back each time: it saves nothing.
+  assert.deepEqual([task.run.phase, task.run.result.stars, task.run.taken, shreds.length + taken.length], ['done', 0, 0, rules.photos.count])
   assert.ok(task.run.time < rules.photos.clock, 'it is over when the last piece is gone')
-  // A car that rides the paper on past the turn is put back on it, and loses only time.
-  const rider = campaignEvent('desk', 'task'), { car } = rider.me, said = []
-  while (rider.run.phase === 'countdown') rider.step(idle)
-  for (let k = 0; k < 12 * 120 && !said.length; k++) { rider.step({ ...idle, gas: true, steering: 0 }); said.push(...rider.run.moments.splice(0).filter(moment => moment === 'smash')) }
-  assert.equal(said.length, 1, 'it went in')
-  for (let k = 0; k < 3 * 120 && car.phase === 'crashed'; k++) rider.step(idle)
-  assert.ok(rider.run.phase === 'running' && car.phase !== 'crashed' && car.x < feed.slot.x - 150 && Math.abs(car.z - feed.turn.z) < 30, `back on the paper at ${car.x.toFixed(0)}, ${car.z.toFixed(0)}`)
-  // A car that comes down on the floor beside the shredder, where the road is high above it, is put straight back.
+  assert.ok(Math.abs(fastest - feed.fastest) < 1 && feed.fastest > 2 * feed.speed && feed.fastest < 240, 'by the end the paper is more than twice as fast, and a car can still gain on it')
+  assert.deepEqual([...things].sort(), ['rubber', 'stapler'], 'and there is more on it than pieces')
+  // The shredder: a car that goes in is wrecked, put back up the paper facing the ream, and the last piece it took goes in after it.
+  const rider = campaignEvent('desk', 'task', { seed: 2 }), drive = campaignPilot(rider), { car } = rider.me
+  while (rider.run.taken < 3 && rider.run.phase !== 'done') rider.step(drive())
+  assert.equal(rider.run.taken, 3)
+  rider.run.moments.length = 0
+  let went = false
+  for (let k = 0; k < 20 * 120 && !went; k++) { rider.step(idle); went = rider.run.moments.splice(0).includes('smash') }
+  assert.deepEqual([went, car.phase, rider.run.taken, rider.pickups.filter(pickup => pickup.taken && pickup.shown).length], [true, 'crashed', 2, 2], 'it went in, and so did a piece')
+  assert.equal(rider.run.said?.text, 'The shredder took a piece back.')
+  for (let k = 0; k < 4 * 120 && car.phase === 'crashed'; k++) rider.step(idle)
+  assert.ok(rider.run.phase === 'running' && car.phase !== 'crashed' && Math.abs(along(car) - paper.starts) < 60 && Math.abs(car.z - onPaper(paper.starts).z) < 12, `back on the paper ${along(car).toFixed(0)} along it`)
+  assert.ok(Math.cos(car.heading - Math.atan2(feed.ream.y - feed.slot.y, feed.ream.x - feed.slot.x)) > .95, 'facing the way the paper comes from')
+  // With nothing left to lose it is only wrecked and put back.
+  const empty = campaignEvent('desk', 'task')
+  for (let k = 0; k < 14 * 120 && empty.me.car.phase !== 'crashed'; k++) empty.step(idle)
+  assert.deepEqual([empty.me.car.phase, empty.run.taken, empty.run.said], ['crashed', 0, undefined])
+  // What lies on the paper is solid: a car held against a stapler does not go through it, and is carried back by it.
+  const blocked = campaignEvent('desk', 'task', { seed: 2 }), pilot = campaignPilot(blocked)
+  while (!blocked.paper.junk().some(({ kind, at }) => kind === 'stapler' && at > .2) && blocked.run.phase !== 'done') blocked.step(pilot())
+  const stapler = blocked.paper.junk().find(({ kind }) => kind === 'stapler'), behind = onPaper(stapler.at * paperLength + 60, stapler.off), bumps = []
+  Object.assign(blocked.me.car, { x: behind.x, y: behind.y, z: behind.z, vx: 0, vy: 0, heading: Math.atan2(feed.ream.y - feed.slot.y, feed.ream.x - feed.slot.x) })
+  for (let k = 0; k < 2 * 120; k++) {
+    blocked.step({ ...idle, gas: true, steering: 0 })
+    bumps.push(...blocked.run.moments.splice(0).filter(moment => moment === 'bang'))
+    const now = blocked.paper.junk().find(({ kind, off }) => kind === 'stapler' && off === stapler.off)
+    if (now && blocked.me.car.phase === 'surface') assert.ok(along(blocked.me.car) > now.at * paperLength + 8, 'it is still behind it')
+  }
+  assert.ok(bumps.length > 0, 'and it felt that')
+  // A car that comes down on the floor beside the paper, where the road is high above it, is put straight back on, facing the ream.
   const fallen = campaignEvent('desk', 'task')
   while (fallen.run.phase === 'countdown') fallen.step(idle)
   Object.assign(fallen.me.car, { x: 393, y: -77, z: 0, vx: 0, vy: 0 })
   for (let k = 0; k < 120; k++) fallen.step(idle)
-  assert.ok(fallen.me.car.z > 150 && fallen.me.car.phase !== 'crashed' && fallen.run.said.text.startsWith('Off the paper'), `at ${fallen.me.car.x.toFixed(0)}, ${fallen.me.car.y.toFixed(0)}, ${fallen.me.car.z.toFixed(0)}`)
+  assert.ok(fallen.me.car.z > 150 && fallen.me.car.phase !== 'crashed' && along(fallen.me.car) < paperTurn && fallen.run.said === undefined, `at ${fallen.me.car.x.toFixed(0)}, ${fallen.me.car.y.toFixed(0)}, ${fallen.me.car.z.toFixed(0)}`)
+  // The game's own driver saves every piece, and one that does not look saves too few.
+  for (let seed = 1; seed < 5; seed++) {
+    const game = campaignEvent('desk', 'task', { seed }), drive = campaignPilot(game), blind = campaignEvent('desk', 'task', { seed }), careless = campaignPilot(blind, { careless: true })
+    for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) game.step(drive())
+    for (let k = 0; k < 120 * 120 && blind.run.phase !== 'done'; k++) blind.step(careless())
+    assert.deepEqual([game.run.result.stars, blind.run.result.stars], [3, 0], 'seed ' + seed)
+  }
   // The cat's floor is fenced all the way round: a car driven at the fences every way there is stays inside them.
   for (let k = 0; k < 16; k++) {
     const game = campaignEvent('desk', 'boss'), { car } = game.me

@@ -84,8 +84,8 @@ export const feed = { ream: { x: -1376, y: 127.04, z: top }, edge: { x: -1098, y
   half: 96, narrow: 52, eats: 62,
   /** How much of the way from the turn to the slot it is level with the sheet that the road takes. */
   level: .72,
-  /** units/s the paper runs at. */
-  speed: 80 }
+  /** units/s the paper runs at when the round starts, and by the time the last piece is on it (paper-feed.ts). A car does 447 flat out. */
+  speed: 90, fastest: 215 }
 /** The sheet down to the floor leaves the paper like one arm of a Y. It is level until it is clear of the other arm, and steep after that. */
 const slide = { lip: { x: 336, y: 187 }, foot: { x: 620, y: 368 }, half: 78 }
 /** The way back: one long board from the floor behind the schoolbag up on to the cabinet, over the blocks at the edge of the race's road, past
@@ -143,7 +143,8 @@ function paperRound(): Layout & { /** The points of the road that are on the mov
   return {
     fallen: ({ x, y, z }) => z < 30 && !low.some(p => Math.hypot(p[0] - x, p[1] - y) < 170),
     track: { ...track, points, start: { x: start[0], y: start[1], z: start[2], heading: Math.atan2(next[1] - start[1], next[0] - start[0]) },
-      gates: [gate('the paper', Math.round((off + turned) / 2), 120), gate('the slide', Math.round((turned + down) / 2), 120), gate('the floor', nearest(650, board.foot.y, false)), gate('the board', Math.round((up + on) / 2), 120)],
+      // No checkpoints: the car spends the round driving against the paper, which is back down its own road.
+      gates: [],
       surfaces: [...track.surfaces, ...surfaces], colliders: [...track.colliders, ...rails] },
     edges, things, belt: [off, turned],
   }

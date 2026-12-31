@@ -41,8 +41,13 @@ const models: Partial<Record<ThingKind, Part[]>> = {
   // A room laid out again for one event (layouts.ts): paper to drive on with lines printed across it, a board, and rulers and pencils for fences.
   paper: [{ shape: 'box', colour: 0xf6f3ea, size: [1, 1, 1] }], print: [{ shape: 'box', colour: 0x7d8fb0, size: [1, 1, 1], opacity: .55, flat: true }], plank: [{ shape: 'box', colour: 0xb98a55, size: [1, 1, 1] }],
   ruler: [{ shape: 'box', colour: 0xf2c744, size: [1, 1, 1] }], pencil: [{ shape: 'box', colour: 0xe0523f, size: [1, 1, 1] }],
+  // What rides the paper to the shredder with the pieces: a stapler lying across it and a rubber. Then the stripes before the slot, and strips of car.
+  stapler: [{ shape: 'box', colour: 0x2b3038, size: [86, 9, 26], at: [0, 4.5, 0] }, { shape: 'box', colour: 0xd3222c, size: [84, 11, 22], at: [0, 16, 0] }, { shape: 'box', colour: 0xc3ccd6, size: [22, 6, 23], at: [-30, 10, 0] }],
+  rubber: [{ shape: 'box', colour: 0xf08aa0, size: [24, 15, 20], at: [-5, 7.5, 0] }, { shape: 'box', colour: 0x4a78c8, size: [10, 15.4, 20.4], at: [12, 7.5, 0] }],
+  hazard: [{ shape: 'box', colour: 0xff3a2a, size: [1, 1, 1], opacity: .85, flat: true }], shred: [{ shape: 'box', colour: 0xff9809, size: [1, 1, 1], flat: true }], strip: [{ shape: 'box', colour: 0xfffaf0, size: [1, 1, 1], flat: true }],
 }
-const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], dig: [0xffe34d, .95], pounce: [0xff3a2a, .9], ghost: [0xffffff, .9], pot: [0xffd23d, .95] }
+const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], dig: [0xffe34d, .95], pounce: [0xff3a2a, .9], ghost: [0xffffff, .9], pot: [0xffd23d, .95],
+  park: [0x4fe08f, .95], count: [0xff3a2a, .95], reach: [0xff3a2a, .5] }
 
 /** The baby's own. */
 const toys = new Set(['block', 'duck', 'rattle', 'dummy'])
@@ -93,7 +98,9 @@ export function thingView(app: AppBase, metres: number) {
       // A hoop on top of the balls, with an arrow over it: a disc would look like one more ball.
       else if (tone === 'dig') { part(node, { shape: 'hoop', colour, size: [2, 60, 2], at: [0, 3, 0], opacity, flat: true }); part(node, { shape: 'cone', colour, size: [.42, 34, .42], at: [0, 62, 0], turn: [180, 0, 0], opacity, flat: true }) }
       else if (tone === 'pounce') { part(node, { shape: 'disc', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity: .26, flat: true }); part(node, { shape: 'hoop', colour, size: [2.1, 40, 2.1], at: [0, 3, 0], opacity, flat: true }) }
-      else if (tone === 'ghost' || tone === 'pot') part(node, { shape: 'hoop', colour, size: [2, 24, 2], at: [0, 2, 0], opacity, flat: true })
+      // Somewhere to stop: a green ring with a little green in it.
+      else if (tone === 'park') { part(node, { shape: 'disc', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity: .16, flat: true }); part(node, { shape: 'hoop', colour, size: [2.1, 40, 2.1], at: [0, 3, 0], opacity, flat: true }) }
+      else if (tone === 'ghost' || tone === 'pot' || tone === 'count' || tone === 'reach') part(node, { shape: 'hoop', colour, size: [2, tone === 'reach' ? 16 : 24, 2], at: [0, tone === 'count' ? 4 : 2, 0], opacity, flat: true })
       else part(node, { shape: 'disc', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity, flat: true })
       return node
     }
@@ -137,12 +144,12 @@ export function thingView(app: AppBase, metres: number) {
       if (size) { const k = models[kind]!.length > 1 ? 1 : metres; node.setLocalScale(size[0] * k, size[2] * k, size[1] * k) }
       else node.setLocalScale(1, 1, 1)
     }
-    for (const { x, y, z, radius, tone, climb = 0, heading = 0 } of marks) {
+    for (const { x, y, z, radius, tone, climb = 0, heading = 0, long = 1 } of marks) {
       const node = take('mark:' + tone), beat = tone === 'warn' || tone === 'hot' || tone === 'dig' ? 1 + .07 * Math.sin(seconds * 11) : 1
       node.enabled = true
       node.setLocalPosition(x * metres, z * metres, y * metres)
       node.setLocalEulerAngles(0, -heading * deg, climb * deg)
-      node.setLocalScale(radius * beat, 1, radius * beat)
+      node.setLocalScale(radius * beat * long, 1, radius * beat)
     }
     for (const [kind, pool] of pools) for (let i = used.get(kind) ?? 0; i < pool.length; i++) pool[i].enabled = false
     if (!found) nine?.place()

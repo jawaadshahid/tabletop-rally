@@ -20,7 +20,8 @@ export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false 
     return { ...pose, x: pose.x - Math.sin(pose.heading) * side, y: pose.y + Math.cos(pose.heading) * side }
   } }, 5, pace)
   return () => {
-    const own = !careless && rule?.advice?.drive?.()
+    // The Study's paper is driven against, not along (paper-feed.ts). Off it, as round the long way back, the car drives as on any road.
+    const own = !careless && (rule?.advice?.drive?.() ?? game.paper?.drive(pace))
     if (own) return own
     const controls = mind.drive(me), most = careless ? Infinity : rule?.advice?.most?.() ?? Infinity
     if (Math.hypot(me.car.vx, me.car.vy) > most) Object.assign(controls, { gas: false, boost: false, brake: true })

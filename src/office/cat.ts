@@ -22,6 +22,8 @@ const spotOrder = [0, 1, 2, 0, 2, 1]
 const moveBeyond = 1.7 * m                      // how far a car has to be from where it is and where it goes
 
 export type CatMood = 'play' | 'watch' | 'ready' | 'swipe' | 'wash'
+/** Where a cat is and which way it faces. In the race that is one of its spots; in the campaign it goes where it likes. */
+export type CatPlace = { x: number; y: number; heading: number }
 const watchFrom = 1.45 * m, forgetAt = 1.6 * m
 const readyFrom = 1.1 * m, relaxAt = 1.25 * m, readyWide = 75 * Math.PI / 180     // only for a car in front of it
 const swipeLead = .18                           // s: it goes for where the car will be by then
@@ -49,13 +51,13 @@ export function pawAt(since: number) {
 }
 
 /** How far this car is from a spot so far ahead of the cat and to its left, in units. */
-function gapTo(car: GarageCar, { x, y, heading }: typeof catSpots[number], forward: number, left: number) {
+function gapTo(car: GarageCar, { x, y, heading }: CatPlace, forward: number, left: number) {
   const cos = Math.cos(heading), sin = Math.sin(heading), ahead = Math.cos(car.heading), aside = Math.sin(car.heading)
   const u = forward * m, v = -left * m, dx = x + u * cos - v * sin - car.x, dy = y + u * sin + v * cos - car.y
   return Math.hypot(Math.max(0, Math.abs(dx * ahead + dy * aside) - carHalfLength), Math.max(0, Math.abs(dy * ahead - dx * aside) - carHalfWidth))
 }
 /** The part of the cat's own middle that is nearest to this car, and how far off the car is from its fur. */
-function besideIt(car: GarageCar, spot: typeof catSpots[number]) {
+function besideIt(car: GarageCar, spot: CatPlace) {
   const along = ((car.x - spot.x) * Math.cos(spot.heading) + (car.y - spot.y) * Math.sin(spot.heading)) / m
   let gap = Infinity, at = 0
   for (const part of [Math.max(rump, Math.min(chest, along)), rump, (rump + chest) / 2, chest]) {
@@ -65,7 +67,7 @@ function besideIt(car: GarageCar, spot: typeof catSpots[number]) {
   return { gap, at }
 }
 /** Does the paw, the leg all the way back to the shoulder, or the cat behind it touch this car? */
-function catches(car: GarageCar, spot: typeof catSpots[number], paw: { ahead: number; left: number }) {
+export function catches(car: GarageCar, spot: CatPlace, paw: { ahead: number; left: number }) {
   const backX = paw.ahead - .36, backY = paw.left - .02, long = Math.hypot(backX, backY)
   for (let back = 0; back <= foreleg; back += foreleg / 7) {
     if (gapTo(car, spot, paw.ahead - backX / long * back, paw.left - backY / long * back) < pawWide) return true
@@ -78,7 +80,7 @@ function catches(car: GarageCar, spot: typeof catSpots[number], paw: { ahead: nu
 }
 
 /** Knocks a car over the way the paw goes: to the cat's right, and a little away from it. It then plays out, and comes back, like any crash. */
-function swat(car: GarageCar, heading: number) {
+export function swat(car: GarageCar, heading: number) {
   const cos = Math.cos(heading), sin = Math.sin(heading)
   car.vx = .4 * car.vx + swatAway * cos - swatSide * sin
   car.vy = .4 * car.vy + swatAway * sin + swatSide * cos
@@ -88,6 +90,19 @@ function swat(car: GarageCar, heading: number) {
   car.wreck = { ...tumble, clock: 0, fade: 1, angle: 0, from: { pitch: car.pitch, roll: car.roll, heading: car.heading } }
   car.vz = swatHop
   car.lift = restingLift(car, tumble.towards, 0)
+}
+
+/** How far this car is from the cat's fur, in units: less than nothing once it is in it. */
+export const furGap = (car: GarageCar, place: CatPlace) => besideIt(car, place).gap
+/** Nobody drives through it. Gives back how hard the car ran into it, if it did. */
+export function shoveOff(car: GarageCar, place: CatPlace) {
+  const { gap, at } = besideIt(car, place)
+  if (gap >= 0) return
+  const struck = knockOff(car, { x: place.x + at * m * Math.cos(place.heading), y: place.y + at * m * Math.sin(place.heading), vx: 0, vy: 0, radius: girth })
+  if (!struck) return
+  car.x += struck.nx * Math.min(6, struck.depth)
+  car.y += struck.ny * Math.min(6, struck.depth)
+  return struck.knock
 }
 
 /** Is this far enough from every spot the cat may have to stand still there? */
@@ -116,16 +131,8 @@ export function officeCat(only?: number, world: Pick<GarageWorld, 'hits'> = { hi
       const away = Math.hypot(car.x - x, car.y - y)
       if (away > forgetAt) spared.delete(car)
       if (car.z > 60 || car.phase === 'crashed' || car.phase === 'fall') continue
-      const { gap, at } = besideIt(car, catSpots[cat.spot])
-      if (gap < 0) {
-        // Nobody drives through it.
-        const struck = knockOff(car, { x: x + at * m * Math.cos(heading), y: y + at * m * Math.sin(heading), vx: 0, vy: 0, radius: girth })
-        if (struck) {
-          noteHit(world, 'Cat', struck.knock, car)
-          car.x += struck.nx * Math.min(6, struck.depth)
-          car.y += struck.ny * Math.min(6, struck.depth)
-        }
-      }
+      const { gap } = besideIt(car, catSpots[cat.spot]), knock = shoveOff(car, catSpots[cat.spot])
+      if (knock !== undefined) noteHit(world, 'Cat', knock, car)
       if (away >= far) continue
       far = away
       wary = spared.has(car)

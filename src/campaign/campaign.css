@@ -105,6 +105,14 @@ main:not(.in-event) #noise-bar { display: none; }
 @keyframes pop { from { transform: scale(0); } }
 #campaign.over { background: #0e1420c9; }
 @media (orientation: portrait) { main.last-summer #status { top: 25dvh; bottom: auto; } }
+/* What is said while an event is driven: a quiet caption over the picture, and not the game's orange banner. What has to be acted on at
+   once is shown on the road (thing-view.ts); this is for the one line that says how the rules have changed, and for the countdown. */
+main.in-event #status { padding: 7px 14px; border-radius: 10px; background: #0c111cad; color: #fff8ebe6; font: 600 14px/1.3 system-ui, sans-serif; letter-spacing: .01em; text-wrap: balance; box-shadow: 0 1px 0 #ffffff14 inset; }
+main.in-event #status.counting { font-size: 16px; font-weight: 750; color: var(--cream); }
+/* On a phone held upright the game puts its banner over the middle of the picture, which is where the car is. Here it goes just above the controls. */
+@media (pointer: coarse) and (orientation: portrait) { main.in-event:not(.last-summer) #status { bottom: calc(21.5dvh + 34px); } }
+@media (prefers-reduced-motion: no-preference) { main.in-event #status:not(:empty) { animation: caption .22s ease-out; } }
+@keyframes caption { from { opacity: 0; transform: translate(-50%, 5px); } }
 #campaign-pause { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: #0e1420c9; }
 #campaign-pause[hidden] { display: none; }
 #campaign-pause > div { display: grid; gap: 12px; width: min(300px, 80vw); text-align: center; }
