@@ -30,14 +30,37 @@ test('the vacuum has a road of its own round the washer, and the gym circuit kee
   const shared = points.filter(([x, y, z]) => track.points.some(p => Math.abs(p[2] - z) < 40 && Math.hypot(p[0] - x, p[1] - y) < 60)).length / points.length
   assert.ok(shared < .4, `${Math.round(shared * 100)}% of it is the road of the race`)
   assert.ok(lengthOf(points) < lengthOf(track.points) / 3)
-  // Nothing in the shed that is as low as the road stands in it, or within 12 of its edge. The rails of its own board are not the shed's.
-  // Its board is the one place where it is off the floor: there it goes over the ladder, and is clear of the top of it wherever a car is over it.
-  const ladder = track.colliders.find(box => box.name === 'Collide.Ladder.24'), raised = points.filter(p => p[2] > 0)
+  // Nothing in the shed that is as low as the road stands in it, or within 12 of its edge. The rails of its own boards are not the shed's.
+  // Where it is on its boards, over the ladder and over the end of the timber, what is under it is lower than the boards.
+  const over = new Set(points.flatMap(([x, y, z]) => z > 0 ? track.colliders.filter(box => box.z0 < 30 && clear(box, x, y) < 0) : []))
   let tightest = Infinity
-  points.forEach(([x, y, z], i) => { for (const box of track.colliders) if (box.z0 < z + 30 && box.z1 > z + 2 && !(z > 0 && box === ladder)) tightest = Math.min(tightest, clear(box, x, y) - edges[i]) })
+  points.forEach(([x, y, z], i) => { for (const box of track.colliders) if (box.z0 < z + 30 && box.z1 > z + 2 && !(z > 0 && over.has(box))) tightest = Math.min(tightest, clear(box, x, y) - edges[i]) })
   assert.ok(tightest >= 12, 'the nearest thing is ' + tightest.toFixed(1) + ' from its edge')
-  assert.ok(raised.length > 12 && raised.some(([x, y]) => clear(ladder, x, y) < 0))
-  for (const [x, y, z] of raised) assert.ok(clear(ladder, x, y) > 24 || z > ladder.z1 + 4, `${x}, ${y}, ${z}`)
+  assert.deepEqual([...over].map(box => box.name).sort(), ['Collide.Ladder.24', 'Collide.Timber.21'])
+  for (const [x, y, z] of points) if (z > 0) for (const box of track.colliders) if (box.z0 < 30 && clear(box, x, y) < 24) assert.ok(z > box.z1 + 4, `${box.name} at ${x}, ${y}, ${z}`)
+})
+
+test('nothing stands between its road and the camera: not the workbench, nor anything else more than 60 above the floor', () => {
+  // The camera looks down from +x, +y at 70 degrees: what is `up` above a spot on the road is in front of it `up` * tan(20 degrees) that way.
+  // A car is 20 long. The walls of the shed are not counted: the race's own road runs along them.
+  const { points } = garageLayouts.boss(1).track, lean = Math.tan(20 * Math.PI / 180) / Math.SQRT2
+  const side = (px, py, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(px - ax - vx * t, py - ay - vy * t) }
+  let tightest = Infinity, what = ''
+  for (const [x, y, z] of points) {
+    for (const box of track.colliders) {
+      if (box.z1 <= z + 60 || box.name.startsWith('Collide.Wall.')) continue
+      const from = Math.max(box.z0 - z, 0), to = box.z1 - z
+      for (let k = 0; k <= 12; k++) { const up = from + (to - from) * k / 12, gap = clear(box, x + up * lean, y + up * lean); if (gap < tightest) { tightest = gap; what = box.name } }
+    }
+    for (const { kind, tris: t } of track.surfaces) for (let i = 0; i + 8 < t.length; i += 9) {
+      if (Math.min(t[i + 2], t[i + 5], t[i + 8]) <= z + 60) continue
+      const up = (t[i + 2] + t[i + 5] + t[i + 8]) / 3 - z, px = x + up * lean, py = y + up * lean, [ax, ay, bx, by, cx, cy] = [t[i], t[i + 1], t[i + 3], t[i + 4], t[i + 6], t[i + 7]]
+      const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by), d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy), d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay)
+      const gap = (d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0) ? Math.min(side(px, py, ax, ay, bx, by), side(px, py, bx, by, cx, cy), side(px, py, cx, cy, ax, ay)) : 0
+      if (gap < tightest) { tightest = gap; what = kind }
+    }
+  }
+  assert.ok(tightest > 20 + 20, `${what} is ${tightest.toFixed(1)} from the line of sight to the road`)
 })
 
 test('its road goes by the pedal and not over it, and comes to it only after the vacuum can be soaked', () => {
@@ -90,6 +113,6 @@ test('twice round it with nothing after the car: no crash, no fall, nobody put b
   assert.deepEqual([...phases], ['surface'])
   assert.equal(me.recovery, 0)
   assert.ok(far < 45, far.toFixed(0) + ' from the road')
-  // Over the ladder on the board, and no higher.
-  assert.ok(top > 25 && top < 30, top.toFixed(1))
+  // Over the timber on its boards, and no higher.
+  assert.ok(top > 58 && top < 63, top.toFixed(1))
 })
