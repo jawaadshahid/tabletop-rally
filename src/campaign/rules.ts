@@ -47,6 +47,8 @@ export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower
   | 'paper' | 'print' | 'plank' | 'ruler' | 'pencil'
   /** On the paper as it runs into the shredder (paper-feed.ts): what is in the way, the stripes before the slot, and what is left of a car. */
   | 'stapler' | 'rubber' | 'hazard' | 'shred' | 'strip'
+  /** The edge of a road that an event has laid for itself (layouts.ts), and the line it starts from. */
+  | 'lane' | 'grid'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number] }
 /** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from

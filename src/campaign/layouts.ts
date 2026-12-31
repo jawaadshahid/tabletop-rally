@@ -75,6 +75,23 @@ export type Layout = {
   fallen?(car: { x: number; y: number; z: number }): boolean
 }
 
+/** A room's task and boss on roads of their own, where it has them (layouts/). Each is made anew for every try. */
+export type RoomLayouts = { task?: (seed: number) => Layout; boss?: (seed: number) => Layout }
+
+/** A road of an event's own on a room's floor, or over whatever these corners stand on: through them and back to the first, `half` wide
+ *  either side, with a line of tape down each edge and one across where the car starts. `from` is how far round the start is, 0 to 1.
+ *  It has no checkpoints. Everything else in the room stays as it is, so the corners have to go round it (test with a driver). */
+export function floorRoute(track: GarageTrack, corners: readonly Corner[], { half = 70, from = 0, more = [] as Thing[], colliders = [] as GarageCollider[], surfaces = [] as GarageSurfaceGroup[] } = {}): Layout {
+  const points = road(corners), n = points.length, at = Math.round(from * n) % n, start = points[at], next = points[(at + 1) % n], heading = Math.atan2(next[1] - start[1], next[0] - start[0])
+  const things: Thing[] = [...more]
+  for (let i = 0; i < n; i += 2) {
+    const a = points[i], b = points[(i + 2) % n], long = Math.hypot(b[0] - a[0], b[1] - a[1]), way = Math.atan2(b[1] - a[1], b[0] - a[0])
+    for (const side of [-1, 1]) things.push({ kind: 'lane', x: (a[0] + b[0]) / 2 - Math.sin(way) * half * side, y: (a[1] + b[1]) / 2 + Math.cos(way) * half * side, z: (a[2] + b[2]) / 2 + .7, heading: way, tilt: -Math.atan2(b[2] - a[2], long), size: [long + 3, 5, .8] })
+  }
+  things.push({ kind: 'grid', x: start[0], y: start[1], z: start[2] + .8, heading: heading + Math.PI / 2, size: [half * 2, 9, .8] })
+  return { track: { ...track, points, start: { x: start[0], y: start[1], z: start[2], heading }, gates: [], halfWidth: half, surfaces: [...track.surfaces, ...surfaces], colliders: [...track.colliders, ...colliders] }, edges: points.map(() => half), things }
+}
+
 // ---------------------------------------------------------------- the Study's paper round: a road of paper from the printer to the shredder
 const top = 228.9, { track } = office
 /** The paper: off the ream on the cabinet, over the cabinet's edge, out across the room and into the slot on top of the shredder, all in

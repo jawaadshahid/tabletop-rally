@@ -6,12 +6,14 @@ import { packBeach } from '../src/beach/beach-motion.ts'
 import { beachHazards, hazardFree } from '../src/beach/hazards.ts'
 import { officeUnstick } from '../src/office/unstick.ts'
 import { trackRace } from './garage-race.ts'
+import type { Laid } from './garage-race.ts'
 
 /** Before a race everything runs on for this long after the last car has stopped, and then the room goes quiet. */
 const lingers = 4
 
 /** `seed` makes the razor clam and the gull strike at the same spots each time, for the tests. */
-export const beachRace = (seed?: number) => trackRace(beach.track, ({ world, course }) => {
+/** `laid` is the campaign's: the same room with another road through it (src/campaign/layouts.ts). */
+export const beachRace = (seed?: number, laid?: Laid) => trackRace(laid?.track ?? beach.track, ({ world, course }) => {
   let r = (seed ?? 0) * 7919 + 13
   const random = seed === undefined ? Math.random : () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
   const hazards = beachHazards(beach.hazards, world, random)
@@ -35,4 +37,4 @@ export const beachRace = (seed?: number) => trackRace(beach.track, ({ world, cou
     get moving() { return left > 0 },
     state: () => ({ beach: packBeach(hazards.clock) }),
   }
-}, sample => beach.edges[sample])
+}, sample => (laid?.edges ?? beach.edges)[sample])

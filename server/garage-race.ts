@@ -24,6 +24,8 @@ export type Extras = (scene: Scene) => {
   state(drivers: ReadonlyMap<number, { car: GarageCar }>): Pick<GarageMotion, 'office' | 'games' | 'bathroom' | 'garden' | 'kitchen' | 'nursery' | 'bedroom' | 'living' | 'supermarket' | 'beach'>
 }
 
+/** A room with another road through it, for a campaign event with a layout of its own: its track, and half the road at each point. */
+export type Laid = { track: GarageTrack; edges: number[] }
 export const garageRace = () => trackRace(shed)
 
 export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample: number) => track.halfWidth) {

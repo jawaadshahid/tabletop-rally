@@ -40,6 +40,7 @@ import type { EventId } from './house.ts'
 import type { GarageWorld } from '../garage/garage-physics.ts'
 import { layPads, padSurfaces } from './lava-boss.ts'
 import { studyLayouts } from './layouts.ts'
+import { roomLayouts } from './room-layouts.ts'
 import type { Layout } from './layouts.ts'
 import { paperFeed, paperStart } from './paper-feed.ts'
 import { down, roomRules, starts } from './rules.ts'
@@ -127,7 +128,7 @@ const direct = {
 }
 /** Every other room is the race that its server runs, but for the Bathroom, whose rules ask about its water, and the Study with its cat on the loose. */
 const hosted: Record<Exclude<BuiltRoom, DirectRoom>, (seed: number) => ReturnType<typeof trackRace>> = {
-  bathroom: bathroomRace, desk: officeRace, games: gamesRace, living: livingRace, kitchen: kitchenRace, garage: garageRace, garden: gardenRace, supermarket: supermarketRace, beach: beachRace,
+  bathroom: bathroomRace, desk: officeRace, games: gamesRace, living: livingRace, kitchen: () => kitchenRace(), garage: garageRace, garden: () => gardenRace(), supermarket: supermarketRace, beach: beachRace,
 }
 /** The Garage without the robot vacuum on its round: it is after the player. */
 const robotless = { ...shed, gym: shed.gym && { ...shed.gym, robot: { ...shed.gym.robot, height: -1 } } }
@@ -162,35 +163,38 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     const { car } = race.driver(0), left = Math.atan2(car.y - catSits.y, car.x - catSits.x) - catSits.heading, bearing = Math.atan2(Math.sin(left), Math.cos(left)), sees = Math.abs(bearing) < 1.5
     return { spot: 0, mood: sees ? 'watch' as const : 'play' as const, since: idle += fixedStep, bearing: sees ? bearing : 0, at: catSits, ball: { x: catSits.x + 62, y: catSits.y - 40, z: 0 } }
   }
-  const round = room === 'desk' && event === 'task' ? studyLayouts.paperRound() : undefined, layout: Layout | undefined = round ?? (room === 'desk' && boss ? studyLayouts.catArena() : undefined)
-  const race = drawn ? trackRace(direct[drawn].track, scene => {
+  const round = room === 'desk' && event === 'task' ? studyLayouts.paperRound() : undefined, study = round ?? (room === 'desk' && boss ? studyLayouts.catArena() : undefined)
+  // Any other room with a road of its own for this (room-layouts.ts): its race is run on that road, with everything else in the room as it is.
+  const routed = study || event === 'race' ? undefined : roomLayouts[room]?.[event]?.(seed), layout: Layout | undefined = study ?? routed
+  const race = drawn ? trackRace(routed?.track ?? direct[drawn].track, scene => {
     props = scene.props
     const run = hazards = direct[drawn].run(scene, seed, boss === 'baby' ? () => coming() : undefined, room === 'bedroom' && event === 'task', () => !!tot?.escaped)
     support = scene.world.support
     return { step: cars => run.step(cars), driver: run.rescue, clear: () => true, moving: true, state: () => ({}) }
-  }, sample => direct[drawn].edges[sample])
-    : room === 'bathroom' ? trackRace(bathroom.track, scene => {
+  }, sample => (routed?.edges ?? direct[drawn].edges)[sample])
+    : room === 'bathroom' ? trackRace(routed?.track ?? bathroom.track, scene => {
       const run = water = bathroomHazards(bathroom.hazards, scene.world)
       support = scene.world.support
       return { step: cars => run.step(cars, scene.props), clear: () => true, moving: true, state: () => ({ bathroom: packBathroom(run) }),
         // The race leaves crashed cars out of what the hazards are given.
         driver(session) { const unstick = officeUnstick(session), { car } = session.state; return { step(controls) { if (car.phase === 'crashed') run.gone(car); unstick.step(controls) } } } }
-    }, sample => bathroom.edges[sample])
-    : layout ? trackRace(layout.track, scene => {
-      // The Study laid out again for its task and for its boss (layouts.ts). In the cat's arena nothing else in the room moves.
-      const run = officeHazards(office.hazards, scene.world), ledges = officeLedges(office.shapes), shove = lightBooks(layout.track, scene.world), still = !!boss
+    }, sample => (routed?.edges ?? bathroom.edges)[sample])
+    : study ? trackRace(study.track, scene => {
+      // The Study routed out again for its task and for its boss (layouts.ts). In the cat's arena nothing else in the room moves.
+      const run = officeHazards(office.hazards, scene.world), ledges = officeLedges(office.shapes), shove = lightBooks(study.track, scene.world), still = !!boss
       return { step(cars) { shove(cars); ledges.step(cars, scene.props); if (!still) run.step(cars) }, clear: () => true, moving: true, state: () => ({ office: packOffice({ clock: run.clock, cat: rule?.cat ?? watching() }) }),
         driver(session) {
           const unstick = officeUnstick(session), { car } = session.state
           return { step(controls) {
             // A car that has come down on the floor beside the paper, high above it, is not left to find that out: back it goes (paper-feed.ts).
-            paper?.hold(session, down(car) && !!layout.fallen?.(car))
+            paper?.hold(session, down(car) && !!study.fallen?.(car))
             // A car that is keeping its place against the paper is getting nowhere, and is not stuck.
             if (!paper?.carried()) unstick.step(controls)
           } }
         } }
-    }, sample => layout.edges[sample])
-    : room === 'garage' && boss ? trackRace(robotless) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
+    }, sample => study.edges[sample])
+    : routed && room === 'kitchen' ? kitchenRace(routed) : routed && room === 'garden' ? gardenRace(routed) : routed && room === 'supermarket' ? supermarketRace(seed, routed) : routed && room === 'beach' ? beachRace(seed, routed)
+    : room === 'garage' && (boss || routed) ? trackRace(routed ? { ...routed.track, gym: boss ? robotless.gym : routed.track.gym } : robotless, undefined, routed && (sample => routed.edges[sample])) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
   const { n, finishSample } = race.course
   const sides = room !== 'nursery' ? [] : [...new Set(nursery.hazards.baby.spots.map(spot => spot.side))].map(side => {
     const here = nursery.hazards.baby.spots.filter(spot => spot.side === side), { grab } = here[Math.floor(here.length / 2)]
