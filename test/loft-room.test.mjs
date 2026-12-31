@@ -131,3 +131,41 @@ test('VHS propagates from the struck tape and a room snapshot preserves the casc
   assert.equal(car.vx,400)
   assert.equal(room.race.road.at(index*span).trigger,3)
 })
+
+test('fixed practice preserves the starting obstacle, layout and AI seeds through renewals',()=>{
+  const make=()=>{
+    const loft=new LoftRoom({seed:4,section:'rafters'})
+    const room={loft,players:new Map([[0,{slot:0,name:'Host',car:loft.join(0).car}]]),setup:{mode:'elimination',revision:0,ready:[]}}
+    addComputerDrivers(room,3)
+    return {loft,room}
+  }
+  const a=make(),b=make()
+  assert.deepEqual([...a.room.players.values()].map(p=>p.ai),[...b.room.players.values()].map(p=>p.ai))
+  const start=a.loft.race.camera.x
+  assert.equal(a.loft.race.road.at(start).id,'rafters')
+  a.loft.race.restart(start+100)
+  a.loft.renew()
+  assert.equal(a.loft.race.road.seed,4)
+  assert.equal(a.loft.race.camera.x,start)
+})
+
+test('a dev server honours the fixed seed only in a new private Loft practice room', {timeout:10000},async t=>{
+  const server=createServer(), close=attachRooms(server,practice=>new LoftRoom(practice))
+  t.after(()=>{close();server.close()})
+  server.listen(0,'127.0.0.1');await once(server,'listening')
+  const url='ws://127.0.0.1:'+server.address().port+'/rally-room?room=0123456789abcdef&preview=loft&cpu=3'
+  const host=new WebSocket(url+'&loftPractice=1&seed=4&section=rafters','c'.repeat(32))
+  await next(host,m=>m.slot===0)
+  const lobby=await next(host,m=>m.loft && m.players.length===4)
+  assert.equal(lobby.loft.seed,4)
+  const guest=new WebSocket(url+'&loftPractice=1&seed=7','d'.repeat(32))
+  const [code]=await once(guest,'close');assert.equal(code,4001)
+  host.send(JSON.stringify({revision:lobby.race.setup.revision,action:'start'}))
+  const start=await next(host,m=>m.race?.phase==='countdown')
+  assert.equal(start.loft.seed,4)
+  assert.equal(Math.floor(start.race.camera.x/span),firstSection(4,'rafters'))
+  const resumed=new WebSocket(url+'&loftPractice=1&seed=7','c'.repeat(32))
+  await next(resumed,m=>m.slot===0)
+  const again=await next(resumed,m=>m.loft)
+  assert.equal(again.loft.seed,4)
+})

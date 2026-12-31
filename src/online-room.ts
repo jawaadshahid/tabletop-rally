@@ -8,6 +8,7 @@ import { heldInRoom, heldWords, skippedWords, decodeSnapshot, idleControls, isDr
 import type { DriveInput, RaceSetupCommand, RoomSnapshot, WireSnapshot } from './room-protocol.ts'
 import { afterTransit, inboundTransit } from './solo-network.ts'
 import { PlaytestMetrics } from './playtest-metrics.ts'
+import type { LoftPractice } from './loft/practice.ts'
 import { RoomPlayback } from './room-playback.ts'
 import type { RoomVoice } from './room-voice.ts'
 import type { VoiceMessage, VoiceRequest } from './voice-protocol.ts'
@@ -60,7 +61,7 @@ export class OnlineRoom {
 
   constructor(code: string, private name: string, private readonly report: (update: RoomUpdate) => void,
     private readonly voice?: RoomVoice, initialTrack?: CourseId, private readonly viewport?: () => SharedView,
-    private readonly practiceRtt = 0, private readonly jitter = 0, computers = 0, preview?: 'loft') {
+    private readonly practiceRtt = 0, private readonly jitter = 0, computers = 0, preview?: 'loft', loftPractice?: LoftPractice) {
     this.report({ message: 'Joining room…' })
     this.url = new URL(roomPath, location.href)
     this.url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -69,6 +70,11 @@ export class OnlineRoom {
     // Like the track, only the server's first sight of a room heeds this: computer drivers to open it with.
     if (computers) this.url.searchParams.set('cpu', String(computers))
     if (preview) this.url.searchParams.set('preview',preview)
+    if (preview === 'loft' && loftPractice) {
+      this.url.searchParams.set('loftPractice','1')
+      this.url.searchParams.set('seed',String(loftPractice.seed))
+      if (loftPractice.section) this.url.searchParams.set('section',loftPractice.section)
+    }
     this.resumeKey = roomResumeKey(preview ? preview + ':' + code : code)
     this.connect()
   }

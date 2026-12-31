@@ -8,6 +8,7 @@
 body{margin:0;background:#201e21;color:#fff4da;font:600 14px system-ui;user-select:none;--cream:#fff4da;--navy:#142130;--amber:#ffba45;--rim:#fff9}
 #streamStats{position:fixed;left:12px;top:62px;white-space:pre;pointer-events:none;font:11px/1.4 monospace;background:#151720df;padding:6px 9px;border-radius:6px}
 canvas{visibility:hidden;display:block;touch-action:none}
+#loftBoundary{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;border:1px solid #fff9;pointer-events:none}
 header,footer,.controls,#banner{position:fixed;display:flex;align-items:center;gap:12px}
 header,footer,#banner{background:#151720ea;padding:9px 15px;border-radius:10px}
 header{top:10px;left:12px} strong{color:var(--amber)}
@@ -32,6 +33,7 @@ header{max-width:calc(100vw - 54px);flex-wrap:wrap;gap:6px}
 <body>
 <main>
 <canvas id="game"></canvas>
+<div id="loftBoundary" hidden aria-hidden="true"></div>
 <header><strong>THE INFINITE LOFT</strong><span id="info"></span><span id="lives"></span><button id="reset">Replay</button><button id="new">New loft</button><button id="host">Multiplayer</button>
 <select id="sections" aria-label="Try a section"><option value="" disabled selected>Try section</option><option value="box">Box canyon</option><option value="luggage">Old luggage</option><option value="joists">Joists</option><option value="chicane">Chicane</option><option value="lamps">Lamps</option><option value="tapes">VHS tapes</option><option value="insulation">Insulation</option><option value="rafters">Rafters</option><option value="jump">Jump</option><option value="boards">Boards</option></select>
 <select id="bots" hidden aria-label="Computer drivers"><option value="0">0 AI</option><option value="1">1 AI</option><option value="2">2 AI</option><option value="3">3 AI</option></select>

@@ -13,7 +13,7 @@ export default defineConfig({
       server.middlewares.use(api)
       server.httpServer?.once('close', api.close)
       if (server.httpServer) {
-        attachRooms(server.httpServer, () => new LoftRoom())
+        attachRooms(server.httpServer, practice => new LoftRoom(practice))
       }
     },
     configurePreviewServer(server) {

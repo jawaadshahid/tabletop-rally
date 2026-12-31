@@ -1,6 +1,6 @@
 import { OnlineRoom, type RoomUpdate } from '../online-room.ts'
 import { roomCodePattern, isDriverOut } from '../room-protocol.ts'
-import { fitSharedView } from '../track-camera.ts'
+import { loftPracticeSettings } from './practice.ts'
 import { advance } from './hazards.ts'
 import type { LoftRace } from './race.ts'
 
@@ -11,7 +11,8 @@ const viewport = () => ({ width:innerWidth, height:innerHeight })
 export function connectLoft(prepare:(field:{slot:number;model?:number}[], shouldWarm:()=>boolean)=>Promise<void>) {
   const url = new URL(location.href)
   const requested = params.get('room')
-  const practice = !requested && params.has('rtt') && !params.has('network')
+  const settings = loftPracticeSettings(url,import.meta.env.DEV)
+  const practice = !!settings
   if (!requested && !practice && !params.has('network')) {
     button('host').onclick = () => { location.href = 'loft.html?network=1' }
     return
@@ -19,13 +20,14 @@ export function connectLoft(prepare:(field:{slot:number;model?:number}[], should
   const code = requested && roomCodePattern.test(requested) ? requested :
     Array.from(crypto.getRandomValues(new Uint8Array(8)), b=>b.toString(16).padStart(2,'0')).join('')
   url.searchParams.set('room',code)
-  for (const key of ['network','seed','section','auto','cpu']) url.searchParams.delete(key)
+  for (const key of ['network','seed','section','auto','cpu','rtt','jitter','loftPractice']) url.searchParams.delete(key)
   if (!practice) history.replaceState(null,'',url)
   document.body.classList.add('online')
   const action = button('action'), invite = button('invite'), exit = button('exit')
   const bots = document.querySelector<HTMLSelectElement>('#bots')!
   const status = document.querySelector<HTMLElement>('#banner')!
-  const latency = Math.min(500,Math.max(0,Number(params.get('rtt')) || 0))
+  const latency = settings?.rtt ?? 0
+  const jitter = settings?.jitter ?? 0
   const cpu = Math.max(0,Math.min(3,Number(params.get('cpu') ?? (practice ? 3 : 0))|0))
   let current:RoomUpdate = {}
   let fieldKey='', preparing=false, preparation=0
@@ -67,7 +69,7 @@ export function connectLoft(prepare:(field:{slot:number;model?:number}[], should
     if (lobby && preparing) status.textContent='Preparing cars…'
     if (phase==='countdown' && !update.message) status.textContent = 'Race starts in '+snapshot.race.countdown
   }
-  const room = new OnlineRoom(code,'',report,undefined,undefined,viewport,latency,0,cpu,'loft')
+  const room = new OnlineRoom(code,'',report,undefined,undefined,viewport,latency,jitter,cpu,'loft',settings?.course)
   action.onclick = () => {
     const race = current.snapshot?.race
     if (!race || current.slot === undefined || preparing) return
@@ -86,7 +88,7 @@ export function connectLoft(prepare:(field:{slot:number;model?:number}[], should
   exit.onclick = () => { room.leave(); location.href = 'loft.html' }
   window.addEventListener('resize',()=>room.reportViewport())
   window.addEventListener('blur',()=>room.releaseControls())
-  return { room, latency, read:()=>current }
+  return { room, latency, jitter, read:()=>current }
 }
 
 type Frame = NonNullable<ReturnType<OnlineRoom['frame']>>
@@ -94,10 +96,12 @@ type Frame = NonNullable<ReturnType<OnlineRoom['frame']>>
 // from the same buffered snapshot pair. No client-side race step is run.
 export function present(race:LoftRace, frame:Frame) {
   const { state, time, players, race:result, round } = frame.loft!
-  const camera = frame.camera ?? {x:100,y:0}
-  race.camera = {x:camera.x,y:camera.y}
+  // A lobby has no elimination camera yet. Fixed-section practice may
+  // start far from section zero, so frame the actual host's grid.
+  const x=frame.camera?.x ?? players.find(p=>p.slot===0)?.car.x ?? 100
+  race.road.stream(x)
+  race.camera = {x,y:frame.camera?.y ?? race.road.centre(x)}
   race.round = round
-  race.road.stream(camera.x)
   for (const part of race.road.active.values()) {
     if (part.id==='rollers' || part.id==='lamps') advance(part,time)
     if (part.id==='tapes') {
@@ -117,5 +121,5 @@ export function present(race:LoftRace, frame:Frame) {
     d.lives = player ? result.lives?.[d.slot] ?? 3 : 0
     if (car) d.car = {...car,charge:player?.car.charge,vz:state.vertical.find(([slot])=>slot===d.slot)?.[1]}
   }
-  return frame.camera?.boundary && fitSharedView(innerWidth,innerHeight,frame.camera.boundary)
+  return frame.camera?.boundary
 }

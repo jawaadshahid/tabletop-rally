@@ -19,6 +19,10 @@ export class Primitives {
     this.owned.add(fresh)
     return fresh
   }
+  destroy() {
+    for (const node of [...this.boxes,...this.planes]) node.destroy()
+    this.boxes.length=this.planes.length=0
+  }
   *release(root:Entity) {
     let budget=12
     while(root.children.length) {

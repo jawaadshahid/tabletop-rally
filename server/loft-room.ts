@@ -4,16 +4,25 @@ import { eliminationGrace, type LoftState } from '../src/room-protocol.ts'
 import type { CarState, Controls } from '../src/driving.ts'
 import type { EliminationState } from './elimination.ts'
 import { aiDriver } from './ai-driver.ts'
+import type { LoftPractice } from '../src/loft/practice.ts'
+import { firstSection } from '../src/loft/route.ts'
 
 type Driver = { slot:number; car:CarState; ai?: { seed:number; pace:number } }
 
 export class LoftRoom {
-  race = new LoftRace(crypto.getRandomValues(new Int32Array(1))[0])
+  race: LoftRace
+  readonly practice?: LoftPractice
+  constructor(practice?: LoftPractice) { this.practice=practice; this.race = this.createRace() }
+
+  private createRace() {
+    const seed = this.practice?.seed ?? crypto.getRandomValues(new Int32Array(1))[0]
+    return new LoftRace(seed,firstSection(seed,this.practice?.section ?? null))
+  }
   minds = new Map<number,ReturnType<typeof aiDriver>>()
 
   renew() {
     this.minds.clear()
-    this.race = new LoftRace(crypto.getRandomValues(new Int32Array(1))[0])
+    this.race = this.createRace()
   }
 
   begin(x:number, y:number) {

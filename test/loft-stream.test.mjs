@@ -69,3 +69,21 @@ test('streaming handles 1024 crossings, repeated reversals and snapshot seeks',(
   assert.equal(stream.busy,0)
   assert.equal(stream.arrivals,0)
 })
+
+test('retiring unfinished scenes cancels their construction generators immediately',()=>{
+  const road=new Loft(42), cancelled=new Set()
+  const stream=new SceneryWindow(part=>({
+    construct:(function*(){try{for(let i=0;i<100;i++) yield}finally{cancelled.add(part)}})(),
+    animate(){},retire(){return (function*(){})()}
+  }),{budgetMs:0,clock:()=>0})
+  stream.step(road.active,0,380)
+  road.stream(span);stream.step(road.active,span,380)
+  stream.step(road.active,span,380)
+  stream.step(road.active,span,380)
+  const unfinished=road.active.get(2)
+  assert.equal(stream.building,1)
+  // It has executed at least one batch, but disappears on a reverse/seek.
+  road.stream(-span);stream.step(road.active,-span,380)
+  assert.ok(cancelled.has(unfinished))
+  stream.clear();assert.equal(stream.busy,0)
+})

@@ -41,6 +41,7 @@ export class SceneryWindow {
   }
 
   clear() {
+    for(const scene of this.pending.values()) scene.construct.return(undefined)
     for(const scene of this.live.values()) this.finish(scene.retire())
     for(const cleanup of this.retiring) this.finish(cleanup)
     this.retiring.length=0
@@ -55,7 +56,7 @@ export class SceneryWindow {
     for(const [part,scene] of this.live) {
       if(active.get(part.index)===part) continue
       this.live.delete(part)
-      this.pending.delete(part)
+      if(this.pending.delete(part)) scene.construct.return(undefined)
       this.retiring.push(scene.retire())
     }
     // Emergency bound for repeated seam reversals, resets and large snapshot

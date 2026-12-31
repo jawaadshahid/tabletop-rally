@@ -4,6 +4,9 @@ import { SceneryWindow } from './stream.ts'
 import { Primitives } from './primitives.ts'
 import { monitor } from './monitor.ts'
 import { drawEverything } from '../garage/warm-up.ts'
+import { watchRenderer, forgetPictures } from '../release-renderer.ts'
+import { loftCamera, loftPitch } from './camera.ts'
+import type { SharedView } from '../track-camera.ts'
 import { floorOpenings } from './floor-layout.ts'
 import { hazardArt } from './hazard-art.ts'
 import { loftStorage } from './storage.ts'
@@ -21,6 +24,9 @@ import { span, firstSection, type Part } from './route.ts'
 
 const canvas = document.querySelector('canvas')!
 const app = new pc.Application(canvas)
+watchRenderer(app)
+let destroyed=false
+app.once('destroy',()=>{destroyed=true})
 // The shared camera uses the negotiated viewport, so do not retain the
 // canvas's default 2:1 intrinsic aspect ratio (300×150).
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW)
@@ -164,6 +170,7 @@ function scene(part:Part) {
     retire() {
       // Hide the retired section even if the camera immediately reverses.
       root.enabled=false
+      updates.length=0
       return pool.release(root)
     },
   }
@@ -236,12 +243,27 @@ const randomSeed = () => crypto.getRandomValues(new Int32Array(1))[0]
 const supplied = params.get('seed')
 let race = createRace(supplied && /^-?\d+$/.test(supplied) ? Number(supplied) | 0 : randomSeed())
 const scenery = new SceneryWindow(scene,{synchronous:params.get('streaming')==='sync'})
-const stats = params.get('stream')==='1' ? monitor() : undefined
+const stats = params.get('stream')==='1' ? monitor(app.graphicsDevice) : undefined
+const edge = document.querySelector<HTMLElement>('#loftBoundary')!
+let network:ReturnType<typeof connectLoft>
+let boundary:SharedView|undefined
+let previousNetworkTime:number|undefined
+let previousNetworkPhase:string|undefined
+let halfWidth=0
+function fitCamera() {
+  const fit=loftCamera(boundary??race.view,canvas.clientWidth || innerWidth,canvas.clientHeight || innerHeight)
+  camera.camera!.orthoHeight=fit.orthoHeight
+  halfWidth=fit.halfWidth
+  edge.hidden=canvas.style.visibility!=='visible' || staticInspection || (!!network && !boundary)
+  Object.assign(edge.style,{width:fit.widthFraction*100+'%',height:fit.heightFraction*100+'%'})
+}
+app.once('destroy',()=>{scenery.clear();pool.destroy();stats?.destroy()})
 function resize() {
+  if(destroyed) return
   app.resizeCanvas(innerWidth,innerHeight)
   app.setCanvasResolution(pc.RESOLUTION_AUTO)
   race.view = negotiateSharedView([{width:innerWidth,height:innerHeight}])
-  camera.camera!.orthoHeight = race.view.height / 2 * Math.sin(70*Math.PI/180)
+  fitCamera()
 }
 window.addEventListener('resize',resize)
 resize()
@@ -284,7 +306,6 @@ const counters = colours.map(colour => {
   return badge
 })
 const names = [auto?'Gold':'You','Blue','Red','Green']
-let network:ReturnType<typeof connectLoft>
 const selectModel = carModels(app)
 
 let lag = 0
@@ -330,15 +351,18 @@ app.on('update', (dt:number) => {
   if (network) {
     const frame = network.room.frame(dt*1000)
     if (!frame?.loft) return
-    if (frame.loft.state.seed !== race.road.seed) reset(frame.loft.state.seed)
-    const view = present(race,frame)
-    if (view) camera.camera!.orthoHeight = view.height/2 * Math.sin(70*Math.PI/180)
+    const {state,race:result}=frame.loft
+    const newMatch=result.phase==='countdown' && (previousNetworkPhase==='practice'||previousNetworkPhase==='finished')
+    if (state.seed!==race.road.seed || newMatch || (previousNetworkTime!==undefined && state.time<previousNetworkTime)) reset(state.seed)
+    previousNetworkTime=state.time
+    previousNetworkPhase=result.phase
+    const view=present(race,frame)
+    if (view?.width!==boundary?.width || view?.height!==boundary?.height) { boundary=view;fitCamera() }
 
   }
   const before=scenery.arrivals
   const busy=scenery.busy
   const start=stats ? performance.now() : 0
-  const halfWidth=camera.camera!.orthoHeight*camera.camera!.aspectRatio
   scenery.step(race.road.active,renderView().x,halfWidth)
   stats?.record(start,performance.now()-start,!!busy || scenery.arrivals!==before,scenery,pool.count)
   for (const {car,active,slot,lives} of race.drivers) {
@@ -362,7 +386,7 @@ app.on('update', (dt:number) => {
     model.setEulerAngles(0,-car.heading*180/Math.PI,Math.atan(slope)*180/Math.PI)
   }
   const {x,y} = renderView()
-  camera.setPosition(x,1000,y+1000/Math.tan(70*Math.PI/180))
+  camera.setPosition(x,1000,y+1000/Math.tan(loftPitch))
   const me = race.drivers[network?.read().slot ?? 0]
   buttons.meter(me.car.charge)
   info.textContent = (staticInspection && !started && !network ? 'Art view · ' : 'R'+race.round+' · ')+(1+Math.floor(x/span))+' / '+race.road.at(x).name
@@ -375,7 +399,7 @@ app.on('update', (dt:number) => {
       mode:staticInspection&&!started&&!network?'static':'drive' })
   }
   if (network) {
-    if (params.has('metrics')) info.textContent += ' · Added RTT '+network.latency+' ms'
+    if (params.has('metrics')) info.textContent += ' · Added RTT '+network.latency+' ms' + (network.jitter?' / jitter '+network.jitter+' ms':'') + ' / seed '+race.road.seed
     return
   }
   if(staticInspection&&!started&&!network) { banner.textContent=''; return }
@@ -388,6 +412,7 @@ app.on('update', (dt:number) => {
 async function boot() {
   banner.textContent='Preparing the Loft…'
   await Promise.all([storage.ready,decorate.ready,hazardModels.ready,...models.map(({car},slot)=>selectModel(car,0,colours[slot]))])
+  if(destroyed) return
   const samples = new pc.Entity()
   app.root.addChild(samples)
   storage.samples(samples)
@@ -395,18 +420,21 @@ async function boot() {
   decorate.samples(samples)
   hazardModels.samples(samples)
   const view=renderView()
-  scenery.step(race.road.active,view.x,camera.camera!.orthoHeight*camera.camera!.aspectRatio)
-  camera.setPosition(view.x,1000,view.y+1000/Math.tan(70*Math.PI/180))
+  scenery.step(race.road.active,view.x,halfWidth)
+  camera.setPosition(view.x,1000,view.y+1000/Math.tan(loftPitch))
   drawEverything(app,camera.camera!,sun.light!)
   samples.destroy()
+  forgetPictures(app)
   banner.textContent=''
   network=connectLoft(async (field,shouldWarm)=>{
     await Promise.all(field.map(({slot,model})=>selectModel(models[slot].car,model??0,colours[slot])))
-    if(shouldWarm()) drawEverything(app,camera.camera!,sun.light!)
+    if(!destroyed && shouldWarm()) { drawEverything(app,camera.camera!,sun.light!);forgetPictures(app) }
   })
   app.start()
   canvas.style.visibility='visible'
+  fitCamera()
 }
+window.addEventListener('graphicslost',()=>{banner.textContent='Graphics unavailable. Refresh to retry.'})
 void boot().catch(error=>{
   console.error('Loft startup failed',error)
   banner.textContent='Could not prepare the Loft. Refresh to retry.'

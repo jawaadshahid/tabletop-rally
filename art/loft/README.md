@@ -8,7 +8,7 @@ Run `npm run dev -- --host`. Open `/loft.html?network=1` on the printed LAN addr
 
 For practice use `/loft.html?rtt=0&metrics=1` or `/loft.html?rtt=80&metrics=1`. Each opens a server room with three computer drivers. Press Start and check the displayed added RTT. Test steering and release, jumping, both sides of a split, a board collapsing under a following car and the next grid. Record the metrics listed in CONTRIBUTING.md. Do this in landscape on physical phones before marking the PR ready.
 
-Network mode ignores local seed, section and autopilot overrides. The server runs the 120 Hz simulation. It sends the seed, hazard clock, board timers and airborne velocities alongside the room snapshots. Clients rebuild geometry and roller positions on the buffered playback clock. The Loft has a separate room namespace, uses the normal readiness and lives flow and rejects lap, track-switch and power-up commands. Only the Vite development server enables the Loft room factory. Normal track lists and public builds exclude it.
+Invited network rooms ignore local seed, section, autopilot and artificial latency overrides. Fixed-seed practice is described below. The server runs the 120 Hz simulation. It sends the seed, hazard clock, board timers and airborne velocities alongside the room snapshots. Clients rebuild geometry and roller positions on the buffered playback clock. The Loft has a separate room namespace, uses the normal readiness and lives flow and rejects lap, track-switch and power-up commands. Only the Vite development server enables the Loft room factory. Normal track lists and public builds exclude it.
 
 ## Playtest a particular section
 
@@ -107,3 +107,61 @@ prove frame-rate gains or browser heap stability.
 ## Current art acceptance workflow
 
 The local hardware review and before/after views are in [ART-STANDARD.md](ART-STANDARD.md). The three Loft GLBs are unchanged. Rebuild them only for changes to their Blender sources. The new geometry and canvas finishes are authored directly in TypeScript and prepared on page load. Reload the Vite preview to regenerate them. Use `src/loft/storage-layout.ts` for the storage mix, `labels.ts`, `tin.ts` and `details.ts` for small artwork, `daylight.ts` for roof lighting, `bent-rails.ts` for the two paths and `decks.ts` and `hazard-art.ts` for hazards. No new dependencies or export steps are needed. The optional software capture workflow remains independent of CI.
+
+
+## Engineering verification after artwork acceptance — 31 December 2026
+
+The first physical-phone automated match on poor Wi-Fi (artwork candidate
+`fc83dcd`) reported 38 section arrivals, zero forced builds or forced cleanup,
+and a frame interval p95 of 17.1 ms at the end of the match. This is a useful
+first **local automated-match** baseline, not a multi-device network benchmark
+or proof of stable GPU memory. Preserve the accepted art and three-section
+simulation window for matched comparisons.
+
+### Repeatable network practice (Vite development only)
+
+From CMD, run `npm run dev -- --host` in the repository. Use the LAN address
+printed by Vite on the phone. Start the match against three AIs (default), keeping
+the same orientation and browser between the following runs:
+
+- `/loft.html?seed=4&section=rafters&rtt=0&metrics=1&stream=1`
+- `/loft.html?seed=4&section=rafters&rtt=80&metrics=1&stream=1`
+- `/loft.html?seed=4&section=rafters&rtt=80&jitter=30&metrics=1&stream=1`
+
+Change `section=rafters` to `boards`, `tapes`, `chicane`, or remove it for the
+complete course. A valid explicit seed fixes the server's layout, starting
+section and AI route seeds, including rematches. The player still drives and
+controls their own inputs; this is not a deterministic replay of human driving.
+With no seed, the layout remains random. The optional jitter adds a repeatable
+extra inbound delay every twentieth snapshot, not random real-Wi-Fi behaviour.
+The HUD confirms artificial RTT, jitter (if enabled) and the authoritative seed.
+Fixed-seed rooms accept only the creator/reconnecting client and their AIs.
+Normal room links (`?network=1` or `?room=...`) remain random and use real network
+timing; profile/production room behaviour and snapshot rate/payload are unchanged.
+No test settings are forwarded to invites.
+
+### Camera and lifecycle acceptance
+
+- The camera fits the server's ground-plane elimination rectangle in world units,
+  allowing for the 70-degree orthographic pitch. Its thin frame marks that same
+  rectangle on screen; extra scenery may be visible on the spare axis. Rotate
+  portrait/landscape during a round and compare with another phone. The visible
+  frame should stay aligned to elimination, not change the server's rules.
+- With `stream=1`, check three live sections, building/retiring queues returning
+  to zero, forced builds/cleanup, and the PlayCanvas-tracked vertex/index buffer
+  and texture allocation estimate. This is not total device VRAM or heap usage.
+  Compare after 10, 30, and 60 arrivals, on a rematch, and after leaving/reopening.
+  For a same-seed rematch the scenery and stream counters reset, but shared art
+  assets and the capped reusable plain-leaf pool stay warm. The renderer releases
+  decoded pictures after warm-up and releases graphics resources on leaving.
+- In network practice turn/release steering repeatedly; compare metrics at 0 ms,
+  80 ms and 80 ms plus 30 ms snapshot jitter. Then use two real devices in a normal
+  room to check shared camera, elimination, recovery, reconnect and rematch. Record
+  device, orientation, connection, test URL (no room codes), p95 and subjective
+  driveability. Physical rendering/temperature/memory are still maintainer checks.
+
+No new assets, runtime dependencies, production routes, extra snapshots, analytics,
+paid services or deployment are introduced. Fixed and variable production cost
+change is expected to be £0/month and £0/year; normal draft push CI only. The local
+stream diagnostics are opt-in and use existing PlayCanvas counters. Leave the PR
+in draft until physical tests and maintainer approval; no automatic deployment.

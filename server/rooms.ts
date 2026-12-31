@@ -16,6 +16,7 @@ import { stickSteering } from '../src/drive-stick.ts'
 import { encodeSnapshot, idleControls, isDriverOut, maxDrivers, parseDriverName, reconnectGraceMs, startingLivesFor, raceLaps, roomCodePattern, roomPath } from '../src/room-protocol.ts'
 import type { DriveInput, PlayerState, RaceMode, RacePhase, RaceSetup, RoomSnapshot, RoundVictory } from '../src/room-protocol.ts'
 import type { LoftRoom } from './loft-room.ts'
+import { loftPractice, type LoftPractice } from '../src/loft/practice.ts'
 import { applyRaceSetup, clearStartingLives, resetReadiness } from './race-setup.ts'
 import { stepElimination } from './elimination.ts'
 import { negotiateSharedView, parseViewport } from '../src/track-camera.ts'
@@ -92,7 +93,7 @@ interface Room {
 
 /** Puts `count` computer drivers in the room's free places after the host's. They take the grid like anyone else.
  *  `seed` sets the line each one holds, a little different from the next: the same seed drives the same race. */
-export function addComputerDrivers(room: Room, count: number, seed = 1 + Math.floor(Math.random() * 1e6)) {
+export function addComputerDrivers(room: Room, count: number, seed = room.loft?.practice?.seed ?? 1 + Math.floor(Math.random() * 1e6)) {
   // No more of them than there are places free.
   count = Math.min(count, maxDrivers - room.players.size)
   if (count > 0) room.setup.computers = count
@@ -432,7 +433,7 @@ function isInput(value: unknown): value is DriveInput {
       (Number.isFinite(controls.pedal) && controls.pedal > 0 && controls.pedal <= 1))
 }
 
-export function attachRooms(server: HttpServer, createLoft?: () => LoftRoom) {
+export function attachRooms(server: HttpServer, createLoft?: (practice?: LoftPractice) => LoftRoom) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 })
   const rooms = new Map<string, Room>()
   const awaitingPong = new Set<WebSocket>()
@@ -466,8 +467,9 @@ export function attachRooms(server: HttpServer, createLoft?: () => LoftRoom) {
       const track = isCourseId(requested) ? requested : defaultCourse
       // Likewise only whoever opens the room can ask for computer drivers in it.
       const computers = rooms.has(code) ? 0 : Number(url.searchParams.get('cpu'))
+      const fixedLoft = loft && !rooms.has(code) && url.searchParams.get('loftPractice') === '1' ? loftPractice(url.searchParams) : undefined
       const room: Room = rooms.get(code) ?? {
-        ...(loft ? { loft:createLoft!(), mode:'elimination' as const, setup:{ mode:'elimination' as const, revision:0, ready:[] } }
+        ...(loft ? { loft:createLoft!(fixedLoft), mode:'elimination' as const, setup:{ mode:'elimination' as const, revision:0, ready:[] } }
           : { desk:simulations[track](), mode:'laps' as const, setup:{ mode:'laps' as const, track, revision:0, ready:[], powerUps:true } }),
         players: new Map(), lastSnapshotTick: 0, snapshotDirty: true, phase: 'practice', startTick: 0, round: 0, order: [], interrupted: false,
       }
@@ -475,6 +477,11 @@ export function attachRooms(server: HttpServer, createLoft?: () => LoftRoom) {
       const players = room.players
       const resumeKey = /^[a-f0-9]{32}$/.test(peer.protocol) ? peer.protocol : undefined
       const previous = resumeKey && [...players.values()].find(player => player.resumeKey === resumeKey)
+      // Fixed-seed comparisons are private one-human practice rooms, not invites.
+      if (!previous && room.loft?.practice && players.size) {
+        peer.close(4001, 'Private Loft practice')
+        return
+      }
       if (!previous && room.phase !== 'practice') {
         peer.close(4002, 'Race in progress')
         return
