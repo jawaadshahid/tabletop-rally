@@ -10,7 +10,7 @@ export type DishKind = 'plate' | 'bowl' | 'mug'
 export type Dish = Spot & { id: number; kind: DishKind; look: number; scale: number; pattern: number; age: number; due: number; spin: number; lean: number; turns: number; tips: number; heading: number; climb: number }
 export type Crockery = { dishes: readonly Dish[]; car: Spot & { vx: number; vy: number } }
 export const rush = {
-  laps: 2, soaks: 3, courses: ['Starter', 'Main course', 'Dessert'],
+  laps: 6, soaks: 3, courses: ['Starter', 'Main course', 'Dessert'],
   served: [['bowl', 'mug', 'bowl'], ['plate', 'plate', 'bowl'], ['plate', 'mug', 'bowl', 'mug']] as DishKind[][],
   /** s between them in each course, s a second one comes after the first, and s each is seen coming. */
   every: [3.4, 2.8, 2.2], again: .6, warns: 1.5,

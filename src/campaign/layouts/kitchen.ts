@@ -48,4 +48,4 @@ const service = { half: 120, corners: on([[-30, 385, 150], [1334, 385, 150], [76
 const dinnerFloor = (): Layout => floorRoute(track, service.corners, { half: service.half, from: .15 })
 
 export const kitchenFloors = { eggRun, dinnerFloor }
-export const kitchenLayouts: RoomLayouts = { task: eggRun }
+export const kitchenLayouts: RoomLayouts = { task: eggRun, boss: dinnerFloor }
