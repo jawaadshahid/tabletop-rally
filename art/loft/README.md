@@ -23,7 +23,7 @@ Append `?section=jump` to start at the first storage jump in that seed. Replay r
 | rafters | Follow four quarter-turns and two vertical straights. Try passing on the outside and restarting in a turn. |
 | box | Follow the second bend between cartons without lifting. |
 | luggage | Pass on the long outside line. |
-| joists | Hold a line on the narrow crossing. |
+| joists | Choose one of two exposed timber joists before the crossing. Switch beams on the cross battens; the central gap and outside edges are genuine drops. |
 | sprint | Use boost and leave room to brake. |
 | slalom | Thread three alternating crates. |
 | tunnel | Take either outside lane or aim between the supports. The lid hides on approach. |
@@ -36,12 +36,18 @@ Append `?section=jump` to start at the first storage jump in that seed. Replay r
 | bypass | Jump the open half at speed or take the striped padded bridge and lose momentum. |
 | shelves | Link the bends between shelving without touching the outside wall. |
 | island | Pick a line around a storage trunk and defend it at the merge. |
+| box-stairs | Climb three cardboard-box-supported ramps with short level landings. Follow the raised deck into the next section. |
+| eaves | Descend the banked timber slope back to the floor; steer against the sideways pull of gravity. |
+| loft-fork | Choose the faster, narrower raised timber lane with its exposed outer edge or the forgiving padded lower route. Commit before the centre barrier. Both converge at the original height. |
+| hatch-bridge | Cross the narrow centre board or take the wider outer routes. The open slots between them are real drops. |
 
 ## Layout and art handoff
 
-Edit the centre samples and collision boxes in `src/loft/route.ts`. Each section spans 12 bays of 100 driving units. Positive Y moves down the screen. Keep entry and exit bays clear. For vertical stretches use an open path like Rafter Climb in `path.ts`. The section still exits to the right. Wall dimensions are half extents. The renderer doubles these for PlayCanvas. Keep deck heights in `hazards.ts` consistent with the mesh endpoints in `preview.ts`. Refresh the preview and run `node --test test/loft.test.mjs`. No Blender export is needed at this stage.
+Edit the centre samples and collision boxes in `src/loft/route.ts`. Each section spans 12 bays of 100 driving units. Positive Y moves down the screen. Keep entry and exit bays clear. For vertical stretches use an open path like Rafter Climb in `path.ts`. The section still exits to the right. Wall dimensions are half extents. The renderer doubles these for PlayCanvas. Keep the shared elevation profiles in `elevation.ts`, jump height in `hazards.ts` and rendered deck endpoints in `decks.ts` aligned. Refresh the preview and run `node --test test/loft.test.mjs`. No Blender export is needed at this stage.
 
-Each group of 20 alternates forgiving and hazardous sections. Each group contains all twenty designs once. The order, bend directions, bridge side and cracked panel positions depend on the seed. The seed determines order and mirroring. The rolling window retains three sections. Restart grids use clear floor before or after an obstacle. Restarting does not repair a nearby broken board. Dynamic state expires when a section leaves the window.
+Each seeded group of 24 alternates twelve forgiving and twelve technical sections, with every design exactly once. The climb and descent occupy reserved forgiving slots chosen per group. From the Box staircase exit to the Eaves descent exit, sections retain a 96-driving-unit elevation (about 2.5 car lengths). The elevated boarded platform supports the existing turns and hazards, including jumps and drop openings. The sequence remains reproducible from seed and index, including negative indices, rematches and streamed-back sections. The High or low fork adds a temporary 52-unit height difference on one lane relative to the current platform. Entry and exit grids are flat; all drivers spawn at the actual surface height. The rolling window retains three sections. Restarting does not repair a nearby broken board. Dynamic state expires when a section leaves the window.
+
+The generator intentionally changes the order associated with old seeds; reproducibility applies within this version, not across older builds. The new structures use the existing procedural timber, cardboard and shared finishes. This is playable blockout art, not a final loft architecture or new baked kit. Existing Elimination boundary, leader and life rules are unchanged. The camera aims at the current platform height for presentation only.
 
 For finished art pick individual props from Home Office, Nursery, Games Room, Garage Shed, Kitchen and Bathroom. Exclude Garden. Add dusty surfaces, clean silhouettes and increasingly absurd storage labels. Keep dust cosmetic and distinguish packing spills from ordinary dust. Avoid rafters hiding cars.
 

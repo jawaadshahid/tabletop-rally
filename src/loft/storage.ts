@@ -10,6 +10,7 @@ import finishKit from '../assets/loft/loft-finishes.glb?url&no-inline'
 import type { Part } from './route.ts'
 import { backdrop,arrangement } from './storage-layout.ts'
 import { floorOpenings, floorRects } from './floor-layout.ts'
+import { joistLane, joistLinks } from './elevation.ts'
 
 // A fixed set of shared finishes. No canvas or texture is created when streaming.
 export function loftStorage(app:pc.Application,pool:Primitives) {
@@ -342,6 +343,19 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
       root.addChild(node)
       return node
     },
+    supportBox(root:pc.Entity,x:number,y:number,z:number,w:number,d:number,h:number,i:number,label=false) {
+      if(!carton) return this.timber(root,x,y,z+h/2,w,d,h,0,true)
+      const item=carton.clone()
+      for(const mesh of item.render?.meshInstances??[]) {
+        const palette=finishes.get(mesh.material?.name??'')
+        if(palette) mesh.material=palette[i%palette.length]
+      }
+      item.setLocalPosition(x,z,y)
+      item.setLocalScale(w,h,d)
+      root.addChild(item)
+      if(label) top(root,stickers[i%stickers.length],x,y,z+h+.6,w*.92,d*.92)
+      return item
+    },
     mark(root:pc.Entity,x:number,y:number,heading:number) {
       top(root,direction,x,y,.55,26,36,heading)
     },
@@ -362,8 +376,9 @@ export function loftStorage(app:pc.Application,pool:Primitives) {
       }
       for(const x of [412,520,668,788]) this.timber(root,x,y,-44,18,1024,44,0,true)
       for(const x of [398,802]) this.timber(root,x,y,-12,4,1024,24,0,true)
-      for(const offset of [-34,34]) this.timber(root,600,y+offset,-6,400,67,12)
-      top(root,ties,600,y,.34,400,136)
+      const width=joistLane.half-joistLane.inner
+      for(const side of [-1,1]) this.timber(root,600,y+side*(joistLane.inner+width/2),-6,400,width,12)
+      for(const link of joistLinks) this.timber(root,400+link,y,-5,20,136,10)
     },
     tunnel(root:pc.Entity) {
       const lid=new pc.Entity('Archive box')

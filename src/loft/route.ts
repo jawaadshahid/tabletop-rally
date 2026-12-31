@@ -24,6 +24,10 @@ const sections = [
   { id: 'lamps', name: 'Swinging lamps', line: flat },
   { id: 'tapes', name: 'VHS cascade', line: flat },
   { id: 'insulation', name: 'Insulation bend', line: [0,0,0,36,100,144,160,144,100,36,0,0,0] },
+  { id: 'box-stairs', name: 'Box staircase', line: flat },
+  { id: 'eaves', name: 'Eaves descent', line: flat },
+  { id: 'loft-fork', name: 'High or low', line: flat },
+  { id: 'hatch-bridge', name: 'Hatch bridge', line: flat },
 ] as const
 export const span = 12 * bay
 
@@ -34,21 +38,34 @@ function mix(n: number) {
   return (n ^ (n >>> 16)) >>> 0
 }
 
-// Keep ten hazards per twenty sections, separated by easier driving.
-function draw(seed: number, index: number) {
-  const bag = index & 1 ? [2,7,6,9,10,11,12,17,18,19] : [0,1,3,4,5,8,13,14,15,16]
-  let h = mix(seed ^ Math.imul(Math.floor(index/20),0x9e3779b1) ^ ((index & 1)*0x45d9f3b))
-  for (let i=bag.length-1; i>0; i--) {
-    h = mix(h + i)
-    const j = h % (i+1)
-    ;[bag[i],bag[j]] = [bag[j],bag[i]]
+// Twelve easy and twelve technical sections per bag. The two elevation
+// transitions reserve easy slots, leaving the other hazards independently shuffled.
+export const sectionCount = sections.length
+export const raisedLevel = 96
+function sequence(seed:number,index:number) {
+  const block=Math.floor(index/sectionCount)
+  const local=index-block*sectionCount
+  const h=mix(seed ^ Math.imul(block,0x9e3779b1))
+  const climb=2+2*(h%3), descent=16+2*((h>>>8)%3)
+  const entryHeight=local>climb && local<=descent ? raisedLevel : 0
+  const exitHeight=local>=climb && local<descent ? raisedLevel : 0
+  const odd=local&1
+  if(local===climb) return {kind:20,entryHeight,exitHeight}
+  if(local===descent) return {kind:21,entryHeight,exitHeight}
+  const bag=odd ? [2,7,6,9,10,11,12,17,18,19,22,23] : [0,1,3,4,5,8,13,14,15,16]
+  let random=mix(h ^ (odd*0x45d9f3b))
+  for(let i=bag.length-1;i>0;i--) {
+    random=mix(random+i)
+    const j=random%(i+1)
+    ;[bag[i],bag[j]]=[bag[j],bag[i]]
   }
-  return bag[Math.floor(((index % 20 + 20) % 20) / 2)]
+  const slot=Math.floor(local/2)-(odd?0:Number(local>climb)+Number(local>descent))
+  return {kind:bag[slot],entryHeight,exitHeight}
 }
 
 export const crates = [340,600,860]
 export function section(seed: number, index: number) {
-  const kind = draw(seed,index)
+  const {kind,entryHeight,exitHeight}=sequence(seed,index)
   const { id, name } = sections[kind]
   const variant = mix(seed + Math.imul(index,0x9e3779b1))
   const sign = variant & 1 ? -1 : 1
@@ -67,7 +84,7 @@ export function section(seed: number, index: number) {
   } else {
     for (let i = 0; i < 12; i++) {
       if (gap && i >= 4 && i < 8) continue
-      const extra = id === 'tunnel' || id === 'hatch' || id === 'island' ? [0,0,15,40,55,55,55,55,40,15,0,0][i] : 0
+      const extra = id === 'tunnel' || id === 'hatch' || id === 'island' || id === 'loft-fork' || id === 'hatch-bridge' ? [0,0,15,40,55,55,55,55,40,15,0,0][i] : 0
       const dy = line[i+1] - line[i]
       const heading = Math.atan2(dy, bay)
       for (const side of [-1, 1]) {
@@ -87,17 +104,18 @@ export function section(seed: number, index: number) {
     obstacles.push({ x:start+x, y:sign*(i===1?-64:64), heading:0, length:36, width:48 })
   })
   if (id === 'island') obstacles.push({ x:start+600, y:0, heading:0, length:110, width:52 })
+  if (id === 'loft-fork') obstacles.push({ x:start+600, y:0, heading:0, length:310, width:17 })
   walls.push(...obstacles)
   const boards = (id === 'gaps' ? [390,790] : [420+(variant%41),680+((variant>>>8)%41)]).map((x,i) => ({ x, side:sign*(i ? -1 : 1), timer:id === 'gaps' ? 1 : -1 }))
   const rollers = [430,760].map((x,i) => ({ x, y:0, phase:i*2.5 + sign }))
   const lamps = [425,775].map((x,i)=>({ x, side:sign*(i?-1:1), y:sign*(i?-1:1)*(39+52*Math.sin(i)), speed:0 }))
-  return { lamps, trigger:0, cascade:-1, index, start, path, kind, id, name, sign, line, walls, gap, boards, rollers }
+  return { entryHeight, exitHeight, lamps, trigger:0, cascade:-1, index, start, path, kind, id, name, sign, line, walls, gap, boards, rollers }
 }
 export type Part = ReturnType<typeof section>
 
 // A seeded entry point for testing a particular obstacle without editing the sequence.
 export function firstSection(seed: number, id: string | null) {
-  if (id) for (let i=0; i<20; i++) if (section(seed,i).id === id) return i
+  if (id) for (let i=0; i<sectionCount; i++) if (section(seed,i).id === id) return i
   return 0
 }
 

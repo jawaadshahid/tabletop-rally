@@ -1,5 +1,20 @@
 # Infinite Loft — handoff to Salman and Claude (28 December 2026)
 
+## Hazard and elevation prototype — 31 December 2026
+
+Maintainer requested new Loft hazards and persistent elevation, then paused for
+personal review. Keep PR #156 draft; do not merge, deploy or integrate with
+main until directed. Performance tuning and shared elimination rules are parked.
+The current generator now contains 24 designs per seeded group, including a
+three-stage box-supported climb, banked eaves descent, raised/lower fork and
+hatch bridge, plus a redesigned two-beam joist crossing. The upper platform
+persists across intervening sections; test links and geometry contracts are in
+[README.md](README.md). Existing seeds produce a different sequence in this
+version. The new procedural structures reuse current Loft assets; these are
+playable blockouts requiring maintainer visual and physical-phone review, not
+new final artwork. The earlier twenty-section art pass below is historical.
+
+
 ## Latest handoff · 30 December 2026
 
 Local GPU artwork review is complete for the current Loft draft. Use [the review log and contact sheets](ART-STANDARD.md) for the pass decisions, actual driving views, budgets and checks. All twenty sections were inspected in both directions. The earlier pause and blocked-browser notes below are historical.

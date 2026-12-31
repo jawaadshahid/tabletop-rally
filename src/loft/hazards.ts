@@ -1,5 +1,6 @@
 import { fixedStep as dt, type CarState } from '../driving.ts'
 import { crates, type Part } from './route.ts'
+import { elevation, hatchBridge, forkOpening } from './elevation.ts'
 
 export const spill = [{x:420,y:52},{x:730,y:-52}]
 export const broken = .42
@@ -30,20 +31,23 @@ export function advance(part: Part, time: number) {
 }
 
 // Heights shared by mesh endpoints, wheels and shadows.
-export function height(p: Part, x: number) {
-  if (p.id === 'jump' || p.id === 'bypass') {
-    if (x <= 440) return Math.max(0,x-200)*.2
-    if (x <= 500) return 48 + (x-440)/3
-    return Math.max(0, Math.min(68,(1040-x)*.34))
-  }
-  return 0
+export function jumpHeight(x:number) {
+  if (x <= 440) return Math.max(0,x-200)*.2
+  if (x <= 500) return 48 + (x-440)/3
+  return Math.max(0, Math.min(68,(1040-x)*.34))
+}
+export function height(p: Part, x: number, y=0) {
+  return elevation(p,x,y)+((p.id==='jump'||p.id==='bypass')?jumpHeight(x):0)
 }
 
 export function laneOffset(p: Part, x: number, side: number) {
   const ramp = Math.max(0, Math.min(1,(x-150)/240,(1050-x)/240))
   switch (p.id) {
     case 'island':
-    case 'hatch': return side*(20 + 79*ramp)
+    case 'hatch':
+    case 'hatch-bridge': return side*(20 + 79*ramp)
+    case 'loft-fork': return side*(20+65*ramp)
+    case 'joists': return side*(19+20*ramp)
     case 'tunnel': return side*(19 + 85*ramp)
     case 'slalom': {
       let turn = 0
@@ -67,7 +71,23 @@ export function traverse(p: Part, car: CarState, previous: number) {
   const x = car.x - p.start
   const y = car.y
   switch (p.id) {
-    case 'hatch': return x < 420 || x > 780 || Math.abs(y) >= 54
+    case 'hatch':
+      if(x>=420 && x<=780 && Math.abs(y)<54) return false
+      break
+    case 'hatch-bridge':
+      if(x>=hatchBridge.left && x<=hatchBridge.right && Math.abs(y)>hatchBridge.bridgeHalf && Math.abs(y)<hatchBridge.half) return false
+      break
+    case 'loft-fork':
+      if(forkOpening(p,x,y)) return false
+      // The lower route is broad, but quilted padding trades speed for safety.
+      if(x>365 && x<835 && y*p.sign<0) car.vx*=Math.exp(-.3*dt)
+      break
+    case 'box-stairs':
+    case 'eaves':
+      // Local grade only. Never change the shared driving integration.
+      car.vx-=180*dt*(height(p,x+1,y)-height(p,x-1,y))/2
+      car.vy-=230*dt*(height(p,x,y+1)-height(p,x,y-1))/2
+      break
     case 'insulation':
       if (Math.abs(x-600)<160 && Math.abs(y*p.sign-insulation(x))<42) {
         car.vx *= Math.exp(-3.5*dt)
@@ -128,7 +148,8 @@ export function traverse(p: Part, car: CarState, previous: number) {
       break
     case 'bypass':
     case 'jump': {
-      const { left,right,height:lip } = opening
+      const { left,right } = opening
+      const lip = p.entryHeight+opening.height
       // The padded bridge stays at lip height. Keep momentum by jumping instead.
       if (p.id === 'bypass' && y*p.sign > 0 && x >= left && x <= right && car.vz === undefined) {
         car.z = lip
@@ -149,6 +170,7 @@ export function traverse(p: Part, car: CarState, previous: number) {
       break
     }
   }
-  car.z = height(p,x)
+  car.z = height(p,x,y)
   return true
 }
+

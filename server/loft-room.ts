@@ -1,4 +1,4 @@
-import { LoftRace, grid } from '../src/loft/race.ts'
+import { LoftRace } from '../src/loft/race.ts'
 import { laneOffset } from '../src/loft/hazards.ts'
 import { eliminationGrace, type LoftState } from '../src/room-protocol.ts'
 import type { CarState, Controls } from '../src/driving.ts'
@@ -35,7 +35,7 @@ export class LoftRoom {
     const driver = this.race.drivers[slot]
     driver.active = true
     driver.outside = 0
-    driver.car = grid(x,y,index,this.race.heading)
+    driver.car = this.race.gridAt(x,y,index,this.race.heading)
     return driver
   }
 

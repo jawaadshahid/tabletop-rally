@@ -1,10 +1,10 @@
 import { arrangement, cartonSize } from '../src/loft/storage-layout.ts'
-import { section } from '../src/loft/route.ts'
+import { section, sectionCount } from '../src/loft/route.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 test('Turned parcels fit their separated slots and clear the rail and swinging shades',()=>{
-  for(let seed=0;seed<100;seed++) for(let index=-1;index<20;index++) {
+  for(let seed=0;seed<100;seed++) for(let index=-1;index<sectionCount;index++) {
     const part=section(seed,index)
     if(part.path) continue
     for(let i=0;i<(part.gap?16:24);i++) {

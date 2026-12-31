@@ -1,7 +1,8 @@
 import * as pc from 'playcanvas'
-import { broken, height, opening } from './hazards.ts'
+import { broken, jumpHeight, opening } from './hazards.ts'
 import { floorOpenings } from './floor-layout.ts'
 import type { Part } from './route.ts'
+import { forkLane, forkProfile, hatchBridge, transitionProfile, profileHeight, elevation, eavesBank } from './elevation.ts'
 import type { Primitives } from './primitives.ts'
 import type { loftStorage } from './storage.ts'
 
@@ -141,24 +142,127 @@ export function prepareDecks(app:pc.Application,pool:Primitives) {
     parent.addChild(node)
   }
 
+  // Shared profile knots describe the tops of the actual planks. No new
+  // textures, per-frame mesh generation or external assets are required.
+  function* ramp(root:pc.Entity,points:ReadonlyArray<readonly [number,number]>,y:number,width:number,storage:ReturnType<typeof loftStorage>,markings=true) {
+    for(let i=1;i<points.length;i++) {
+      const [a,ha]=points[i-1],[b,hb]=points[i]
+      const angle=Math.atan2(hb-ha,b-a),x=(a+b)/2,h=(ha+hb)/2
+      const length=Math.hypot(b-a,hb-ha)
+      const plank=storage.timber(root,x+5*Math.sin(angle),y,h-5*Math.cos(angle),length,width,10)
+      plank.setLocalEulerAngles(0,0,angle*180/Math.PI)
+      if(markings && b-a>=120) plate(root,paint,x,y,h+.45,Math.min(length,100),Math.min(width,88),angle)
+      yield
+    }
+  }
+
+  function bankedDeck(root:pc.Entity,p:Part,storage:ReturnType<typeof loftStorage>) {
+    // Small, shared-profile grid: finely subdivide the two tapered banks
+    // so the triangular rendered surface tracks the bilinear driving height.
+    const positions:number[]=[],uv:number[]=[],indices:number[]=[]
+    const columns=[-105,-52.5,0,52.5,105]
+    for(let x=0;x<=1200;x+=20) for(const y of columns) {
+      positions.push(x,elevation(p,x,y),y)
+      uv.push(x/240,(y+105)/105)
+      const i=positions.length/3-1
+      if(x && y!==columns[0]) indices.push(i-6,i-5,i,i-6,i,i-1)
+    }
+    const mesh=new pc.Mesh(app.graphicsDevice)
+    const normals=pc.calculateNormals(positions,indices)
+    mesh.setPositions(positions);mesh.setUvs(0,uv);mesh.setNormals(normals);mesh.setIndices(indices)
+    mesh.setVertexStream(pc.SEMANTIC_TANGENT,pc.calculateTangents(positions,normals,uv,indices),4)
+    mesh.update()
+    const surface=new pc.Entity('Banked eaves boards')
+    surface.addComponent('render',{meshInstances:[new pc.MeshInstance(mesh,storage.timberMaterial,surface)]})
+    root.addChild(surface)
+    for(const x of [300,600,900]) {
+      const angle=Math.atan2(elevation(p,x+1)-elevation(p,x-1),2)
+      const mark=pool.take('plane',paint)
+      mark.setLocalPosition(x,elevation(p,x)+.65,0)
+      mark.setLocalScale(100,1,88)
+      mark.setLocalEulerAngles(-Math.atan(eavesBank(p,x))*180/Math.PI,0,angle*180/Math.PI)
+      root.addChild(mark)
+    }
+  }
+
   function* decks(root:pc.Entity,part:Part,updates:Array<()=>void>,storage:ReturnType<typeof loftStorage>) {
     const {id}=part
+    const profile=transitionProfile(part)
+    if(profile) {
+      // Full-width grid bays at both ends, a continuous deck supported by
+      // stacked archive boxes or exposed timber under the eaves.
+      if(id==='eaves') bankedDeck(root,part,storage)
+      else yield* ramp(root,profile,0,210,storage)
+      for(let x=60;x<1200;x+=120) {
+        const h=profileHeight(profile,x)
+        if(h<15) continue
+        if(id==='box-stairs') {
+          for(const y of [-58,58]) {
+            const layers=Math.ceil((h-10)/32)
+            for(let layer=0;layer<layers;layer++) {
+              const bottom=layer*32
+              const tall=Math.min(32,h-10-bottom)
+              storage.supportBox(root,x,y,bottom,114,110,tall,layer+Math.floor(x/120))
+            }
+          }
+        } else {
+          storage.timber(root,x,0,h/2-5,16,210,h-10,0,true)
+          // Low roof timber behind the driving lane, not overhead occlusion.
+          for(const side of [-1,1]) {
+            const edge=elevation(part,x,side*105)
+            if(edge>12) storage.timber(root,x,side*100,edge/2-5,20,16,edge-10,0,true)
+            storage.timber(root,x,side*235,h/2,22,18,h,0,true)
+            storage.timber(root,x,side*235,h+24,110,18,26,0,true)
+          }
+        }
+        yield
+      }
+    }
+    if(id==='loft-fork') {
+      const centre=part.sign*(forkLane.near+forkLane.far)/2
+      const width=forkLane.far-forkLane.near
+      yield* ramp(root,forkProfile.slice(1,-1),centre,width,storage)
+      for(let x=375;x<880;x+=95) {
+        const h=profileHeight(forkProfile,x)
+        if(h>12) storage.timber(root,x,centre,h/2-5,14,width,h-10,0,true)
+        yield
+      }
+      // Stripe the padded low lane so the choice is readable from above.
+      plate(root,pad,600,-part.sign*(forkLane.near+forkLane.outer)/2,.35,460,forkLane.outer-forkLane.near)
+      for(const side of [-1,1]) {
+        const edge=centre+side*(width/2-3)
+        for(let i=2;i<forkProfile.length-1;i++) {
+          const [a,ha]=forkProfile[i-1],[b,hb]=forkProfile[i]
+          const angle=Math.atan2(hb-ha,b-a)
+          if(side===part.sign) plate(root,caution,(a+b)/2,edge,(ha+hb)/2+.5,Math.hypot(b-a,hb-ha),6,angle)
+          else {
+            const rail=storage.timber(root,(a+b)/2,edge,(ha+hb)/2+3,Math.hypot(b-a,hb-ha),6,6,0,true)
+            rail.setLocalEulerAngles(0,0,angle*180/Math.PI)
+          }
+        }
+      }
+    }
+    if(id==='hatch-bridge') {
+      const {left,right,bridgeHalf}=hatchBridge
+      storage.timber(root,(left+right)/2,0,-.2,right-left+20,bridgeHalf*2,1)
+      plate(root,paint,(left+right)/2,0,.55,right-left,bridgeHalf*2)
+    }
     if(id==='jump'||id==='bypass') {
       const {left,right,height:lip}=opening
       storage.timber(root,452,0,16,94,206,32,0,true)
       storage.timber(root,726,0,27,228,206,54,0,true)
       for(const [a,b] of [[200,440],[440,left],[right,840],[840,1040]]) {
-        const rise=height(part,b)-height(part,a)
+        const rise=jumpHeight(b)-jumpHeight(a)
         const angle=Math.atan2(rise,b-a)
         const length=Math.hypot(b-a,rise)
-        const x=(a+b)/2,h=(height(part,a)+height(part,b))/2
+        const x=(a+b)/2,h=(jumpHeight(a)+jumpHeight(b))/2
         const plank=storage.timber(root,x+5*Math.sin(angle),0,h-5*Math.cos(angle),length,210,10)
         plank.setLocalEulerAngles(0,0,angle*180/Math.PI)
         if(b-a>220) plate(root,paint,x,0,h+.35,length,210,angle)
         if(b===left||a===right) {
           const tx=b===left?left-8:right+8
           const sides=id==='jump'?[-1,1]:[-part.sign]
-          for(const side of sides) plate(root,caution,tx,side*52.5,height(part,tx)+.65,14,105,angle)
+          for(const side of sides) plate(root,caution,tx,side*52.5,jumpHeight(tx)+.65,14,105,angle)
         }
         yield
       }
@@ -168,7 +272,7 @@ export function prepareDecks(app:pc.Application,pool:Primitives) {
         plate(root,pad,x,y,lip+.32,right-left,105)
       }
     }
-    if(id==='hatch'||id==='gaps'||id==='boards') {
+    if(id==='hatch'||id==='hatch-bridge'||id==='gaps'||id==='boards') {
       const cuts=floorOpenings(part)
       for(const [i,{left,right,near,far}] of cuts.entries()) {
         const y=(near+far)/2
@@ -197,3 +301,4 @@ export function prepareDecks(app:pc.Application,pool:Primitives) {
   }
   return decks
 }
+

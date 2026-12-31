@@ -22,6 +22,7 @@ import { negotiateSharedView } from '../track-camera.ts'
 import { LoftRace } from './race.ts'
 import { height, opening, spill, insulation, tapes, tilt } from './hazards.ts'
 import { span, firstSection, type Part } from './route.ts'
+import { transitionProfile, joistSupported, elevation, hatchBridge, forkOpening } from './elevation.ts'
 
 const canvas = document.querySelector('canvas')!
 const app = new pc.Application(canvas)
@@ -163,7 +164,7 @@ function* features(root: pc.Entity, part: Part, updates: Array<() => void>) {
 function scene(part:Part) {
   const updates: Array<() => void> = []
   const root=new pc.Entity()
-  root.setPosition(part.start,0,0)
+  root.setPosition(part.start,transitionProfile(part)?0:part.entryHeight,0)
   app.root.addChild(root)
   return {
     construct:build(part,root,updates),
@@ -180,6 +181,16 @@ function scene(part:Part) {
 function* build(part: Part, root:pc.Entity, updates:Array<()=>void>) {
   const { gap, kind } = part
   storage.floor(root,part)
+  const profile=transitionProfile(part)
+  // The upper boarded loft is carried by structural timbers. These sit
+  // below the driving surface, rather than altering collision geometry.
+  if(!profile && part.entryHeight) {
+    for(const y of [-505,505]) {
+      storage.timber(root,600,y,-part.entryHeight/2,1200,14,part.entryHeight,0,true)
+      for(const x of [140,600,1060]) storage.timber(root,x,y,-part.entryHeight/2,20,36,part.entryHeight,0,true)
+      yield
+    }
+  }
   const cuts=floorOpenings(part)
   // Reveal depth and structural timber below the actual visual cutout,
   // rather than painting a black square on an intact floor plane.
@@ -197,7 +208,7 @@ function* build(part: Part, root:pc.Entity, updates:Array<()=>void>) {
     if(i%5===0) yield
     const x = i * 100 + 50
     if (gap && i >= 4 && i < 8) continue
-    if (!part.path && i % 3 === 0 && (kind<4 || i===0)) {
+    if (!profile && !part.path && i % 3 === 0 && (kind<4 || i===0)) {
       const angle = Math.atan2(part.line[i+1]-part.line[i],100)
       storage.mark(root,x,(part.line[i]+part.line[i+1])/2,angle)
     }
@@ -212,6 +223,24 @@ function* build(part: Part, root:pc.Entity, updates:Array<()=>void>) {
     const x = wall.x - part.start
     const { y, heading, length } = wall
     const colour = ['#9f603b','#735054','#946138','#578486'][kind%4]
+    if(profile) {
+      const a=x-wall.length,b=x+wall.length
+      const side=Math.sign(y),edge=side*105
+      const ha=elevation(part,a,edge),hb=elevation(part,b,edge),angle=Math.atan2(hb-ha,b-a)
+      // Thin continuous rail shows the collision limit; actual stored boxes
+      // and visible framing sit behind it instead of covering the ramp.
+      const rail=storage.timber(root,x,edge+side*4,(ha+hb)/2+5,Math.hypot(b-a,hb-ha),8,10,0,true)
+      rail.setLocalEulerAngles(0,0,angle*180/Math.PI)
+      const h=Math.max(0,elevation(part,x,edge))
+      if(part.id==='box-stairs') {
+        for(let z=0;z<h;z+=32) storage.supportBox(root,x,y,z,93,86,Math.min(32,h-z),i)
+        storage.supportBox(root,x,y,h,93,86,34+i%4*3,i,true)
+      } else if(i%4<2) {
+        if(h>12) storage.timber(root,x,y,h/2,82,70,h,0,true)
+        storage.supportBox(root,x,y,h,86,76,29+i%3*6,i,true)
+      } else storage.timber(root,x,y,h/2+10,15,84,h+20,0,true)
+      continue
+    }
     if(storage.carton(root,part,i)) continue
     box(root,'#694a37',x+2,y+4,1,length*2,wall.width*2+2,2,heading)
     const lift = (Math.floor(i/2)%5)*.24
@@ -379,19 +408,22 @@ app.on('update', (dt:number) => {
     const local = car.x - surface.start
     const lift=surface.id==='tapes'?tapeSurface(surface,local,car.y):0
     model.setPosition(car.x,(car.z??0)+lift,car.y)
-    const overGap = (surface.id === 'jump' || (surface.id === 'bypass' && car.y*surface.sign <= 0)) && local > opening.left && local < opening.right
+    const overHatch=surface.id==='hatch-bridge' && local>hatchBridge.left && local<hatchBridge.right && Math.abs(car.y)>hatchBridge.bridgeHalf && Math.abs(car.y)<hatchBridge.half
+    const overGap = overHatch || forkOpening(surface,local,car.y) || !joistSupported(surface,car.x,car.y) || (surface.id === 'jump' || (surface.id === 'bypass' && car.y*surface.sign <= 0)) && local > opening.left && local < opening.right
     shadow.enabled = !overGap
-    const floor = height(surface,local)
+    const floor = height(surface,local,car.y)
     const air = Math.max(0,(car.z ?? 0)-floor)
-    const grade = (height(surface,local+2)-height(surface,local-2))/4
+    const grade = (height(surface,local+2,car.y)-height(surface,local-2,car.y))/4
     const dx=2+air*.12
     shadow.setPosition(car.x+dx,floor+lift+1+grade*dx,car.y+2+air*.15)
-    shadow.setEulerAngles(0,-car.heading*180/Math.PI,Math.atan(grade)*180/Math.PI)
+    const bank=(height(surface,local,car.y+2)-height(surface,local,car.y-2))/4
+    shadow.setEulerAngles(-Math.atan(bank)*180/Math.PI,-car.heading*180/Math.PI,Math.atan(grade)*180/Math.PI)
     const slope = car.vz === undefined ? grade : car.vz/Math.max(100,car.vx)
-    model.setEulerAngles(0,-car.heading*180/Math.PI,Math.atan(slope)*180/Math.PI)
+    model.setEulerAngles(-Math.atan(bank)*180/Math.PI,-car.heading*180/Math.PI,Math.atan(slope)*180/Math.PI)
   }
   const {x,y} = renderView()
-  camera.setPosition(x,1000,y+1000/Math.tan(loftPitch))
+  const cameraPart=race.road.at(x)
+  camera.setPosition(x,1000+elevation(cameraPart,x-cameraPart.start),y+1000/Math.tan(loftPitch))
   const me = race.drivers[network?.read().slot ?? 0]
   buttons.meter(me.car.charge)
   info.textContent = (staticInspection && !started && !network ? 'Art view · ' : 'R'+race.round+' · ')+(1+Math.floor(x/span))+' / '+race.road.at(x).name
@@ -400,7 +432,7 @@ app.on('update', (dt:number) => {
   if (import.meta.env.DEV && params.get('review') === '1') {
     const part = race.road.at(x)
     info.dataset.artReview = JSON.stringify({ seed:race.road.seed, index:part.index,
-      id:part.id, sign:part.sign, localX:x-part.start, cameraX:x,
+      id:part.id, sign:part.sign, localX:x-part.start, cameraX:x, entryHeight:part.entryHeight, exitHeight:part.exitHeight,
       mode:staticInspection&&!started&&!network?'static':'drive' })
   }
   if (network) {
@@ -427,7 +459,8 @@ async function boot() {
   hazardModels.samples(samples)
   const view=renderView()
   scenery.step(race.road.active,view.x,halfWidth)
-  camera.setPosition(view.x,1000,view.y+1000/Math.tan(loftPitch))
+  const cameraPart=race.road.at(view.x)
+  camera.setPosition(view.x,1000+elevation(cameraPart,view.x-cameraPart.start),view.y+1000/Math.tan(loftPitch))
   drawEverything(app,camera.camera!,sun.light!)
   samples.destroy()
   forgetPictures(app)

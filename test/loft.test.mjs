@@ -1,7 +1,7 @@
 import { advance, traverse, broken } from '../src/loft/hazards.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Loft, section, span, firstSection } from '../src/loft/route.ts'
+import { Loft, section, span, firstSection, sectionCount } from '../src/loft/route.ts'
 import { LoftRace } from '../src/loft/race.ts'
 import { carOverlap } from '../src/car-bounds.ts'
 
@@ -14,7 +14,7 @@ test('loft sections regenerate identically, meet at the seams and stay bounded',
     const part = road.at(i * span)
     assert.equal(part.line.at(-1), road.at((i+1)*span).line[0])
     assert.notEqual(part.kind, road.at((i+1)*span).kind)
-    if (i%20 === 0) assert.equal(new Set(Array.from({length:20},(_,j) => section(42,i+j).kind)).size, 20)
+    if (i%sectionCount === 0) assert.equal(new Set(Array.from({length:sectionCount},(_,j) => section(42,i+j).kind)).size, sectionCount)
   }
   road.stream(0)
   assert.deepEqual(road.at(0),start)
@@ -24,7 +24,7 @@ test('loft sections regenerate identically, meet at the seams and stay bounded',
 test('four-car grids clear the boxes and drops even at crossing lips', () => {
   for (let seed = 0; seed < 8; seed++) {
     const race = new LoftRace(seed)
-    for (let x = 0; x < span * 20; x += 25) {
+    for (let x = 0; x < span * sectionCount; x += 25) {
       race.restart(x)
       for (const {car,slot} of race.drivers) {
         const before = {...car}
@@ -71,7 +71,7 @@ test('four pilots finish elimination and carry progress between rounds', () => {
 })
 
 test('every section can be approached from a standing grid with all four pilots', () => {
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < sectionCount; i++) {
     const race = new LoftRace(2,i)
     race.countdown = 0
     const ticks = 540 + Math.ceil(((section(2,i).path?.length ?? span) - span) * 120 / 330)
@@ -99,7 +99,7 @@ test('a fast car clears the storage jump and a slow car falls short', () => {
     }
     assert.ok(peak>68)
     assert.equal(safe,speed>180)
-    if (safe) assert.equal(car.z,0)
+    if (safe) assert.equal(car.z,race.road.at(car.x).entryHeight)
   }
 })
 
@@ -163,12 +163,12 @@ test('packing slows a car and a moving roll deflects it', () => {
 
 test('different seeds shuffle hazards, with the same density and no adjacent hazards', () => {
   const orders = new Set()
-  const hazards = new Set(['joists','jump','hatch','rollers','boards','gaps','bypass','lamps','tapes','insulation'])
+  const hazards = new Set(['joists','jump','hatch','rollers','boards','gaps','bypass','lamps','tapes','insulation','loft-fork','hatch-bridge'])
   for (let seed=0; seed<100; seed++) {
-    const ids = Array.from({length:40},(_,i) => section(seed,i).id)
-    assert.equal(ids.filter(id => hazards.has(id)).length,20)
+    const ids = Array.from({length:sectionCount*2},(_,i) => section(seed,i).id)
+    assert.equal(ids.filter(id => hazards.has(id)).length,sectionCount)
     for (let i=1; i<ids.length; i++) assert.ok(!hazards.has(ids[i]) || !hazards.has(ids[i-1]))
-    orders.add(ids.slice(0,20).filter(id => hazards.has(id)).join(','))
+    orders.add(ids.slice(0,sectionCount).filter(id => hazards.has(id)).join(','))
   }
   assert.ok(orders.size >= 95)
 })

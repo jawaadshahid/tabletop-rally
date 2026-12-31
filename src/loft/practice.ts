@@ -1,5 +1,5 @@
 import { practiceJitter, practiceRtt } from '../solo-network.ts'
-import { section } from './route.ts'
+import { section, sectionCount } from './route.ts'
 
 export type LoftPractice = { seed: number; section?: string }
 
@@ -11,7 +11,7 @@ export function loftPractice(params: URLSearchParams): LoftPractice | undefined 
   const seed = Number(raw)
   if (seed < -2147483648 || seed > 2147483647) return
   const requested = params.get('section')
-  const selected = requested && Array.from({length:20}, (_,i)=>section(seed,i).id).includes(requested as ReturnType<typeof section>['id'])
+  const selected = requested && Array.from({length:sectionCount}, (_,i)=>section(seed,i).id).includes(requested as ReturnType<typeof section>['id'])
   return { seed, ...(selected && { section: requested! }) }
 }
 

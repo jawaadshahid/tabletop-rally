@@ -3,8 +3,9 @@ import { carOverlap } from '../car-bounds.ts'
 import { eliminationGrace } from '../room-protocol.ts'
 import { deskSharedView } from '../track-camera.ts'
 import { resolveCarContact } from '../../server/car-contact.ts'
-import { advance, traverse } from './hazards.ts'
+import { advance, height, traverse } from './hazards.ts'
 import { loftPilot } from './pilot.ts'
+import { joistSupported } from './elevation.ts'
 import { Loft, span, bay } from './route.ts'
 
 export function grid(x: number, y: number, slot: number, heading = 0): CarState {
@@ -53,11 +54,18 @@ export class LoftRace {
     for (const d of this.drivers) {
       d.active = d.lives > 0
       d.outside = 0
-      if (d.active) d.car = grid(x, y, next++, this.heading)
+      if (d.active) d.car = this.gridAt(x,y,next++,this.heading)
     }
     this.round++
     this.roundWinner = undefined
     this.countdown = 2
+  }
+
+  gridAt(x:number,y:number,slot:number,heading=0) {
+    const car=grid(x,y,slot,heading)
+    const part=this.road.at(car.x)
+    car.z=height(part,car.x-part.start,car.y)
+    return car
   }
 
   pilot(car: CarState, slot: number): Controls {
@@ -70,7 +78,7 @@ export class LoftRace {
     for (const part of this.road.active.values()) {
       if (car.x < part.start - bay || car.x > part.start + span + bay) continue
       const gap = part.gap
-      if (gap && car.x >= gap.left && car.x < gap.right && Math.abs(car.y - gap.y) > gap.half) return false
+      if (gap && !joistSupported(part,car.x,car.y)) return false
       for (const wall of part.walls) {
         if (Math.abs(car.x - wall.x) > wall.length+wall.width+24) continue
         const hit = carOverlap(car, wall, wall.length, wall.width)
@@ -83,6 +91,10 @@ export class LoftRace {
         car.vy -= impulse * ny
       }
     }
+    // A barrier may have pushed a grounded driver across the edge of a
+    // bank or upper lane. Sample the corrected position, never an airborne car.
+    const corrected=this.road.at(car.x)
+    if (corrected && car.vz===undefined) car.z=height(corrected,car.x-corrected.start,car.y)
     return true
   }
 
@@ -123,7 +135,7 @@ export class LoftRace {
     this.camera.x += (leader.car.x - this.camera.x) * follow
     // Keep both paths on screen when the leader takes an outside lane.
     const route = this.road.at(leader.car.x)
-    const split = route.id === 'hatch' || route.id === 'tunnel' || route.id === 'island'
+    const split = route.id === 'hatch' || route.id === 'tunnel' || route.id === 'island' || route.id==='hatch-bridge' || route.id==='loft-fork'
     const targetY = split ? 0 : leader.car.y
     this.camera.y += (targetY - this.camera.y) * follow
     for (const d of pack) {

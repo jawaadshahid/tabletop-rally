@@ -1,10 +1,19 @@
 import type { Part } from './route.ts'
+import { hatchBridge, forkLane } from './elevation.ts'
 import { opening } from './hazards.ts'
 
 // Only the visual construction: the simulation remains the authority on
 // traversability. Plan rectangles match the visible fall-off boundaries.
 export type FloorRect = { left:number; right:number; near:number; far:number }
 export function floorOpenings(part:Part): FloorRect[] {
+  if(part.id==='loft-fork') {
+    const {left,right,far,outer}=forkLane
+    return [{left,right,near:part.sign>0?far:-outer,far:part.sign>0?outer:-far}]
+  }
+  if(part.id==='hatch-bridge') {
+    const {left,right,half,bridgeHalf}=hatchBridge
+    return [{left,right,near:-half,far:-bridgeHalf},{left,right,near:bridgeHalf,far:half}]
+  }
   if(part.id==='hatch') return [{left:420,right:780,near:-54,far:54}]
   if(part.id==='jump' || part.id==='bypass') return [{left:opening.left,right:opening.right,near:-105,far:105}]
   if(part.id==='boards'||part.id==='gaps') return part.boards.map(board=>({
