@@ -109,7 +109,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   garden: {
     race: { name: 'The final, again', what: raceWords('garden'), tip: 'Beat Sprout. Ace is quicker still.' },
-    task: { name: 'Bee line', what: 'One lap, and the bees are faster than you. Knock over the honey jars and they’ll stop to eat. Miss one and they’ll soon catch you. You can be stung twice.', tip: 'Knock over the honey!' },
+    task: { name: 'Bee line', what: 'One lap of the whole garden, and the bees are faster than you. Knock over the honey jars at the edge of the road and they’ll stop to eat. Miss one and they’ll carry you off, back down the road. You can be stung twice.', tip: 'Knock over the honey!' },
     boss: { name: 'The mower', what: 'The finale. Outrun it down the stripes, find Nine and tow him clear. Then go back for Ace, and get everyone out.', tip: 'Tow Nine to safety!' },
   },
   supermarket: {
@@ -337,6 +337,35 @@ function blip(from: number, to: number, seconds: number) {
   tone.connect(level).connect(ears.destination)
   tone.start(now)
   tone.stop(now + seconds)
+}
+
+/** The Garden's swarm: a buzz that is louder and higher the nearer it is, 0 to 1. It has to be asked for in every picture, and dies away by itself when it is not. */
+let hive: { level: GainNode; wings: OscillatorNode[]; beat: OscillatorNode } | undefined
+function buzz(near: number, pitch: number) {
+  if (!mix.effects || !near && !hive) return
+  ears ??= new AudioContext()
+  const now = ears.currentTime
+  if (!hive) {
+    const level = ears.createGain(), soft = ears.createBiquadFilter(), throb = ears.createGain(), beat = ears.createOscillator(), depth = ears.createGain()
+    level.gain.value = 0
+    Object.assign(soft, { type: 'lowpass' })
+    soft.frequency.value = 1500
+    // Two sets of wings a little out of tune with each other, and a flutter over both.
+    const wings = [1, 1.013].map(() => { const wing = ears!.createOscillator(); wing.type = 'sawtooth'; wing.connect(soft); wing.start(); return wing })
+    throb.gain.value = .7
+    beat.frequency.value = 23
+    depth.gain.value = .3
+    beat.connect(depth).connect(throb.gain)
+    beat.start()
+    soft.connect(throb).connect(level).connect(ears.destination)
+    hive = { level, wings, beat }
+  }
+  const { level, wings, beat } = hive, loud = .2 * mix.effects / 100 * near
+  level.gain.cancelScheduledValues(now)
+  level.gain.setTargetAtTime(loud, now, .06)
+  level.gain.setTargetAtTime(0, now + .3, .12)
+  wings.forEach((wing, i) => wing.frequency.setTargetAtTime((150 + 150 * pitch) * (i ? 1.013 : 1), now, .08))
+  beat.frequency.setTargetAtTime(21 + 16 * pitch, now, .1)
 }
 
 let shatter: AudioBuffer | undefined
@@ -575,6 +604,12 @@ async function play(event: EventId, again = false) {
       if (moment === 'alarm') { told = 'The alarm! Get to the phone by the pillow!'; toldFor = 4 }
       if (moment === 'snooze') { blip(520, 260, .3); told = 'Snoozed. Now tiptoe out.'; toldFor = 3 }
       if (moment === 'lap' && run.phase === 'running' && (event === 'race' || !game.rule && event === 'boss')) { told = 'Last lap!'; toldFor = 2 }
+    }
+    const swarm = run.phase === 'running' ? game.rule?.swarm?.() : undefined
+    if (swarm) {
+      // Far off they are a murmur; on the car's tail they scream; over honey they hum, well fed.
+      const close = Math.max(0, Math.min(1, 1 - swarm.gap / 950))
+      buzz(swarm.carrying ? 1 : swarm.eating ? .16 + .2 * close : .07 + .93 * close ** 1.7, swarm.carrying ? 1 : swarm.eating ? .1 : close)
     }
     if (run.said) { told = run.said.text; toldFor = run.said.seconds; run.said = undefined }
     if (run.alarm === 'ringing' && run.phase === 'running' && now - beeped > 420) { beeped = now; blip(1760, 1760, .12) }

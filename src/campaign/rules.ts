@@ -85,6 +85,8 @@ export type Rule = {
   belt?(): number
   /** The Garden's honey (honey-view.ts). */
   jars?(): readonly Jar[]
+  /** The Garden's swarm: how far behind the car it is by the road, units, and whether it is at honey or has the car. */
+  swarm?(): { gap: number; eating: boolean; carrying: boolean }
   /** The Garage's robot vacuum, off its round. */
   rogue?(): RogueRobot
   /** The Study's cat, when the rules move it. */

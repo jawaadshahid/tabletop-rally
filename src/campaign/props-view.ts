@@ -151,10 +151,11 @@ export function honeyView(app: AppBase, metres: number) {
   })
   const gingham = painted(512, 256, pen => { pen.fillStyle = '#fbf6ec'; pen.fillRect(0, 0, 512, 256); pen.fillStyle = 'rgba(205,40,48,.55)'; for (let k = 0; k < 512; k += 32) pen.fillRect(k, 0, 16, 256); for (let k = 0; k < 256; k += 40) pen.fillRect(0, k, 512, 20) })
   const amber = made(0xd98306, { gloss: .96 }, .34), brass = made(0xcfa648, { gloss: .8, metalness: .7 }), paper = made(0xffffff, { diffuseMap: written, gloss: .25 }), checked = made(0xffffff, { diffuseMap: gingham, gloss: .12 }), twine = made(0xb08a52, { gloss: .1 }), wax = made(0xe9a01c, { gloss: .9 }, .25)
-  const runny = made(0xe08a08, { gloss: .97, opacity: .93, blendType: BLEND_NORMAL }, .30), blot = shade([[0, 120], [.7, 100], [1, 40], [1.35, 0]]), black = dark()
-  // What runs out: a pool with a rounded edge that is never the same all the way round, higher in the middle.
+  // Honey is thick: nothing shows through it, it stands up off the ground, and it is darker where it is thin at its edge.
+  const runny = made(0xd07c06, { gloss: .98 }, .26), edge = made(0x8f4d05, { gloss: .9 }, .2), blot = shade([[0, 120], [.7, 100], [1, 40], [1.35, 0]]), black = dark()
+  // What runs out: a fat pool with a rounded edge that is never the same all the way round, higher in the middle.
   const pools = [0, 1, 2].map(k => {
-    const mesh = new Mesh(device), rings = [[0, 3.1], [.35, 3], [.65, 2.7], [.84, 2.2], [.94, 1.4], [.985, .7], [1, .1]], around = 72, positions: number[] = [], normals: number[] = [], indices: number[] = []
+    const mesh = new Mesh(device), rings = [[0, 3.1], [.35, 3.05], [.62, 2.85], [.8, 2.5], [.91, 1.9], [.97, 1.1], [1, .1]], around = 72, positions: number[] = [], normals: number[] = [], indices: number[] = []
     const rim = (w: number) => 1 + .13 * sin(w * 3 + k * 2) + .08 * sin(w * 5 + k) + .05 * sin(w * 8 + k * 3)
     for (const [i, [out, up]] of rings.entries()) for (let j = 0; j < around; j++) {
       const w = j / around * 2 * PI, r = out * rim(w), a = rings[max(0, i - 1)], b = rings[min(rings.length - 1, i + 1)], steep = (a[1] - b[1]) / ((b[0] - a[0]) * 52 || 1), l = hypot(1, steep)
@@ -168,7 +169,7 @@ export function honeyView(app: AppBase, metres: number) {
     mesh.update()
     return mesh
   })
-  const drawn: { node: Entity; jar: Entity; top: Entity; pool: Entity; stream: Entity; under: Entity }[] = []
+  const drawn: { node: Entity; jar: Entity; top: Entity; pool: Entity; stream: Entity; skirt: Entity; under: Entity }[] = []
   function build(k: number) {
     const node = new Entity('Jar', app), jar = new Entity('jar', app), top = new Entity('top', app)
     root.addChild(node)
@@ -179,14 +180,14 @@ export function honeyView(app: AppBase, metres: number) {
     put(top, lid, brass)
     put(top, cloth, checked)
     put(top, string, twine, false)
-    const pool = put(node, pools[k % 3], runny, false), stream = put(node, pools[(k + 1) % 3], runny, false), under = put(node, blot, black, false)
+    const pool = put(node, pools[k % 3], runny, false), stream = put(node, pools[(k + 1) % 3], runny, false), skirt = put(node, pools[k % 3], edge, false), under = put(node, blot, black, false)
     under.setLocalScale(27, 1, 27)
-    return { node, jar, top, pool, stream, under }
+    return { node, jar, top, pool, stream, skirt, under }
   }
   return (jars: readonly Jar[] | undefined) => {
     root.enabled = !!jars
     jars?.forEach(({ id, x, y, z, since, way, hard, eaten }, i) => {
-      const { node, jar, top, pool, stream, under } = drawn[i] ??= build(id), t = max(0, since), over = since < 0 ? 0 : min(1, t / .26), fallen = over * over, skid = min(70, hard * .13) * (1 - Math.exp(-t * 5))
+      const { node, jar, top, pool, stream, skirt, under } = drawn[i] ??= build(id), t = max(0, since), over = since < 0 ? 0 : min(1, t / .26), fallen = over * over, skid = min(70, hard * .13) * (1 - Math.exp(-t * 5))
       node.setLocalPosition(x * metres, z * metres, y * metres)
       node.setLocalEulerAngles(0, -way * deg, 0)
       // It goes over the way the car was going, slides a little, and rocks once or twice on its side.
@@ -199,12 +200,15 @@ export function honeyView(app: AppBase, metres: number) {
       top.setLocalEulerAngles(0, 0, -tipped)
       if (loose) { top.setLocalPosition((skid + gone) * metres, (8 + hop) * metres, 92 * (1 - Math.exp(-loose * 2.5)) * metres); top.setLocalEulerAngles(min(1, loose * 2.4) * 168, loose < 1 ? 200 * loose : 200, 0) } else top.setLocalPosition(skid * metres, 23 * fallen * metres, 0)
       if (loose) top.translateLocal(0, -50 * metres, 0)
-      const ran = smooth((t - .16) / 1.5), left = 1 - .35 * eaten, wide = 54 * ran * left
-      pool.enabled = stream.enabled = ran > 0
-      pool.setLocalScale(wide * 1.15 || .01, .6 + ran * .7, wide || .01)
-      pool.setLocalPosition((skid + 46 + 26 * ran) * metres, 1 * metres, 0)
-      stream.setLocalScale(24 * ran || .01, .8 + ran * .5, 13 * ran || .01)
-      stream.setLocalPosition((skid + 52) * metres, 1.4 * metres, 2 * metres)
+      // It glugs out of the mouth in a thick tongue, and that slowly sinks into a pool that takes its time to spread.
+      const glug = smooth((t - .2) / 1.3), ran = smooth((t - .5) / 6) * .75 + glug * .25, left = 1 - .35 * eaten, wide = (16 + 30 * ran) * left
+      pool.enabled = stream.enabled = skirt.enabled = glug > 0
+      pool.setLocalScale(wide * 1.12 * glug || .01, (3.4 - 1.2 * ran) * glug * left || .01, wide * glug || .01)
+      pool.setLocalPosition((skid + 50 + 16 * ran) * metres, .9 * metres, 0)
+      skirt.setLocalScale(wide * 1.12 * glug + 2.5 || .01, .55, wide * glug + 2.5 || .01)
+      skirt.setLocalPosition((skid + 50 + 16 * ran) * metres, .8 * metres, 0)
+      stream.setLocalScale(22 * glug || .01, (2.6 - .8 * ran) * glug || .01, 9 + 3 * glug)
+      stream.setLocalPosition((skid + 40) * metres, 1.2 * metres, 1.5 * metres)
       under.enabled = true
       under.setLocalPosition((skid + 22 * fallen) * metres, .7 * metres, 0)
     })
