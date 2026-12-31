@@ -1,0 +1,55 @@
+name: Optional WebGL2 art review
+
+# Deliberately separate from CI: ordinary pushes and pull requests do not run this.
+# Before this workflow reaches main, use an explicit art-review/* branch.
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Scenes to capture
+        type: choice
+        options: [all, reference, loft, custom, scenes-up, scenes-down]
+        default: all
+      path:
+        description: Local game path for custom suite (e.g. /?track=garage)
+        type: string
+        default: /?track=garage&quality=low
+  push:
+    branches: ['art-review/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webgl2-art-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Capture actual WebGL2 frames (optional)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      ART_REVIEW_SUITE: ${{ inputs.suite || (startsWith(github.ref_name, 'art-review/loft-scenes-up') && 'scenes-up') || (startsWith(github.ref_name, 'art-review/loft-scenes-down') && 'scenes-down') || 'all' }}
+      ART_REVIEW_PATH: ${{ inputs.path }}
+      ART_REVIEW_OUT: art-review-output
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Capture with the runner's Chrome and ChromeDriver
+        run: node scripts/webgl2-art-review.mjs
+      - name: Preserve screenshots and diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webgl2-art-review-${{ github.sha }}
+          path: ${{ env.ART_REVIEW_OUT }}
+          retention-days: 5
+          if-no-files-found: warn
