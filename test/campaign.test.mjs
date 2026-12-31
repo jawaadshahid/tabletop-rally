@@ -203,8 +203,13 @@ test('the ball pit: one touch ends it, there is no way out while the baby is awa
     const { game: dig, drive } = upTo('pit', seed), found = []
     while (dig.tot.stage === 'pit') { dig.step(drive()); if (dig.run.said) { found.push(dig.run.said.text); dig.run.said = undefined } }
     assert.equal(dig.tot.stage, 'asleep')
-    assert.equal(found.findIndex(text => /pacifier! Now/.test(text)) - found.findIndex(text => /rattle/.test(text)), 2 + seed % 2, found.join(' / '))
+    assert.equal(found.findIndex(text => /pacifier! Take/.test(text)) - found.findIndex(text => /rattle/.test(text)), 2 + seed % 2, found.join(' / '))
     assert.ok(dig.tot.baby().dummy)
+    // A driver who has the pacifier and then just waits is not caught: the baby takes the pacifier when it gets there.
+    const { game: wait, drive: digging } = upTo('pit', seed)
+    while (wait.tot.stage === 'pit' && !/Give the baby/.test(wait.tot.hud())) wait.step(digging())
+    for (let k = 0; k < 120 * 30 && wait.tot.stage === 'pit'; k++) wait.step({ ...idle, brake: true })
+    assert.equal(wait.tot.stage, 'asleep')
   }
   const { pit } = nursery.hazards
   for (const [x, y] of buried) assert.ok(Math.hypot(x - pit.x, y - pit.y) < pit.radius - babyRules.digs, x + ',' + y)
@@ -476,31 +481,60 @@ test('air hockey: first the houses, then a match that always ends, with the car 
   assert.ok(won >= 4, won + ' of 8 won')
 })
 
-test('the pool table: the line keeps its promises, the car cannot leave, and a driver who leads the shots clears it', () => {
-  let won = 0, promised = 0, kept = 0
+test('the pool table: a break off the rack, the line keeps its promises, the car cannot leave, and the black goes down last', () => {
+  let won = 0, promised = 0, kept = 0, early = 0
   for (let seed = 1; seed < 9; seed++) {
     const game = campaignEvent('games', 'boss', { seed }), drive = campaignPilot(game), { car } = game.me
-    let was = '', plan, struck = false
-    for (let k = 0; k < 200 * 120 && game.run.phase !== 'done'; k++) {
+    // Racked, before anything has moved: five colours and the black, all touching, and the cue ball well away.
+    const rack = game.rule.shot().balls
+    assert.equal(game.rule.shot().stage, 'break')
+    assert.deepEqual(rack.map(ball => ball.n).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 8])
+    for (const ball of rack.slice(1)) assert.ok(rack.slice(1).some(other => other !== ball && Math.hypot(other.x - ball.x, other.y - ball.y) < cloth.r * 2.3), 'racked')
+    assert.ok(Math.min(...rack.slice(1).map(ball => Math.hypot(ball.x - rack[0].x, ball.y - rack[0].y))) > 400)
+    let was = 'break', plan, struck = false, broke = false, hitOnBreak = 0
+    for (let k = 0; k < 260 * 120 && game.run.phase !== 'done'; k++) {
       game.step(drive())
       const { stage, balls, plan: now } = game.rule.shot(), hit = game.run.moments.splice(0).includes('grab')
       struck ||= hit
+      if (!broke && hit) hitOnBreak++
+      if (stage === 'aim' && was === 'roll' && !broke) {
+        // The break has scattered them, the black is still up, and it cost the car nothing.
+        broke = true
+        assert.ok(Math.max(...balls.slice(1).filter(ball => !ball.gone).map(ball => Math.hypot(ball.x - rack[1].x, ball.y - rack[1].y))) > 200, 'scattered')
+        assert.ok(!balls.find(ball => ball.n === 8).gone)
+        assert.equal(hitOnBreak, 0)
+      } else if (stage === 'aim' && was === 'roll' && plan?.pocket !== undefined && !struck) { promised++; kept += Number(balls[plan.ball].gone || balls[0].gone) }
       if (stage === 'roll' && was === 'lock') { plan = structuredClone(now); struck = false }
-      if (stage === 'aim' && was === 'roll' && plan.pocket !== undefined && !struck) { promised++; kept += Number(balls[plan.ball].gone) }
       was = stage
       assert.ok(car.x > cloth.x0 - 5 && car.x < cloth.x1 + 5 && car.y > cloth.y0 - 5 && car.y < cloth.y1 + 5, 'on the cloth')
       for (const ball of balls) assert.ok(Number.isFinite(ball.x + ball.y))
     }
     assert.equal(game.run.phase, 'done')
-    won += Number(game.run.result.stars > 0)
+    const { down, up } = game.rule.rail(), { stars, line } = game.run.result
+    // What went down is told in order, each ball once. Whoever wins put the black down last; the black down sooner is a loss.
+    assert.equal(new Set(down).size, down.length)
+    assert.equal(down.length + up.length, poolRules.balls)
+    if (stars) assert.deepEqual([down.length, down.at(-1)], [poolRules.balls, 8])
+    if (down.includes(8) && up.length) { early++; assert.equal(stars, 0); assert.match(line, /black/i) }
+    won += Number(stars > 0)
   }
-  assert.ok(won >= 5, won + ' of 8 cleared')
+  assert.ok(won >= 2, won + ' of 8 cleared')
+  assert.ok(won + early < 8 || early > 0)
   assert.ok(promised > 25 && kept / promised > .8, kept + ' of ' + promised)
-  // Whoever stands still is hit three times, and that is that.
+  // Whoever stands still is hit three times, and that is that. Each time the car goes over, and is set down again where it was.
   const parked = campaignEvent('games', 'boss')
-  let hits = 0
-  for (let k = 0; k < 120 * 120 && parked.run.phase !== 'done'; k++) { parked.step(idle); hits += parked.run.moments.splice(0).filter(moment => moment === 'grab').length }
+  let hits = 0, over = 0, from
+  for (let k = 0; k < 160 * 120 && parked.run.phase !== 'done'; k++) {
+    const { x, y, phase } = parked.me.car
+    parked.step(idle)
+    const hit = parked.run.moments.splice(0).filter(moment => moment === 'grab').length
+    hits += hit
+    if (hit) from = { x, y }
+    if (parked.me.car.phase === 'crashed') over++
+    else if (phase === 'crashed' && hits < poolRules.lives) assert.ok(Math.hypot(parked.me.car.x - from.x, parked.me.car.y - from.y) < 60, 'set down where it was')
+  }
   assert.deepEqual([parked.run.result.stars, hits], [0, poolRules.lives])
+  assert.ok(over > poolRules.lives * poolRules.flipped * 120 * .7, 'on its roof for a while each time')
 })
 
 test('the one-car band: the tune comes out in order, and every note of it is on the road', () => {

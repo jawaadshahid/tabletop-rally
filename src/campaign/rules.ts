@@ -76,6 +76,8 @@ export type Rule = {
   done?(): number
   /** Under the event's name, and what the clock shows if it is not the time so far. */
   hud(): string
+  /** The pool table's balls by the number on each: those that have gone down, in order, and those still up. */
+  rail?(): { down: number[]; up: number[] }
   clock?(): number
   things?(): Thing[]
   marks?(): Mark[]

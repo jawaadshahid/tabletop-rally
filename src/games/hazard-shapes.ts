@@ -1,5 +1,6 @@
 // Draws the Games Room's hazards, and the signs they give before they do anything. Their models come from
 // art/games/build_games_things.py, the pool table's from pool-things.ts; the timing is in hazards.ts.
+import { bridgeHandMesh } from './cue-hand.ts'
 import { Quat, Vec3 } from 'playcanvas'
 import type { Entity } from 'playcanvas'
 import { blockAt, buttonAt, diceAt, dominoAt, playerAt, poolNow, puckAt, topAt, toppleAgain } from './hazards.ts'
@@ -30,6 +31,13 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
     part.reparent(cue)
     part.setLocalPosition(-gripBack, 0, 0)
     part.setLocalEulerAngles(0, 0, 0)
+  }
+  let cueRest: Entity | undefined
+  const bridgeOf = (flat: Entity) => {
+    const made = flat.clone(), [skin] = made.render!.meshInstances
+    skin.mesh = bridgeHandMesh(skin.mesh!.device)
+    flat.parent!.addChild(made)
+    return made
   }
   for (const part of rest) place(part, cueX - Math.cos(pool.aim) * restBack, cueY - Math.sin(pool.aim) * restBack, pool.z + railHigh, pool.aim)
 
@@ -75,6 +83,11 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
     if (match) {
       const { bed } = pool, handX = tipX - Math.cos(aim) * restBack, handY = tipY - Math.sin(aim) * restBack, inside = Math.abs(handX - bed.x) < bed.halfX - 75 && Math.abs(handY - bed.y) < bed.halfY - 75
       for (const part of rest) place(part, handX, handY, pool.z + (inside ? 1 : railHigh), aim)
+      // And it is a bridge that the cue lies in (cue-hand.ts), in place of the hand that lies flat beside it.
+      cueRest ??= bridgeOf(rest[0])
+      show(rest[0], false)
+      show(cueRest, !under && match.shown)
+      place(cueRest, handX, handY, pool.z + (inside ? 1 : railHigh), aim)
     }
     const back = pool.radius + 4 + now.pull * 75
     place(cue, tipX - Math.cos(aim) * back, tipY - Math.sin(aim) * back, pool.z + pool.radius + now.pull * 9, aim, -.12)

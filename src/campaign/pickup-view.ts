@@ -134,7 +134,7 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
       else if (star) ball.addComponent('render', { meshInstances: [new MeshInstance(mesh, film)], castShadows: false, receiveShadows: false })
       else if (shop) for (const { shape, colour, size, at, turn } of groceries[nodes.length % groceries.length].parts) { const made = part(ball, shape, paint(colour), size, at); if (turn) made.setLocalEulerAngles(...turn) }
       else if (torn) ball.addComponent('render', { meshInstances: [new MeshInstance(sheet(pieces[nodes.length % pieces.length], 9, -.012), card), new MeshInstance(sheet(pieces[nodes.length % pieces.length], 0, .012), print)], castShadows: false, receiveShadows: false })
-      else { part(ball, 'sphere', soap, [1, 1, 1]); ball.addComponent('render', { meshInstances: [new MeshInstance(hoop(.478, .5), edge), new MeshInstance(hoop(.448, .478), pink), new MeshInstance(hoop(.413, .448), teal)], castShadows: false, receiveShadows: false }); part(ball, 'sphere', shine, [.13, .075, .075], sparkAt(2.2, .3, .27)); part(ball, 'sphere', shine, [.05, .05, .05], sparkAt(5.4, .31, .25)); part(ball, 'sphere', glow, [.52, .52, .52]); const inside = new Entity('Pickup star', app); inside.addComponent('render', { meshInstances: [new MeshInstance(mesh, gold)], castShadows: false, receiveShadows: false }); inside.setLocalScale(.62, .62, .62); inside.setLocalEulerAngles(-70, 45, 0); ball.addChild(inside); stars.push(inside) }
+      else { part(ball, 'sphere', soap, [1, 1, 1]); ball.addComponent('render', { meshInstances: [new MeshInstance(hoop(.478, .5), edge), new MeshInstance(hoop(.448, .478), pink), new MeshInstance(hoop(.413, .448), teal)], castShadows: false, receiveShadows: false }); part(ball, 'sphere', shine, [.13, .075, .075], sparkAt(2.2, .3, .27)); part(ball, 'sphere', shine, [.05, .05, .05], sparkAt(5.4, .31, .25)); const inside = new Entity('Pickup star', app); inside.addComponent('render', { meshInstances: [new MeshInstance(mesh, gold)], castShadows: false, receiveShadows: false }); inside.setLocalScale(.62, .62, .62); inside.setLocalEulerAngles(-70, 45, 0); ball.addChild(inside); part(inside, 'sphere', glow, [.84, .84, .84]); stars.push(inside) }
       nodes.push({ root: own, ball, ring: part(own, 'cylinder', shop ? nextMark : mark, [size * 1.1 * metres, .002, size * 1.1 * metres], [0, 1.5 * metres, 0]), gone: -1,
         // The one to go for next has a brighter ring round it that beats.
         next: shell ? part(own, 'cylinder', halo, [1, .002, 1], [0, 1.8 * metres, 0]) : undefined })
@@ -144,7 +144,9 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
     const next = shop ? pickups.findIndex(pickup => pickup.shown && !pickup.taken) : -1
     nodes.forEach((node, i) => {
       const pickup = pickups[i]
-      if (!pickup?.taken) node.gone = -1
+      // A bubble that has the car in it is not gone yet: it goes when it lets the car out.
+      const carrying = bubble ? pickup?.carrying : undefined
+      if (!pickup?.taken || carrying) node.gone = -1
       else if (node.gone < 0) node.gone = seconds
       const burst = node.gone < 0 ? 0 : (seconds - node.gone) / goneIn
       node.root.enabled = !!pickup && (pickup.taken ? burst < 1 : shop ? next >= 0 && i >= next : pickup.shown)
@@ -175,6 +177,8 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
       // Standing up, facing whoever looks down on it, and nodding.
       if (shell) node.ball.setLocalEulerAngles(-58 + 5 * Math.sin(seconds * 2.1 + i), 45 + 12 * Math.sin(seconds * 1.7 + i * 2), 0)
       node.ring.enabled = !burst && !bubble
+      if (bubble && stars[i]) stars[i].enabled = !pickup.taken
+      if (carrying) { const big = size * metres * 1.25 * (1 + .03 * Math.sin(seconds * 9)); node.root.setLocalPosition(carrying.x * metres, carrying.z * metres, carrying.y * metres); node.ball.setLocalPosition(0, 7 * metres, 0); node.ball.setLocalScale(big, big, big) }
       if (bubble && stars[i]) { const beat = .62 * (1 + .12 * Math.sin(seconds * 5 + i)); stars[i].setLocalScale(beat, beat, beat); stars[i].setLocalEulerAngles(-70, 45 + 14 * Math.sin(seconds * 2.2 + i), 0) }
     })
   }

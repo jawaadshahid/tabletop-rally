@@ -1,6 +1,7 @@
 // The Games Room's boss. The car is stuck on the pool table, and whoever holds the cue is after it: the cue ball is always aimed at the
 // car. A line shows where the shot would go, and what it would pot. Lead it there, and get out of the way once the line turns red.
-// Pot them all to win. No drawing, so that a test can drive it: `shot` says what the cue is doing and `foresee` where a shot would go.
+// It starts with a break off the rack. Pot them all to win, the black last: the black down before the others loses the game, and
+// whatever goes down on a shot that the cue ball follows in comes back on to the table. No drawing, so that a test can drive it: `shot` says what the cue is doing and `foresee` where a shot would go.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
@@ -17,17 +18,27 @@ export const cloth = {
 }
 export const poolRules = {
   /** Balls to pot, and hits by the cue ball that end it. */
-  balls: 6, lives: 3, clock: 180,
+  balls: 6, lives: 3, clock: 240,
+  /** The break off: s the cue is drawn back for, and units/s the cue ball starts at. */
+  breaks: { draws: 1.3, shot: 1650 },
+  /** s the black's way into a pocket shows as a warning before the cue can be drawn back on it. */
+  warns: .7,
+  /** s a car that was struck lies on its roof before it is set down where it was. */
+  flipped: 1.3,
   /** s it takes aim for, at first and for the last ball, and s from the line turning red to the shot. */
-  aims: [4, 3], locks: [.85, .65],
+  aims: [3.4, 2.8], locks: [.85, .65],
   /** units/s the cue ball starts at, and how it slows: units/s², and a share each second. */
   shot: 860, slows: 120, drags: .22,
   /** How far off its line to a pocket, in radians, a ball is still steered in. */
-  help: .3,
+  help: .24,
   /** How far to the side of the car's middle it will aim, in units, for the sake of a shot that goes in. */
-  leans: 17,
+  leans: 10,
 }
-type Ball = { x: number; y: number; vx: number; vy: number; gone: boolean; /** The pocket that the line promised it. */ bound?: number }
+type Ball = { x: number; y: number; vx: number; vy: number; gone: boolean; /** The pocket that the line promised it. */ bound?: number; /** The number on it: 0 the cue ball, 8 the black. */ n: number; /** Which of the table's sixteen it is drawn as (hazard-shapes.ts). */ slot: number }
+/** The balls of this game, by the number on each: five colours and the black. Each with which of the table's sixteen it is, and its place in the rack: the black in the middle of the back row. */
+const racked: [n: number, slot: number, place: number][] = [[1, 1, 1], [2, 3, 2], [3, 6, 3], [4, 10, 4], [8, 5, 5], [5, 11, 6]]
+/** The colours they are painted (pool-things.ts), for the rail on the page that shows what has gone down. */
+export const ballPaint: Record<number, string> = { 1: '#f0bb14', 2: '#1c3f9c', 3: '#cc2a1c', 4: '#56277f', 5: '#e8691a', 8: '#15161a' }
 type Way = { from: { x: number; y: number }; to: { x: number; y: number } }
 /** Where a shot goes: the cue ball's way, the ball it meets and that one's way, and the pocket if it goes in. */
 export type Foreseen = { way: Way[]; ball?: number; ghost?: { x: number; y: number }; on?: Way; pocket?: number }
@@ -74,23 +85,29 @@ export function poolBoss(table: Table): Rule {
   const { x0, x1, y0, y1, z, r, pockets } = cloth, me = table.race.driver(0), { car } = me, next = random(table.seed + 11), air = table.air!, most = poolRules.lives + Number(table.ease)
   const balls: Ball[] = [], middle = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, view = { ...middle, z, boundary: { width: 700, height: 700 } }
   const free = (x: number, y: number, room: number, but = -1) => balls.every((ball, i) => i === but || ball.gone || Math.hypot(ball.x - x, ball.y - y) > room)
-  // The cue ball on one side, and the rest wherever there is room, clear of the pockets and the cushions.
-  balls.push({ x: x0 + 210, y: middle.y + (next() - .5) * 180, vx: 0, vy: 0, gone: false })
-  while (balls.length <= poolRules.balls) {
-    const x = x0 + 90 + next() * (x1 - x0 - 180), y = y0 + 80 + next() * (y1 - y0 - 160)
-    if (free(x, y, 120) && pockets.every(hole => Math.hypot(hole.x - x, hole.y - y) > 110) && Math.hypot(car.x - x, car.y - y) > 90) balls.push({ x, y, vx: 0, vy: 0, gone: false })
-  }
-  const shot = { heading: 0, stage: 'aim' as 'aim' | 'lock' | 'roll', since: -1.2 }
-  let plan: Foreseen = { way: [] }, hits = 0, potted = 0, left = poolRules.clock, struck = false, guided = false, ended = -1, asked: Controls | undefined, thisShot = 0
+  // The cue ball at one end and the rack at the other, as the table has them for its race; the car to one side of the two.
+  const [headX, headY] = pool.balls[0].path[0], inside = (x: number, y: number) => x > x0 + 60 && x < x1 - 60 && y > y0 + 60 && y < y1 - 60
+  balls.push({ ...(inside(headX, headY) ? { x: headX, y: headY } : { x: x1 - 210, y: middle.y }), vx: 0, vy: 0, gone: false, n: 0, slot: 0 })
+  for (const [n, slot, place] of racked) { const [x, y] = pool.balls[place].path[0]; balls.push({ x, y, vx: 0, vy: 0, gone: false, n, slot }) }
+  Object.assign(car, { x: middle.x, y: middle.y + (car.y > middle.y ? 1 : -1) * (y1 - y0) * .3, heading: Math.atan2(0, balls[1].x - balls[0].x), vx: 0, vy: 0 })
+  const shot = { heading: Math.atan2(balls[1].y - balls[0].y, balls[1].x - balls[0].x) + (next() - .5) * .016, stage: 'break' as 'break' | 'aim' | 'lock' | 'roll', since: -1.2 }
+  let plan: Foreseen = { way: [] }, hits = 0, potted = 0, left = poolRules.clock, struck = false, guided = false, ended = -1, asked: Controls | undefined, breaking = false, early = false, warned = 0
+  /** What has gone down, in order, by the number on each; which went down on this shot; and where a car that was struck is to be set down again. */
+  const order: number[] = [], thisShot: Ball[] = []
+  let knocked: { x: number; y: number; heading: number; for: number } | undefined
+  const black = () => balls.find(ball => ball.n === 8)!, colours = () => balls.filter(ball => ball.n && ball.n !== 8 && !ball.gone).length
+  /** Would this shot put the black down while there are colours on the table? */
+  const tooSoon = (seen: Foreseen) => seen.pocket !== undefined && balls[seen.ball!].n === 8 && colours() > 0
   /** The cue ball has come this near without touching, and that has been counted. */
   let near = false, counted = false
   const cue = () => balls[0], over = () => hits >= most, part = () => potted / Math.max(1, poolRules.balls - 1), timed = ([first, last]: number[]) => (first + (last - first) * Math.min(1, part())) * (table.ease ? 1.25 : 1)
-  const turn = (to: typeof shot.stage) => { shot.stage = to; shot.since = 0 }
+  let turns = 0, seenWays: { at: number; ways: number[] } | undefined
+  const turn = (to: typeof shot.stage) => { shot.stage = to; shot.since = 0; turns++ }
 
   /** Still at the car, but at whichever part of it makes for a shot that goes in. */
   function lean(at: number) {
     const far = Math.max(60, Math.hypot(car.x - cue().x, car.y - cue().y))
-    for (let i = 0; i <= 8; i++) for (const way of i ? [1, -1] : [1]) { const heading = at + way * i / 8 * poolRules.leans / far; if (foresee(balls, heading).pocket !== undefined) return heading }
+    for (let i = 0; i <= 8; i++) for (const way of i ? [1, -1] : [1]) { const heading = at + way * i / 8 * poolRules.leans / far, seen = foresee(balls, heading); if (seen.pocket !== undefined && !tooSoon(seen)) return heading }
     return at
   }
   /** How far a point is from the car's body. */
@@ -119,11 +136,16 @@ export function poolBoss(table: Table): Rule {
       ball.vy *= keep
       ball.x += ball.vx * fixedStep
       ball.y += ball.vy * fixedStep
-      if (pockets.some(hole => Math.hypot(hole.x - ball.x, hole.y - ball.y) < hole.radius + 5)) {
+      const hole = pockets.find(hole => Math.hypot(hole.x - ball.x, hole.y - ball.y) < hole.radius + 5)
+      // The black only goes down off a shot that was lined up on it: knocked there by another ball, it rattles in the jaws and stays up.
+      if (hole && ball.n === 8 && ball.bound === undefined && !breaking && colours()) {
+        const dx = ball.x - hole.x, dy = ball.y - hole.y, far = Math.hypot(dx, dy) || 1, out = hole.radius + 6
+        Object.assign(ball, { x: hole.x + dx / far * out, y: hole.y + dy / far * out, vx: dx / far * fast * .35, vy: dy / far * fast * .35 })
+      } else if (hole) {
         ball.gone = true
         ball.bound = undefined
         ball.vx = ball.vy = 0
-        if (i) { potted++; thisShot++; table.moment('take') }
+        if (i) { potted++; thisShot.push(ball); order.push(ball.n); table.moment('take') }
         return
       }
       if (ball.bound !== undefined) return
@@ -153,6 +175,8 @@ export function poolBoss(table: Table): Rule {
       ball.vy = (vy - 1.7 * into * ny) * .5
       car.vx = vx * .22
       car.vy = vy * .22
+      // Over it goes, and it is set down again where it was.
+      knocked = { x: car.x, y: car.y, heading: car.heading, for: 0 }
       thrown(car, Math.atan2(vy, vx))
       table.moment('grab')
     } else if (!struck && !counted && !ball.gone && fast > 140 && down(car)) {
@@ -165,6 +189,17 @@ export function poolBoss(table: Table): Rule {
 
   /** The car goes round balls that are lying still, and no pocket or cushion lets it off the table. */
   function hold() {
+    if (knocked) {
+      knocked.for += fixedStep
+      car.x = between(car.x, x0 + 20, x1 - 20)
+      car.y = between(car.y, y0 + 20, y1 - 20)
+      if (knocked.for < poolRules.flipped) return
+      const spot = [0, 1, 2, 3, 4, 5, 6].flatMap(ring => Array.from({ length: ring ? 8 : 1 }, (_, k) => ({ x: knocked!.x + ring * 45 * Math.cos(k * Math.PI / 4), y: knocked!.y + ring * 45 * Math.sin(k * Math.PI / 4) }))).find(({ x, y }) => inside(x, y) && free(x, y, 50)) ?? middle
+      clearDrift(car)
+      Object.assign(car, { ...spot, z, heading: knocked.heading, vx: 0, vy: 0, vz: 0, lift: 0, pitch: 0, roll: 0, phase: 'surface', wreck: undefined })
+      knocked = undefined
+      return
+    }
     if (car.phase === 'crashed' || car.phase === 'fall' || Math.abs(car.z - z) > 90 || Math.abs(car.x - middle.x) > 700 || Math.abs(car.y - middle.y) > 420) {
       clearDrift(car)
       const spot = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ x: middle.x + (i - 3.5) * 110, y: middle.y })).find(({ x, y }) => free(x, y, 60)) ?? middle
@@ -186,20 +221,28 @@ export function poolBoss(table: Table): Rule {
     })
   }
 
-  /** The cue ball comes back, if it went down itself, and everything has stopped. */
+  /** Back on the table, wherever there is room. */
+  function respot(ball: Ball, clear = 60) {
+    const spot = Array.from({ length: 40 }, () => ({ x: x0 + 120 + next() * (x1 - x0 - 240), y: y0 + 110 + next() * (y1 - y0 - 220) })).find(({ x, y }) => free(x, y, clear, balls.indexOf(ball)) && Math.hypot(car.x - x, car.y - y) > (ball.n ? 110 : 240)) ?? middle
+    Object.assign(ball, spot, { vx: 0, vy: 0, gone: false, bound: undefined })
+    if (ball.n) { potted--; order.splice(order.lastIndexOf(ball.n), 1) }
+  }
+  /** Everything has stopped. The cue ball comes back if it went down itself, and so does whatever went down with it; the black
+   *  comes back off the break; and the black down while there are colours left is the end of it. */
   function again() {
-    const ball = cue()
-    if (ball.gone) {
-      const spot = Array.from({ length: 40 }, () => ({ x: x0 + 120 + next() * (x1 - x0 - 240), y: y0 + 110 + next() * (y1 - y0 - 220) })).find(({ x, y }) => free(x, y, 60, 0) && Math.hypot(car.x - x, car.y - y) > 240) ?? middle
-      Object.assign(ball, spot, { vx: 0, vy: 0, gone: false })
-    }
-    thisShot = 0
+    const foul = cue().gone
+    if (foul) { for (const ball of thisShot) respot(ball); respot(cue()); if (thisShot.length) table.moment('dud') }
+    else if (breaking && black().gone) respot(black())
+    else if (black().gone && colours()) { early = true; ended = 0 }
+    breaking = false
+    thisShot.length = 0
+    if (!early && potted >= poolRules.balls) { ended = 0; table.moment('good') }
     turn('aim')
   }
 
   function show() {
-    const drawn = shot.stage === 'roll' ? Math.max(0, 1 - shot.since / .5) : 1, pull = shot.stage === 'lock' ? Math.min(1, shot.since / (timed(poolRules.locks) * .8)) : shot.stage === 'roll' ? 0 : .25
-    air.pool = { cue: { x: shot.stage === 'roll' ? from.x : cue().x, y: shot.stage === 'roll' ? from.y : cue().y, heading: shot.heading, pull, shown: drawn > 0 && ended < 0 && shot.since > -.6 }, balls: Array.from({ length: pool.balls.length }, (_, i) => balls[i] && !balls[i].gone ? { ...balls[i] } : undefined) }
+    const drawn = shot.stage === 'roll' ? Math.max(0, 1 - shot.since / .5) : 1, pull = shot.stage === 'lock' ? Math.min(1, shot.since / (timed(poolRules.locks) * .8)) : shot.stage === 'break' ? Math.max(.25, Math.min(1, shot.since / (poolRules.breaks.draws * .85))) : shot.stage === 'roll' ? 0 : .25
+    air.pool = { cue: { x: shot.stage === 'roll' ? from.x : cue().x, y: shot.stage === 'roll' ? from.y : cue().y, heading: shot.heading, pull, shown: drawn > 0 && ended < 0 && shot.since > -.6 }, balls: Array.from({ length: pool.balls.length }, (_, slot) => { const ball = balls.find(each => each.slot === slot); return ball && !ball.gone ? { ...ball } : undefined }) }
   }
   let from = { x: cue().x, y: cue().y }
   show()
@@ -212,13 +255,24 @@ export function poolBoss(table: Table): Rule {
       shot.since += fixedStep
       left = Math.max(0, left - fixedStep)
       if (ended >= 0) { ended += fixedStep; roll(); hold(); show(); return }
-      if (shot.stage === 'aim' || shot.stage === 'lock') {
+      if (shot.stage === 'break') {
+        // The break off: straight at the front of the rack, and nothing of it counts against the car.
+        if (shot.since >= poolRules.breaks.draws) {
+          from = { x: cue().x, y: cue().y }
+          Object.assign(cue(), { vx: Math.cos(shot.heading) * poolRules.breaks.shot, vy: Math.sin(shot.heading) * poolRules.breaks.shot })
+          struck = guided = counted = breaking = true
+          turn('roll')
+          table.moment('bang')
+        }
+      } else if (shot.stage === 'aim' || shot.stage === 'lock') {
         if (shot.stage === 'aim') {
           // It follows the car round, quickly at first and then as fast as the car moves.
           const off = lean(Math.atan2(car.y - cue().y, car.x - cue().x)) - shot.heading
           shot.heading += Math.atan2(Math.sin(off), Math.cos(off)) * (shot.since < 0 ? 1 : Math.min(1, 14 * fixedStep))
           plan = foresee(balls, shot.heading)
-          if (shot.since >= timed(poolRules.aims) && down(car)) { turn('lock'); table.moment('warn') }
+          // A line that would put the black down too soon has to have been showing for a while before the cue is drawn back on it.
+          warned = tooSoon(plan) ? warned + fixedStep : 0
+          if (shot.since >= timed(poolRules.aims) && down(car) && (!warned || warned >= poolRules.warns)) { turn('lock'); table.moment('warn') }
         } else if (shot.since >= timed(poolRules.locks)) {
           from = { x: cue().x, y: cue().y }
           Object.assign(cue(), { vx: Math.cos(shot.heading) * poolRules.shot, vy: Math.sin(shot.heading) * poolRules.shot })
@@ -232,29 +286,33 @@ export function poolBoss(table: Table): Rule {
       view.x += (car.x * .6 + ball.x * .25 + middle.x * .15 - view.x) * quick
       view.y += (car.y * .6 + ball.y * .25 + middle.y * .15 - view.y) * quick
       show()
-      if (over() || potted >= poolRules.balls) { ended = 0; if (!over()) table.moment('good') }
+      if (over() && ended < 0) ended = 0
     },
-    outcome: () => over() && ended > 1.4 ? { stars: 0, line: `Snookered, with ${count(poolRules.balls - potted, 'ball')} still to pot.` }
-      : potted >= poolRules.balls && ended > 1.4 ? { stars: 3 - Math.min(2, hits), line: hits ? `Table cleared. Hit ${hits === 1 ? 'once' : hits === 2 ? 'twice' : hits + ' times'}.` : 'Table cleared, and not a scratch on you!' }
+    outcome: () => early && ended > 1.4 ? { stars: 0, line: `The black went down with ${count(colours(), 'ball')} still on the table.` } : over() && ended > 1.4 ? { stars: 0, line: `Snookered, with ${count(poolRules.balls - potted, 'ball')} still to pot.` }
+      : !early && potted >= poolRules.balls && ended > 1.4 ? { stars: 3 - Math.min(2, hits), line: hits ? `Table cleared. Hit ${hits === 1 ? 'once' : hits === 2 ? 'twice' : hits + ' times'}.` : 'Table cleared, and not a scratch on you!' }
       : left ? undefined : { stars: 0, line: `Time. ${count(poolRules.balls - potted, 'ball')} still on the table.` },
     done: () => Math.min(1, potted / poolRules.balls),
-    hud: () => `Potted ${potted} of ${poolRules.balls} · ${most - hits === 1 ? '1 life' : most - hits + ' lives'}`,
+    hud: () => `${colours() ? 'Black last' : 'Now the black'} · ${most - hits === 1 ? '1 life' : most - hits + ' lives'}`,
+    /** What has gone down, in order, and what is still up, the black last: for the rail on the page. */
+    rail: () => ({ down: [...order], up: balls.filter(ball => ball.n && !ball.gone).map(ball => ball.n).sort((a, b) => Number(a === 8) - Number(b === 8) || a - b) }),
     clock: () => left,
     camera: () => view,
     goal: () => ({ x: cue().x, y: cue().y, z }),
     things() {
-      if (shot.stage === 'roll' || ended >= 0 || shot.since < 0) return []
+      if (shot.stage === 'roll' || shot.stage === 'break' || ended >= 0 || shot.since < 0) return []
       const kind = shot.stage === 'lock' ? 'shotLine' : 'aimLine'
-      return [...plan.way.map(way => strip(kind, way, shot.stage === 'lock' ? 7 : 4)), ...plan.on ? [strip(plan.pocket === undefined ? 'missLine' : 'potLine', plan.on, plan.pocket === undefined ? 4 : 7)] : []]
+      // The black's way into a pocket is drawn as a warning while it would lose the game.
+      return [...plan.way.map(way => strip(kind, way, shot.stage === 'lock' ? 4.5 : 2.2)), ...plan.on ? [strip(plan.pocket === undefined ? 'missLine' : tooSoon(plan) ? 'shotLine' : 'potLine', plan.on, plan.pocket === undefined ? 2 : 3.5)] : []]
     },
     marks() {
-      if (shot.stage === 'roll' || ended >= 0 || shot.since < 0) return []
+      if (shot.stage === 'roll' || shot.stage === 'break' || ended >= 0 || shot.since < 0) return []
       const at = ({ x, y }: { x: number; y: number }): Spot => ({ x, y, z }), found: Mark[] = []
       if (plan.ghost) found.push({ ...at(plan.ghost), radius: r + 2, tone: 'ghost' })
-      if (plan.pocket !== undefined) found.push({ ...at(pockets[plan.pocket]), radius: 44, tone: 'pot' })
+      if (plan.pocket !== undefined) found.push({ ...at(pockets[plan.pocket]), radius: 44, tone: tooSoon(plan) ? 'warn' : 'pot' })
       return found
     },
     advice: { drive() {
+      const found = (seenWays ??= { at: -1, ways: [] as number[] })
       const ball = cue(), still: Controls = { left: false, right: false, gas: false, brake: false }
       const go = (x: number, y: number, near: number, quick: number): Controls => {
         const dx = x - car.x, dy = y - car.y, far = Math.hypot(dx, dy), off = Math.atan2(Math.sin(Math.atan2(dy, dx) - car.heading), Math.cos(Math.atan2(dy, dx) - car.heading)), back = Math.abs(off) > 1.7, speed = Math.hypot(car.vx, car.vy)
@@ -262,6 +320,7 @@ export function poolBoss(table: Table): Rule {
         const bend = back ? Math.atan2(Math.sin(off + Math.PI), Math.cos(off + Math.PI)) : off, ok = speed < Math.min(quick, far * 2.2 + 30)
         return { ...still, gas: ok && !back, brake: ok && back, steering: between(bend * 2.4, -1, 1) * (back ? -1 : 1) }
       }
+      if (shot.stage === 'break' || breaking || knocked) return still
       if (shot.stage !== 'aim') {
         // Off the line, whichever way the car is already pointing.
         const side = -Math.sin(shot.heading) * Math.cos(car.heading) + Math.cos(shot.heading) * Math.sin(car.heading), off = (car.y - ball.y) * Math.cos(shot.heading) - (car.x - ball.x) * Math.sin(shot.heading)
@@ -271,14 +330,25 @@ export function poolBoss(table: Table): Rule {
       }
       // A place from where the shot goes in, the nearest of all there are.
       let best: { x: number; y: number } | undefined, least = Infinity
-      for (let i = 0; i < 72; i++) {
-        const heading = i * Math.PI / 36, seen = foresee(balls, heading, 0)
-        if (seen.pocket === undefined) continue
+      // Nothing moves while the cue is aimed, so the ways in are found once a shot: the middle of each spread of them.
+      if (found.at !== turns) {
+        const good = Array.from({ length: 720 }, (_, i) => { const seen = foresee(balls, i * Math.PI / 360, 0); return seen.pocket !== undefined && !tooSoon(seen) })
+        found.at = turns
+        found.ways = good.flatMap((ok, i) => { if (!ok || good[(i + 719) % 720]) return []; let long = 1; while (long < 720 && good[(i + long) % 720]) long++; return [(i + (long - 1) / 2) * Math.PI / 360] })
+      }
+      for (const heading of found.ways) {
         for (const far of [110, 160, 220, 290]) {
           const x = ball.x + Math.cos(heading) * far, y = ball.y + Math.sin(heading) * far, cost = Math.hypot(x - car.x, y - car.y)
           if (cost < least && x > x0 + 45 && x < x1 - 45 && y > y0 + 45 && y < y1 - 45 && free(x, y, 52)) { least = cost; best = { x, y } }
         }
       }
+      // Off a line that would put the black down too soon, at once: round the cue ball, whichever way is shorter to a place that is safe.
+      if (tooSoon(plan)) {
+        const side = best ? Math.sign((best.y - ball.y) * Math.cos(shot.heading) - (best.x - ball.x) * Math.sin(shot.heading)) || 1 : 1
+        return go(car.x - Math.sin(shot.heading) * side * 120, car.y + Math.cos(shot.heading) * side * 120, 5, 420)
+      }
+      // With the cue about to be drawn back, a line that is safe is not left for one that might not be.
+      if (timed(poolRules.aims) - shot.since < .9 && (plan.pocket !== undefined || least > 90)) return { ...still, brake: Math.hypot(car.vx, car.vy) > 20 }
       return best ? go(best.x, best.y, 10, 260) : go(middle.x, middle.y, 60, 200)
     } },
   } as Rule & { shot(): unknown }

@@ -95,7 +95,7 @@ export const rules = {
   sleeper: { loudest: 1300, least: 90, soft: .2, onBed: 1.6, tiptoe: 270, engine: .085, fades: .006, alarm: .04, eased: .7, quiet: [.6, .8] },
 }
 
-export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean }
+export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean; /** Where the car is, while this bubble has it. */ carrying?: { x: number; y: number; z: number } }
 export type Result = { stars: number; line: string }
 export type Moment = Played | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam' | 'close'
 
@@ -252,13 +252,16 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   if (afloat) hazards!.nursery!.clock.popped.fill(true)
   /** The bubble that has the car, if one does: for how long, from where on the road and how far to its side, and how fast it was going. */
   let held: { t: number; sample: number; off: number; z: number; speed: number; turned: number } | undefined
+  let carrier: Pickup | undefined
   function float(car: GarageCar) {
     const h = held!, { for: long, drifts, high, keeps } = rules.held, t = h.t += fixedStep, ease = (k: number) => { const c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c) }
-    if (car.phase === 'crashed') { held = undefined; return }
+    if (car.phase === 'crashed') { if (carrier) carrier.carrying = undefined; held = carrier = undefined; return }
     const now = wrap(h.sample + drifts * t / per, n), { x, y, heading } = race.course.pose(now), ground = Math.max(h.z, routed!.track.points[Math.round(now) % n][2]), done = t >= long, speed = done ? Math.max(drifts, h.speed * keeps) : drifts
     const facing = h.turned + Math.atan2(Math.sin(heading - h.turned), Math.cos(heading - h.turned)) * ease(t / .3), z = ground + high * ease(t / .2) + 2 * Math.sin(t * 9)
     Object.assign(car, { x: x - Math.sin(heading) * h.off, y: y + Math.cos(heading) * h.off, z, heading: facing, roll: done ? 0 : .12 * Math.sin(t * 8), pitch: 0, vx: speed * Math.cos(facing), vy: speed * Math.sin(facing), vz: 0, turn: 0, phase: 'jump', airborneFor: 0, pitchAtTakeoff: 0, peak: z, launchKind: 'bubble' })
-    if (done) held = undefined
+    // The bubble that was popped is the one that has the car, until it lets go (pickup-view.ts).
+    if (carrier) carrier.carrying = done ? undefined : { x: car.x, y: car.y, z: car.z }
+    if (done) held = carrier = undefined
   }
   const tell = (name: Moment) => { if (name === 'close') run.close++; run.moments.push(name) }
   // How far the player has come by the road, in units, however the lap is counted. Going back counts backwards.
@@ -269,6 +272,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     along: () => came * per, place: units => race.course.pose(wrap(from + units / per, n)), lap: () => Math.max(0, Math.floor((came * per + 60) / race.course.length)),
     moment: tell, say: (text, seconds = 2) => { run.said = { text, seconds } },
   })
+  // What a rule sets out on the air hockey or the pool table is there to see before the first step.
+  if (air && rule) run.state = race.garageState()
   if (boss === 'baby') rule = tot = babyBoss({
     race, seed, ease: help, sides, allowed: run.allowed, strikes: () => run.grabs, strike: () => { run.grabs++ },
     napping: () => { const { clock, baby } = hazards!.nursery!; return baby().actAt(clock.time).act.kind === 'nap' },
@@ -393,7 +398,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       has.push(i)
       if (ordered) { run.clock += task.each! * (i + 1 - upTo); upTo = i + 1 }
       car.charge = Math.min(1, (car.charge ?? 1) + rules.charge)
-      if (afloat && !held && !by) { const at = race.course.locate(car.x, car.y, car.z).sample, { x, y, heading } = race.course.pose(at); held = { t: 0, sample: at, off: (car.y - y) * Math.cos(heading) - (car.x - x) * Math.sin(heading), z: car.z, speed: Math.hypot(car.vx, car.vy), turned: car.heading } }
+      if (afloat && !held && !by) { carrier = pickup; const at = race.course.locate(car.x, car.y, car.z).sample, { x, y, heading } = race.course.pose(at); held = { t: 0, sample: at, off: (car.y - y) * Math.cos(heading) - (car.x - x) * Math.sin(heading), z: car.z, speed: Math.hypot(car.vx, car.vy), turned: car.heading } }
       run.moments.push('take')
       show()
       break

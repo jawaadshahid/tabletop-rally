@@ -182,7 +182,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       hole.dug = clock
       hole.what = ++found === lucky ? 'dummy' : found % 2 ? 'rattle' : 'duck'
       moment('take')
-      if (hole.what === 'dummy') { has = true; say('The pacifier! Now turn round and drive at the baby.', 4) }
+      if (hole.what === 'dummy') { has = true; say('The pacifier! Take it to the baby.', 4) }
       else { busy = { x: hole.x, y: hole.y, until: Infinity }; say(hole.what === 'rattle' ? 'Only a rattle. It’ll keep the baby busy for a bit!' : 'A rubber duck. The baby wants that, too!', 2.6) }
     }
     const away = Math.hypot(car.x - place.x, car.y - place.y), facing = Math.abs(turnBy(car.heading, Math.atan2(place.y - car.y, place.x - car.x)))
@@ -195,6 +195,8 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     crawl!.step(after, speed, chase.turn, chase.room)
     const now = where(), hands = { x: now.x + Math.cos(now.heading) * chase.hands, y: now.y + Math.sin(now.heading) * chase.hands }
     if (away < 210 && !playing && clock - warned > 1.6) { warned = clock; moment('warn') }
+    // A baby that reaches a car with its pacifier on the roof takes the pacifier, whichever way the car is facing.
+    if (has && Math.hypot(car.x - hands.x, car.y - hands.y) < chase.grabs + 25) { flew = clock; moment('good'); return }
     if (!busy && clock > holdOff && Math.hypot(car.x - hands.x, car.y - hands.y) < chase.grabs) {
       moment('grab'); moment('giggle')
       baby!.start('sit', clock, { ...now })

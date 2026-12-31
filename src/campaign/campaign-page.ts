@@ -3,6 +3,7 @@
 // kept on this device and open the next door. No menu leads here.
 // ?room= and a track's ID opens on that room's card, and ?all=1 opens every door, and ?event=race, task or boss with it goes straight to one. ?demo=1 has the game drive it and ?demo=careless has it driven without looking.
 // With ?demo, ?skip=60 starts a minute in. ?fps=1 shows how many pictures a second this device draws, and ?fresh=1 forgets the stars on this device first.
+import { ballPaint } from './pool-boss.ts'
 import '../style.css'
 import '../garage/garage-ui.css'
 import './campaign.css'
@@ -90,7 +91,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   games: {
     race: { name: 'Your move', what: raceWords('games'), tip: 'Beat Domino. Ace is quicker still.' },
     task: { name: 'House clearance', what: 'Knock down the 12 little houses and hotels in 40 seconds. You need five. Then Domino traps you on the air hockey table, and the only way off is to win: first to three goals, or ahead when the clock runs out.', tip: 'Flatten the houses!' },
-    boss: { name: 'Snookered', what: 'You’re stuck on the pool table and the cue ball is after you. The line shows where the shot will go: line it up with a ball and a pocket, then dodge when it turns red. Pot all six. Three hits and it’s over.', tip: 'Lead the shot, then dodge!' },
+    boss: { name: 'Snookered', what: 'You’re stuck on the pool table and the cue ball is after you. After the break, the faint line shows where the shot will go: line it up with a ball and a pocket, then dodge when it turns red. Pot all six, the black last. The black down early loses, and three hits and it’s over.', tip: 'Lead the shot, then dodge!' },
   },
   living: {
     race: { name: 'Pride of place', what: raceWords('living'), tip: 'Beat Teacup. Ace is quicker still.' },
@@ -456,6 +457,8 @@ async function play(event: EventId, again = false) {
   if (waiting !== mine || playing) return
   const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again }), { run, me } = game
+  // The last event's count and rail go with it.
+  for (const old of document.querySelectorAll('.tally, .pot-rail')) old.remove()
   const collect = event === 'task' ? collecting(room) : undefined, tally = collect && tallyBar(find('#lap-number').parentElement!, collect.count, collect.stars), note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
   others.forEach((car, i) => hosted?.setCar(i + 1, car))
   hosted?.begin(game)
@@ -519,7 +522,7 @@ async function play(event: EventId, again = false) {
     const part = carry / fixedStep, cars = game.cars()
     const poses = cars.map((car, slot) => {
       if (!car) return
-      const from = was[slot], pose = { ...car, ride: slot === 0 && game.floating ? { by: 'bubble' as const } : game.hazards?.nursery?.carried(car) }
+      const from = was[slot], pose = { ...car, ride: game.hazards?.nursery?.carried(car) }
       if (!from || Math.hypot(car.x - from.x, car.y - from.y) > 20) return pose
       const turn = Math.atan2(Math.sin(car.heading - from.heading), Math.cos(car.heading - from.heading))
       return { ...pose, x: from.x + (car.x - from.x) * part, y: from.y + (car.y - from.y) * part, z: from.z + (car.z - from.z) * part, heading: from.heading + turn * part }
@@ -616,6 +619,7 @@ async function play(event: EventId, again = false) {
     hands.meter(me.car.charge)
     const lap = 'Lap ' + Math.min(rules.laps, me.laps + 1) + ' of ' + rules.laps
     tally?.(run.taken)
+    if (game.rule?.rail) potRail(game.rule.rail())
     write(find('#lap-number'), event === 'race' ? lap + ' · ' + nextRow(game.position()) : collect ? collect.what + 's' + (run.taken < collect.stars[0] ? ' · need ' + collect.stars[0] : '') : game.rule ? game.rule.hud()
       : game.giant ? '' : game.boss === 'sleeper' ? lap : lap + ' · ' + Math.max(0, run.allowed - run.grabs) + ' grabs left')
     if (game.giant && !noiseBar.classList.contains('awake')) { noiseBar.classList.add('awake'); noiseBar.querySelector('span')!.textContent = 'Awake!' }
@@ -743,4 +747,17 @@ function tallyBar(under: HTMLElement, count: number, stars: readonly number[]) {
     bar.querySelectorAll('em').forEach((star, i) => star.classList.toggle('won', taken >= stars[i]))
     box.classList.toggle('through', taken >= stars[0])
   }
+}
+
+/** The pool table's rail down the side of the screen: the balls that have gone down, in the order they went, then rings for those
+ *  still up, the black's last. */
+let railShown = ''
+function potRail({ down, up }: { down: number[]; up: number[] }) {
+  const key = down.join() + '|' + up.join()
+  if (key === railShown && document.querySelector('.pot-rail')) return
+  railShown = key
+  let rail = document.querySelector<HTMLElement>('.pot-rail')
+  if (!rail) { rail = document.createElement('div'); rail.className = 'pot-rail'; rail.setAttribute('aria-hidden', 'true'); document.querySelector('main')!.append(rail) }
+  rail.replaceChildren(...down.map((n, i) => { const ball = document.createElement('b'); ball.textContent = String(n); ball.style.background = ballPaint[n]; if (i === down.length - 1) ball.className = 'new'; return ball }),
+    ...up.map(n => { const ring = document.createElement('i'); ring.style.borderColor = n === 8 ? '#15161a' : ballPaint[n]; if (n === 8) ring.textContent = '8'; return ring }))
 }
