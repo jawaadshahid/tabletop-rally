@@ -38,6 +38,9 @@ const models: Partial<Record<ThingKind, Part[]>> = {
   // The air hockey table, once it is shut: its ends, whose goal is whose, and the line down the middle.
   board: [{ shape: 'box', colour: 0xd5493f, size: [1, 1, 1], at: [0, .5, 0] }], ourGoal: [{ shape: 'box', colour: 0x2f8bff, size: [1, 1, 1], opacity: .55, flat: true }],
   theirGoal: [{ shape: 'box', colour: 0xff3a2a, size: [1, 1, 1], opacity: .55, flat: true }], line: [{ shape: 'box', colour: 0xd5493f, size: [1, 1, 1], opacity: .7, flat: true }],
+  // A room laid out again for one event (layouts.ts): paper to drive on with lines printed across it, a board, and rulers and pencils for fences.
+  paper: [{ shape: 'box', colour: 0xf6f3ea, size: [1, 1, 1] }], print: [{ shape: 'box', colour: 0x7d8fb0, size: [1, 1, 1], opacity: .55, flat: true }], plank: [{ shape: 'box', colour: 0xb98a55, size: [1, 1, 1] }],
+  ruler: [{ shape: 'box', colour: 0xf2c744, size: [1, 1, 1] }], pencil: [{ shape: 'box', colour: 0xe0523f, size: [1, 1, 1] }],
 }
 const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], dig: [0xffe34d, .95], pounce: [0xff3a2a, .9], ghost: [0xffffff, .9], pot: [0xffd23d, .95] }
 

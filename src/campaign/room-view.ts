@@ -1,5 +1,6 @@
 // Draws the rooms from the Bathroom on. Each is drawn as it is online: from what its race says of itself, by the renderer that online rooms use.
 import { Application } from 'playcanvas'
+import type { RenderComponent } from 'playcanvas'
 import type { roomModels } from '../driver-models.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { garageCars } from '../garage/cars.ts'
@@ -54,7 +55,12 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
       if (index === painted[i]) return
       models[i] = painted[i] = index
     },
-    begin(game: CampaignEvent) { round++; note(game) },
+    begin(game: CampaignEvent) {
+      round++
+      note(game)
+      // The tape and arrows on a room's floor mark the road of its race. An event on a road of its own (layouts.ts) is drawn without them.
+      for (const render of app.root.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) if (instance.material?.name === 'tape') instance.visible = !game.own
+    },
     /** `part` is how far this picture is from the last step but one to the last. */
     draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }, still?: { x: number; y: number; z: number }) {
       const me = poses[0]!, [x, y] = lean(me, threat, delta)

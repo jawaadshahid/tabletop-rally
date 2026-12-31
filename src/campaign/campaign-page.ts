@@ -83,8 +83,8 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   desk: {
     race: { name: 'Rush job', what: raceWords('desk'), tip: 'Beat Scuff. Ace is quicker still.' },
-    task: { name: 'Paper round', what: `Ace has torn up a photo of last summer’s final. Find the ${rules.photos.count} pieces and put it together. The shredder takes one every ${rules.photos.lost!.every} seconds. Save ${rules.photos.stars[0]} or more.`, tip: 'Save the pieces!' },
-    boss: { name: 'The cat', what: 'Push the ball of yarn along the road to the cat. When its ring turns red, brake: the cat is about to leap on it, and on anyone still inside the ring. Three balls and it’s tangled up.', tip: 'Push the yarn, then back off.' },
+    task: { name: 'Paper round', what: `Ace has torn up a photo of last summer’s final, and the ${rules.photos.count} pieces are riding the paper into the shredder. Drive out along the paper and take them before they get there, then turn off down the slide. Save ${rules.photos.stars[0]} or more.`, tip: 'Save the pieces!' },
+    boss: { name: 'The cat', what: 'The cat lands on whatever is in its red ring. Push the ball of yarn over to it and get out. Later it comes for you instead, but only if you hold still: stop beside the yarn, and go when the ring turns red. Five times and it’s tangled up.', tip: 'Push the yarn, then back off.' },
   },
   games: {
     race: { name: 'Your move', what: raceWords('games'), tip: 'Beat Domino. Ace is quicker still.' },
@@ -493,7 +493,7 @@ async function play(event: EventId, again = false) {
     })
     // Whoever is not in the race, such as Ace behind Nine.
     game.rule?.extras?.().forEach((spot, i) => { if (spot && poses[0]) poses[i] = { ...poses[0], ...spot, lift: 0, pitch: 0, roll: 0, phase: 'surface', wreck: undefined, ride: undefined } })
-    drawThings([...game.rule?.things?.() ?? [], ...game.piece && !run.found ? [{ kind: 'ticket' as const, ...game.piece, heading: 0 }] : []], game.giant?.marks() ?? game.rule?.marks?.() ?? [], now / 1000)
+    drawThings([...game.laid(), ...game.rule?.things?.() ?? [], ...game.piece && !run.found ? [{ kind: 'ticket' as const, ...game.piece, heading: 0 }] : []], game.giant?.marks() ?? game.rule?.marks?.() ?? [], now / 1000)
     if (torn && shownPieces !== String(soFar())) photoSoFar.innerHTML = tornPhoto(lastSummerPhoto, soFar(), { name: 'so-far' })
     if (torn) shownPieces = String(soFar())
     drawWater?.(game.rule?.water?.(), now / 1000)
@@ -575,7 +575,7 @@ async function play(event: EventId, again = false) {
       : game.giant ? 'Get to the finish line' : game.boss === 'sleeper' ? lap : lap + ' · ' + Math.max(0, run.allowed - run.grabs) + ' grabs left')
     if (game.giant && !noiseBar.classList.contains('awake')) { noiseBar.classList.add('awake'); noiseBar.querySelector('span')!.textContent = 'Awake!' }
     if (game.boss === 'sleeper') noiseBar.style.setProperty('--noise', String(Math.round(run.noise * 100)))
-    write(find('#lap-time'), clock((game.giant?.seconds || undefined) ?? game.rule?.clock?.() ?? (collect && !collect.lost ? run.clock : run.time)))
+    write(find('#lap-time'), clock((game.giant?.seconds || undefined) ?? game.rule?.clock?.() ?? (collect && !game.paper ? run.clock : run.time)))
     write(find('#best-lap'), rate)
     const skipped = me.route.told.missed
     write(status, run.phase === 'countdown' ? String(Math.ceil(run.left)) + ' · ' + words.tip : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : me.car.phase === 'crashed' ? 'Back on the road in a moment…' : toldFor > 0 ? told : '')

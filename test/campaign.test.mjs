@@ -14,7 +14,8 @@ import { closeCall, justMissed, lastMoment, narrowEscapes, nearMiss } from '../s
 import { acts, lastScene, lastStraight, straight } from '../src/campaign/last-straight.ts'
 import { openingRace } from '../src/campaign/opening.ts'
 import { aiDriver } from '../server/ai-driver.ts'
-import { dens, pounceReach } from '../src/campaign/cat-boss.ts'
+import { pounceReach, rounds } from '../src/campaign/cat-boss.ts'
+import { den, feed } from '../src/campaign/layouts.ts'
 import { tune } from '../src/campaign/car-band.ts'
 import { rink } from '../src/campaign/hockey.ts'
 import { cloth, poolRules } from '../src/campaign/pool-boss.ts'
@@ -309,31 +310,83 @@ test('the ones that chase catch a car that stops, throw it on, and are over once
   }
 })
 
-test('the cat: it leaps on yarn that is pushed to it, on a car that is still beside the yarn, and never twice from the same place', () => {
-  const from = new Set()
-  for (let seed = 1; seed < 7; seed++) for (const careless of [false, true]) {
-    const game = campaignEvent('desk', 'boss', { seed }), drive = campaignPilot(game, { careless }), { cat } = game.rule
-    let leaps = 0, was = cat.mood, last = ''
+test('the cat: it lands where its ring stopped, on the yarn or on a car still inside it, and in the last rounds only goes for a car that holds still', () => {
+  const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), onFloor = ({ x, y }) => x >= den.x0 && x <= den.x1 && y >= den.y0 && y <= den.y1
+  for (let seed = 1; seed < 7; seed++) {
+    const game = campaignEvent('desk', 'boss', { seed }), drive = campaignPilot(game), { rule } = game, { cat } = rule, { car } = game.me
+    let leaps = 0, got = 0
+    const kinds = new Set()
     for (let k = 0; k < 300 * 120 && game.run.phase !== 'done'; k++) {
-      const near = Math.hypot(game.me.car.x - cat.ball.x, game.me.car.y - cat.ball.y)
+      const before = rule.now().state
       game.step(drive())
-      const moments = game.run.moments.splice(0)
-      // It always gets itself ready first, so there is a moment to brake in.
-      if (cat.mood === 'swipe' && was === 'ready') { leaps++; const here = cat.at.x.toFixed(0) + ',' + cat.at.y.toFixed(0); assert.notEqual(here, last); last = here; from.add(here) }
-      was = cat.mood
-      if (moments.includes('good')) assert.ok(near > pounceReach - 12, 'clear of it: ' + near.toFixed(0))
+      const moments = game.run.moments.splice(0), { state, round, ring } = rule.now()
+      // It always gathers itself first, so there is a moment to get away in.
+      if (state === 'leap' && before !== 'leap') { leaps++; assert.equal(before, 'ready') }
+      if (state === 'ready' && before === 'sits') {
+        kinds.add(rounds[round].wants + (rounds[round].comes ? ' it comes for' : ' it waits for'))
+        if (rounds[round].wants === 'car') assert.ok(Math.hypot(car.vx, car.vy) < 100, 'the car was holding still')
+      }
+      if (moments.includes('good')) { got++; assert.ok(far(car, ring) >= pounceReach, 'clear of it: ' + far(car, ring).toFixed(0)); assert.ok(far(cat.ball, ring) < pounceReach + 1, 'the yarn was in it') }
       assert.ok(Object.values(cat.at).every(Number.isFinite) && Object.values(cat.ball).every(Number.isFinite))
+      assert.ok(onFloor(cat.ball), 'the yarn stays on its floor')
     }
-    assert.ok(leaps >= 3, seed + ': ' + leaps)
-    assert.equal(game.run.phase, 'done')
-    if (!careless) assert.ok(game.run.result.stars >= 1, 'seed ' + seed)
+    assert.deepEqual([got, leaps >= rounds.length, game.run.phase], [rounds.length, true, 'done'], 'seed ' + seed)
+    assert.ok(game.run.result.stars >= 2, 'seed ' + seed)
+    assert.equal(kinds.size, 3, 'three kinds of round')
   }
-  assert.ok(from.size >= 5, from.size + ' different places')
-  // Yarn that nobody pushes brings no cat.
+  // Yarn that nobody pushes brings no cat, and in time it has had enough.
   const parked = campaignEvent('desk', 'boss')
   for (let k = 0; k < 30 * 120; k++) parked.step(idle)
-  assert.deepEqual([parked.rule.cat.mood, parked.run.phase], ['watch', 'running'])
-  assert.ok(dens.length >= 9)
+  assert.deepEqual([parked.rule.cat.mood, parked.run.phase, parked.rule.now().state], ['watch', 'running', 'sits'])
+  for (let k = 0; k < 90 * 120 && parked.run.phase !== 'done'; k++) parked.step(idle)
+  assert.deepEqual([parked.run.phase, parked.run.result.stars], ['done', 0])
+  // A car that only sits beside the yarn is not what the first round is about: it is never landed on.
+  assert.equal(parked.run.moments.filter(moment => moment === 'grab').length, 0)
+  // Yarn that is left against a fence rolls back out, far enough for a car to get behind it.
+  const corner = campaignEvent('desk', 'boss'), { ball } = corner.rule.cat
+  while (corner.run.phase === 'countdown') corner.step(idle)
+  Object.assign(ball, { x: den.x1 - 31, y: den.y1 - 31, vx: 0, vy: 0 })
+  for (let k = 0; k < 4 * 120; k++) corner.step(idle)
+  assert.ok(den.x1 - ball.x > 70 && den.y1 - ball.y > 70, `${(den.x1 - ball.x).toFixed(0)}, ${(den.y1 - ball.y).toFixed(0)} from the fences`)
+})
+
+test('the Study’s task and boss are on roads of their own, laid over the room, and its race is not', () => {
+  const race = campaignEvent('desk', 'race', { ticket: true }), task = campaignEvent('desk', 'task', { ticket: true }), boss = campaignEvent('desk', 'boss', { ticket: true })
+  assert.deepEqual([race.own, task.own, boss.own, campaignEvent('games', 'task').own], [false, true, true, false])
+  assert.deepEqual([race.laid().length, task.laid().length > 20, boss.laid().length], [0, true, 3])
+  assert.ok(task.race.course.length < race.race.course.length && boss.race.course.length < task.race.course.length)
+  // The hidden piece of the ticket is on the race's road, so only the race has it.
+  assert.deepEqual([!!race.piece, task.piece, boss.piece], [true, undefined, undefined])
+  // The paper: every piece rides it towards the shredder, and one that nobody takes goes in.
+  while (task.run.phase === 'countdown') task.step(idle)
+  const first = task.pickups[0], from = first.x
+  for (let k = 0; k < 2 * 120; k++) task.step(idle)
+  assert.ok(Math.abs(first.x - from - 2 * feed.speed) < 2 && first.x < feed.slot.x, 'it rides at the speed of the paper')
+  const shreds = []
+  for (let k = 0; k < 120 * 120 && task.run.phase !== 'done'; k++) { task.step(idle); shreds.push(...task.run.moments.splice(0).filter(moment => moment === 'grab')) }
+  assert.deepEqual([task.run.phase, task.run.result.stars, task.run.taken, shreds.length], ['done', 0, 0, rules.photos.count])
+  assert.ok(task.run.time < rules.photos.clock, 'it is over when the last piece is gone')
+  // A car that rides the paper on past the turn is put back on it, and loses only time.
+  const rider = campaignEvent('desk', 'task'), { car } = rider.me, said = []
+  while (rider.run.phase === 'countdown') rider.step(idle)
+  for (let k = 0; k < 12 * 120 && !said.length; k++) { rider.step({ ...idle, gas: true, steering: 0 }); said.push(...rider.run.moments.splice(0).filter(moment => moment === 'smash')) }
+  assert.equal(said.length, 1, 'it went in')
+  for (let k = 0; k < 3 * 120 && car.phase === 'crashed'; k++) rider.step(idle)
+  assert.ok(rider.run.phase === 'running' && car.phase !== 'crashed' && car.x < feed.slot.x - 150 && Math.abs(car.z - feed.turn.z) < 30, `back on the paper at ${car.x.toFixed(0)}, ${car.z.toFixed(0)}`)
+  // A car that comes down on the floor beside the shredder, where the road is high above it, is put straight back.
+  const fallen = campaignEvent('desk', 'task')
+  while (fallen.run.phase === 'countdown') fallen.step(idle)
+  Object.assign(fallen.me.car, { x: 393, y: -77, z: 0, vx: 0, vy: 0 })
+  for (let k = 0; k < 120; k++) fallen.step(idle)
+  assert.ok(fallen.me.car.z > 150 && fallen.me.car.phase !== 'crashed' && fallen.run.said.text.startsWith('Off the paper'), `at ${fallen.me.car.x.toFixed(0)}, ${fallen.me.car.y.toFixed(0)}, ${fallen.me.car.z.toFixed(0)}`)
+  // The cat's floor is fenced all the way round: a car driven at the fences every way there is stays inside them.
+  for (let k = 0; k < 16; k++) {
+    const game = campaignEvent('desk', 'boss'), { car } = game.me
+    while (game.run.phase === 'countdown') game.step(idle)
+    Object.assign(car, { x: (den.x0 + den.x1) / 2, y: (den.y0 + den.y1) / 2, vx: 0, vy: 0, heading: k * Math.PI / 8 })
+    for (let i = 0; i < 4 * 120; i++) game.step({ ...idle, gas: true, boost: true, steering: 0 })
+    assert.ok(car.x > den.x0 - 20 && car.x < den.x1 + 80 && car.y > den.y0 - 30 && car.y < den.y1 + 30 && car.z < 20, `heading ${k}: ${car.x.toFixed(0)}, ${car.y.toFixed(0)}`)
+  }
 })
 
 test('air hockey: first the houses, then a match that always ends, with the car and the puck on the table', () => {
@@ -641,7 +694,7 @@ test('near misses happen in the bosses: each is counted, puts the boost up, and 
     return close
   }
   // Crockery, a thrown toy, the cue ball, the lava, the tide, tins and the cat: the game's own driver cuts some of them fine.
-  for (const [name, seed, driver] of [['kitchen/boss', 3], ['nursery/boss', 3], ['games/boss', 1], ['living/boss', 2], ['beach/boss', 3], ['supermarket/boss', 3], ['desk/boss', 3, { pace: .8 }]]) {
+  for (const [name, seed, driver] of [['kitchen/boss', 3], ['nursery/boss', 3], ['games/boss', 1], ['living/boss', 2], ['beach/boss', 3], ['supermarket/boss', 3], ['desk/boss', 1]]) {
     const [room, event] = name.split('/'), game = campaignEvent(room, event, { seed })
     assert.ok(shaves(game, campaignPilot(game, driver)) >= 1, name)
   }

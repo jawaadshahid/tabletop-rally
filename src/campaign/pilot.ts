@@ -11,7 +11,8 @@ export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false 
     if (careless) return 0
     if (rule) return rule.advice?.off?.(sample) ?? 0
     if (boss) return 0
-    const next = pickups.filter(pickup => !pickup.taken && pickup.shown).map(pickup => ({ off: pickup.off, ahead: wrap(pickup.sample - sample + 4) })).reduce((a, b) => b.ahead < a.ahead ? b : a, { off: 0, ahead: 60 })
+    // On the Study's paper they come close together, and it does not swing away for the next until it has the one in front.
+    const next = pickups.filter(pickup => !pickup.taken && pickup.shown).map(pickup => ({ off: pickup.off, ahead: wrap(pickup.sample - sample + (game.paper ? 8 : 4)) })).reduce((a, b) => b.ahead < a.ahead ? b : a, { off: 0, ahead: 60 })
     return next.off
   }
   const mind = aiDriver({ ...course, pose(sample: number) {

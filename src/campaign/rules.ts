@@ -41,6 +41,8 @@ export type Spot = { x: number; y: number; z: number }
 export type Mark = Spot & { /** How it lies where the road climbs, in radians, and which way that is. */ climb?: number; heading?: number; radius: number; tone: 'warn' | 'hot' | 'safe' | 'blue' | 'dig' | 'pounce' | 'ghost' | 'pot' }
 export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
   | 'note0' | 'note1' | 'note2' | 'note3' | 'note4' | 'landing' | 'landingOn' | 'string'
+  /** A room laid out again for one event (layouts.ts): what its road is made of, and its fences. */
+  | 'paper' | 'print' | 'plank' | 'ruler' | 'pencil'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number] }
 /** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from
@@ -660,7 +662,7 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
     const { course } = table.race, there = course.locate(sink.x, sink.y, sink.z).sample, from = course.finishSample
     return chased(table, { skin: 'wave', quick: quick.bathroom, units: (((there - from) % course.n + course.n) % course.n + course.n) * table.per, soaks: 2, caught: 'Soaked!', unit: 'soaking', lost: 'The wave washed you away.', won: 'Down the plughole it goes!', clean: 'Down the plughole, and you’re still dry!' })
   },
-  'desk/boss': table => catBoss(table, { tangles: 3, laps: 4, soaks: 2 }),
+  'desk/boss': table => catBoss(table, { soaks: 2 }),
   'games/task': table => hockeyAfter(table, clearance(table, { clock: 40, stars: [5, 8, 12] }), 5),
   'games/boss': table => poolBoss(table),
   'living/task': table => carBand(table),
