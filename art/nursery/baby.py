@@ -395,8 +395,16 @@ def hand(side, k):
 # ------------------------------------------------------------------ the sleepsuit
 def suit():
     j = lambda name: JOINT[name][2]
-    blobs = [(Vector((-.004, 0, -.010)), (.088, .098, .072)), (Vector((-.016, 0, -.024)), (.084, .104, .062)), (Vector((.010, 0, .058)), (.089, .097, .072)), (Vector((.007, 0, .125)), (.081, .092, .072)),
-             (Vector((0, 0, .185)), (.068, .084, .062)), (Vector((-.002, 0, .226)), (.054, .076, .038)), (Vector((.002, 0, .254)), (.056, .057, .026))]
+    # Its trunk is one smooth pear, widest at the tummy: many rounds close together, so that none of them shows as a ring.
+    keys = ((-.010, -.004, .088, .098), (.058, .010, .089, .097), (.125, .007, .081, .092), (.185, 0, .068, .084), (.226, -.002, .055, .074))
+    blobs = [(Vector((-.016, 0, -.024)), (.084, .104, .062)), (Vector((.002, 0, .254)), (.056, .057, .026))]
+    for i in range(17):
+        z = -.010 + .236 * i / 16
+        k = max(n for n in range(len(keys) - 1) if keys[n][0] <= z + 1e-9)
+        t = (z - keys[k][0]) / (keys[k + 1][0] - keys[k][0])
+        t = t * t * (3 - 2 * t)
+        x, rx, ry = (keys[k][c] + (keys[k + 1][c] - keys[k][c]) * t for c in (1, 2, 3))
+        blobs.append((Vector((x, 0, z)), (rx, ry, .072 - .036 * max(0, (z - .15) / .076))))
     for side, k in (("L", 1), ("R", -1)):
         shoulder, elbow, wrist, hip, knee, ankle, toe = j("upperArm" + side), j("foreArm" + side), j("hand" + side), j("thigh" + side), j("shin" + side), j("foot" + side), JOINT["foot" + side][3]
         cuff = elbow.lerp(wrist, .50)
@@ -417,8 +425,8 @@ def suit():
                 along = (p - A) @ d
                 off = np.linalg.norm(p - A - along[:, None] * d, axis=1)
                 here = np.exp(-(((along - joint_at * long) / (r * .75)) ** 2)) * (off < r)
-                m += here * .0026 * np.sin(along * 215 + 5 * np.sin(p[:, 1] * 60 + p[:, 2] * 45) + joint_at * 2) * (.55 + .45 * np.sin(p[:, 0] * 70 + p[:, 2] * 40))
-        m += .0034 * wander(p, 24, 2) + .0018 * wander(p, 60, 7)
+                m += here * .0011 * np.sin(along * 215 + 5 * np.sin(p[:, 1] * 60 + p[:, 2] * 45) + joint_at * 2) * (.55 + .45 * np.sin(p[:, 0] * 70 + p[:, 2] * 40))
+        m += .0016 * wander(p, 24, 2) + .0010 * wander(p, 60, 7)
         # The nappy under it, and the crease where each leg starts.
         m += .0055 * np.exp(-((p[:, 2] + .020) / .040) ** 2) * (np.hypot(p[:, 0], p[:, 1]) < .13)
         # A seam down the front with a flap over it.
