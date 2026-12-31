@@ -1,5 +1,7 @@
 // Draws an event's own road (paving.ts) in one piece: a bed with the grain of a road and a worn line down its middle, a painted line
 // down an edge, kerbs in red and white with a sloped face, arrowheads painted on it and a chequered line where the car starts.
+import { rowMesh, rowThings } from './row-things.ts'
+import type { RowThing } from './row-things.ts'
 import { ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import type { Paving, Strip } from './paving.ts'
@@ -109,29 +111,24 @@ export function roadView(app: AppBase, metres: number) {
     pen.fillStyle = fade
     pen.fillRect(0, 0, 64, 16)
   }, tint, 64, 16)
-  /** What stands in a row where a car cannot cross: what each is made from, and how long, high and wide in units. */
-  const shapes = {
-    block: ['box', 20, 20, 20], ball: ['sphere', 21, 21, 21], cup: ['cylinder', 20, 17, 20], brick: ['box', 28, 12, 15], tin: ['cylinder', 18, 23, 18], bottle: ['cylinder', 13, 31, 13],
-    carton: ['box', 16, 27, 14], stone: ['sphere', 25, 14, 19], pot: ['cone', 21, 19, 21], log: ['box', 34, 10, 11],
-  } as const
-  type Look = { /** The line on the floor and on what stands on it, and its width in units. */ tape: [string, string]; wide: number; arrow: [string, string]; /** Painted or scratched, not stuck down. */ drawn?: boolean; row: (keyof typeof shapes)[]; toys: string[] }
+  type Look = { /** The line on the floor and on what stands on it, and its width in units. */ tape: [string, string]; wide: number; arrow: [string, string]; /** Painted or scratched, not stuck down. */ drawn?: boolean; row: RowThing[]; toys: string[] }
   const looks: Record<string, Look> = {
     // art/nursery/tape.py: raspberry on the boards and cream on the furniture, arrows in teal and in yellow. Toys in a row.
-    nursery: { tape: ['#d4587a', '#fbf3e2'], wide: 6.5, arrow: ['#1f8f8a', '#f4c23c'], row: ['block', 'ball', 'cup', 'brick'], toys: ['#e58f86', '#8fb6dc', '#f0cf78', '#97c9a5', '#f4efe4', '#e3a9c9', '#7fc2bd'] },
+    nursery: { tape: ['#d4587a', '#fbf3e2'], wide: 6.5, arrow: ['#1f8f8a', '#f4c23c'], row: ['cube', 'ball', 'rings', 'book', 'drum', 'duck', 'top', 'crayon', 'brick'], toys: ['#e58f86', '#8fb6dc', '#f0cf78', '#97c9a5', '#f4efe4', '#e3a9c9', '#7fc2bd'] },
     // art/bathroom: aqua tape and coral arrows, and toiletries in a row.
-    bathroom: { tape: ['#1aa0d2', '#1aa0d2'], wide: 7.5, arrow: ['#ff6a4c', '#ff6a4c'], row: ['bottle', 'tin', 'brick', 'bottle', 'ball'], toys: ['#3f9fab', '#ee7a62', '#f6c445', '#f3f1ea', '#3b5f8a', '#7fb87a', '#b39ad8', '#f4b3bd', '#62bfe0'] },
+    bathroom: { tape: ['#1aa0d2', '#1aa0d2'], wide: 7.5, arrow: ['#ff6a4c', '#ff6a4c'], row: ['bottle', 'pot', 'soap', 'bottle', 'bomb'], toys: ['#3f9fab', '#ee7a62', '#f6c445', '#f3f1ea', '#3b5f8a', '#7fb87a', '#b39ad8', '#f4b3bd', '#62bfe0'] },
     // art/kitchen: teal on stone and tiles, cream on wood, tomato arrows; tins, packets and fruit.
-    kitchen: { tape: ['#1f6f78', '#f1e6cb'], wide: 6.5, arrow: ['#d5402a', '#d5402a'], row: ['tin', 'carton', 'ball', 'cup', 'tin'], toys: ['#d5402a', '#e8b23a', '#7fa650', '#f1e6cb', '#e87d28', '#b8c4cc', '#8a4b2a'] },
+    kitchen: { tape: ['#1f6f78', '#f1e6cb'], wide: 6.5, arrow: ['#d5402a', '#d5402a'], row: ['tin', 'packet', 'fruit', 'jar', 'carton'], toys: ['#d5402a', '#e8b23a', '#7fa650', '#f1e6cb', '#e87d28', '#b8c4cc', '#8a4b2a'] },
     // art/supermarket/marks.py: yellow gangway tape, white higher up, blue arrows and red ones; tins and cartons off the shelves.
-    supermarket: { tape: ['#f7d417', '#f6f1e4'], wide: 6.5, arrow: ['#1f5fae', '#d5402a'], row: ['tin', 'carton', 'tin', 'brick'], toys: ['#d5402a', '#1f5fae', '#f7d417', '#3f9a5a', '#f6f1e4', '#e87d28', '#7a4fa0'] },
+    supermarket: { tape: ['#f7d417', '#f6f1e4'], wide: 6.5, arrow: ['#1f5fae', '#d5402a'], row: ['tin', 'carton', 'packet', 'jar'], toys: ['#d5402a', '#1f5fae', '#f7d417', '#3f9a5a', '#f6f1e4', '#e87d28', '#7a4fa0'] },
     // The Garage Shed's road is masking tape; paint tins, offcuts and jars along it.
-    garage: { tape: ['#e6d6a6', '#e6d6a6'], wide: 7, arrow: ['#e6d6a6', '#e6d6a6'], row: ['tin', 'block', 'log', 'cup', 'brick'], toys: ['#c9a36b', '#8e949b', '#d9722e', '#3d6a9c', '#c9c2b2', '#b33a2e', '#a37c4c'] },
+    garage: { tape: ['#e6d6a6', '#e6d6a6'], wide: 7, arrow: ['#e6d6a6', '#e6d6a6'], row: ['paint', 'offcut', 'jar', 'pipe'], toys: ['#c9a36b', '#8e949b', '#d9722e', '#3d6a9c', '#c9c2b2', '#b33a2e', '#a37c4c'] },
     // art/garden: pitch paint on the grass and chalk on the patio, white; stones, flower pots and bits of wood.
-    garden: { tape: ['#fbfaf2', '#fbfaf2'], wide: 8.5, arrow: ['#fbfaf2', '#fbfaf2'], drawn: true, row: ['stone', 'pot', 'stone', 'log'], toys: ['#cfc4b0', '#b3a48c', '#8d7a66', '#c0714a', '#6b4a33', '#a9a39a'] },
+    garden: { tape: ['#fbfaf2', '#fbfaf2'], wide: 8.5, arrow: ['#fbfaf2', '#fbfaf2'], drawn: true, row: ['stone', 'flowerpot', 'stone', 'log'], toys: ['#cfc4b0', '#b3a48c', '#8d7a66', '#c0714a', '#6b4a33', '#a9a39a'] },
     // art/beach: a line drawn in the sand with a stick, and chalk on the boards; pebbles and driftwood.
-    beach: { tape: ['#7b6240', '#f4efe2'], wide: 8, arrow: ['#7b6240', '#f4efe2'], drawn: true, row: ['stone', 'stone', 'log', 'stone'], toys: ['#b9b3a8', '#8f8a84', '#d9d2c2', '#6f6a66', '#c9b08a', '#e8ded0'] },
+    beach: { tape: ['#7b6240', '#f4efe2'], wide: 8, arrow: ['#7b6240', '#f4efe2'], drawn: true, row: ['pebble', 'pebble', 'driftwood', 'pebble'], toys: ['#b9b3a8', '#8f8a84', '#d9d2c2', '#6f6a66', '#c9b08a', '#e8ded0'] },
   }
-  const toySkin = (tint: string) => skin('toy' + tint, material => { const c = new Color().fromString(tint); Object.assign(material, { diffuse: c, emissive: new Color(c.r * .3, c.g * .3, c.b * .3), gloss: .45 }) })
+  const rowSkin = () => skin('row', material => { Object.assign(material, { diffuse: new Color(1, 1, 1), diffuseVertexColor: true, emissive: new Color(.3, .3, .3), emissiveVertexColor: true, gloss: .4 }) })
   function buildTaped(paving: Paving, look: (typeof looks)[string]) {
     const node = new Entity('Road', app)
     const add = (made: Mesh, material: StandardMaterial) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: false, receiveShadows: false }); node.addChild(part) }
@@ -164,24 +161,20 @@ export function roadView(app: AppBase, metres: number) {
     }
     for (const { x, y, z, heading, climb, wide } of paving.arrows) add(decal(x, y, z + .3, heading, climb, wide * 1.05, wide * .95), tapeArrowSkin(look.arrow[Number(z > 6)]))
     for (const { x, y, z, heading, wide } of paving.starts) add(decal(x, y, z + .3, heading + Math.PI / 2, 0, wide, 9), (look.drawn ? strokeSkin : tapeSkin)(look.arrow[0]))
-    // Where a car cannot cross: toys in a row, as along the race's road. Blocks, balls, stacking cups and bricks, no two neighbours alike.
-    let toy = 0
+    // Where a car cannot cross: that room's things in a row, as along the race's road, no two neighbours alike (row-things.ts).
+    const row: Parameters<typeof rowMesh>[2] = []
     for (const { a, b, along } of paving.kerbs) {
       let next = along[0] + 10
       for (let i = 1; i < a.length; i++) {
         while (next <= along[i]) {
-          const k = (next - along[i - 1]) / Math.max(1e-6, along[i] - along[i - 1]), at = [0, 1, 2].map(axis => ((a[i - 1][axis] + b[i - 1][axis]) * (1 - k) + (a[i][axis] + b[i][axis]) * k) / 2)
-          const [made, ...size] = shapes[look.row[(toy + Math.floor(chance(toy) * 2)) % look.row.length]], part = new Entity('Toy', app), turn = size[0] > size[2] * 1.5 ? Math.atan2(a[i][1] - a[i - 1][1], a[i][0] - a[i - 1][0]) * -180 / Math.PI + (chance(toy + .4) - .5) * 24 : chance(toy + .4) * 90
-          part.addComponent('render', { type: made, material: toySkin(look.toys[(toy * 3 + Math.floor(chance(toy + .9) * 3)) % look.toys.length]), castShadows: toy % 2 === 0, receiveShadows: false })
-          part.setLocalScale(size[0] * metres, size[1] * metres, size[2] * metres)
-          part.setLocalPosition(at[0] * metres, (at[2] + size[1] / 2) * metres, at[1] * metres)
-          part.setLocalEulerAngles(0, turn, 0)
-          node.addChild(part)
-          toy++
-          next += 25 + 7 * chance(toy + .6)
+          const toy = row.length, k = (next - along[i - 1]) / Math.max(1e-6, along[i] - along[i - 1]), at = [0, 1, 2].map(axis => ((a[i - 1][axis] + b[i - 1][axis]) * (1 - k) + (a[i][axis] + b[i][axis]) * k) / 2)
+          const kind = look.row[(toy + Math.floor(chance(toy) * 2)) % look.row.length], first = (toy * 3 + Math.floor(chance(toy + .9) * 3)) % look.toys.length
+          row.push({ kind, at: [at[0] * metres, at[2] * metres, at[1] * metres], turn: Math.atan2(a[i][1] - a[i - 1][1], a[i][0] - a[i - 1][0]) + (chance(toy + .4) - .5) * (rowThings[kind][0].size[0] > rowThings[kind][0].size[2] * 1.3 ? .5 : 3), colours: look.toys.map((_, n) => look.toys[(first + n * 2) % look.toys.length]) })
+          next += 27 + 7 * chance(toy + 1.6)
         }
       }
     }
+    if (row.length) { const part = new Entity('Row', app); part.addComponent('render', { meshInstances: [new MeshInstance(rowMesh(app.graphicsDevice, metres, row), rowSkin())], castShadows: true, receiveShadows: false }); node.addChild(part) }
     root.addChild(node)
     return node
   }
