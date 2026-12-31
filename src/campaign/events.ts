@@ -73,7 +73,7 @@ export const rules = {
   /** How near a car's middle has to come to a thing to collect it, in units, and what that gives the boost meter. */
   reach: 34, charge: .25,
   /** Bubble trouble: s to pop them in, how many there are, and how many earn one, two and three stars. */
-  bubbles: { what: 'bubble', clock: 80, count: 16, stars: [10, 13, 16], offs: [-56, 50, -24, 56, -50] } as Collect,
+  bubbles: { what: 'bubble', clock: 40, count: 16, stars: [10, 13, 16], offs: [-56, 50, -24, 56, -50] } as Collect,
   /** The paper round: the pieces of a photo of last summer (torn-photo.ts). They ride the paper to the shredder (paper-feed.ts), so `clock` is only the longest it can last. */
   photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [] } as Collect,
   /** The shopping list. */

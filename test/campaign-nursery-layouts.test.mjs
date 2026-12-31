@@ -50,7 +50,7 @@ test('bubble trouble on its own road: the driver pops every bubble with time to 
   for (const seed of [1, 2, 3, 4]) {
     const good = play({}, seed), lazy = play({ careless: true }, seed)
     assert.deepEqual([good.result.stars, good.taken], [3, rules.bubbles.count], 'seed ' + seed)
-    assert.ok(good.clock > rules.bubbles.clock / 2, good.clock.toFixed(1) + ' s left')
+    assert.ok(good.clock > rules.bubbles.clock / 4, good.clock.toFixed(1) + ' s left')
     assert.ok(lazy.result.stars === 0 && lazy.taken < rules.bubbles.stars[0], 'seed ' + seed + ': ' + lazy.taken)
   }
   // A slower driver has it too.
