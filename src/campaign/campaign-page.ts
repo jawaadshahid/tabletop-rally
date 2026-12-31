@@ -38,7 +38,7 @@ import type { EventId, Room } from './house.ts'
 import { campaignEvent, collecting, rules } from './events.ts'
 import type { BuiltRoom, CampaignEvent } from './events.ts'
 import { crew } from './more-strips.ts'
-import { leaning, roomView } from './room-view.ts'
+import { leaning, roomView, showRaceRoad } from './room-view.ts'
 import type { HostedRoom } from './room-view.ts'
 import { thingView } from './thing-view.ts'
 import { drivingHands } from './hands.ts'
@@ -280,7 +280,7 @@ async function build() {
 }
 function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], setCar: (i: number, car: ReturnType<typeof savedCar>) => Promise<void>, kind: 'bubble' | 'star', more: T) {
   carMenu(savedCar(), car => setCar(0, car))
-  return { ...more, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawWeights: undefined, drawHoney: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
+  return { ...more, app, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawWeights: undefined, drawHoney: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
 }
 let built: ReturnType<typeof build> | undefined
 const stage = () => built ??= build().catch(error => { built = undefined; throw error })
@@ -429,6 +429,7 @@ async function play(event: EventId, again = false) {
   const collect = event === 'task' ? collecting(room) : undefined, note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
   others.forEach((car, i) => hosted?.setCar(i + 1, car))
   hosted?.begin(game)
+  if (!hosted && 'app' in ready) showRaceRoad(ready.app, room, !game.own)
   const drive = demo ? campaignPilot(game, { careless: demo === 'careless' }) : undefined
   nowPlaying(room + '/' + event)
   pause.during({ leave: card, again: () => void play(event, true) }, 'Leave this event')

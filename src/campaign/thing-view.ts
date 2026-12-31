@@ -45,6 +45,8 @@ const models: Partial<Record<ThingKind, Part[]>> = {
   stapler: [{ shape: 'box', colour: 0x2b3038, size: [86, 9, 26], at: [0, 4.5, 0] }, { shape: 'box', colour: 0xd3222c, size: [84, 11, 22], at: [0, 16, 0] }, { shape: 'box', colour: 0xc3ccd6, size: [22, 6, 23], at: [-30, 10, 0] }],
   rubber: [{ shape: 'box', colour: 0xf08aa0, size: [24, 15, 20], at: [-5, 7.5, 0] }, { shape: 'box', colour: 0x4a78c8, size: [10, 15.4, 20.4], at: [12, 7.5, 0] }],
   hazard: [{ shape: 'box', colour: 0xff3a2a, size: [1, 1, 1], opacity: .85, flat: true }], shred: [{ shape: 'box', colour: 0xff9809, size: [1, 1, 1], flat: true }], strip: [{ shape: 'box', colour: 0xfffaf0, size: [1, 1, 1], flat: true }],
+  bed: [{ shape: 'box', colour: 0x343a44, size: [1, 1, 1], flat: true }], bedPale: [{ shape: 'box', colour: 0xd9d2c3, size: [1, 1, 1], flat: true }], bedSand: [{ shape: 'box', colour: 0xa98a5c, size: [1, 1, 1], flat: true }],
+  kerbRed: [{ shape: 'box', colour: 0xd5392f, size: [1, 1, 1] }], kerbWhite: [{ shape: 'box', colour: 0xf4efe4, size: [1, 1, 1] }],
   lane: [{ shape: 'box', colour: 0xffd23d, size: [1, 1, 1], opacity: .92, flat: true }], grid: [{ shape: 'box', colour: 0xffffff, size: [1, 1, 1], opacity: .9, flat: true }],
 }
 const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], dig: [0xffe34d, .95], pounce: [0xff3a2a, .9], ghost: [0xffffff, .9], pot: [0xffd23d, .95],

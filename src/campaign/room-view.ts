@@ -34,6 +34,14 @@ export function leaning() {
   }
 }
 
+/** What each room's model marks its race's road with: tape, paint, lines drawn in the sand. */
+const roadMarks: Partial<Record<string, string[]>> = { beach: ['drawn', 'chalk'], garden: ['paint', 'chalk'], garage: ['Masking tape'] }
+/** The tape and arrows on a room's floor mark the road of its race. An event on a road of its own (layouts.ts) is drawn without them. */
+export function showRaceRoad(app: { root: { findComponents(kind: string): unknown[] } }, room: string, shown: boolean) {
+  const marks = roadMarks[room] ?? ['tape']
+  for (const render of app.root.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) if (marks.includes(instance.material?.name ?? '')) instance.visible = shown
+}
+
 export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, first: GarageCarModel[]) {
   // The renderer reads this again whenever a car changes.
   const colours = first.map(car => car.tint), models = first.map(car => garageCars.findIndex(({ id }) => id === car.id)), painted = [...models]
@@ -58,8 +66,7 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
     begin(game: CampaignEvent) {
       round++
       note(game)
-      // The tape and arrows on a room's floor mark the road of its race. An event on a road of its own (layouts.ts) is drawn without them.
-      for (const render of app.root.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) if (instance.material?.name === 'tape') instance.visible = !game.own
+      showRaceRoad(app, room, !game.own)
     },
     /** `part` is how far this picture is from the last step but one to the last. `jolt` is how far the picture is knocked aside this
      *  instant, in units, when something has hit the car. */

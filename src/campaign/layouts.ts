@@ -78,18 +78,38 @@ export type Layout = {
 /** A room's task and boss on roads of their own, where it has them (layouts/). Each is made anew for every try. */
 export type RoomLayouts = { task?: (seed: number) => Layout; boss?: (seed: number) => Layout }
 
+/** How a road that an event lays for itself is drawn (thing-view.ts): `bed` is what it is made of, and `kerb` whether it has a low
+ *  wall down each side that a car cannot cross, red and white. Without `bed` it is two lines of tape and nothing between them. */
+export type RoadLook = { bed?: 'bed' | 'bedPale' | 'bedSand'; kerb?: boolean | ((point: number, side: -1 | 1) => boolean); arrows?: boolean }
+const kerbHigh = 13, kerbThick = 5
 /** A road of an event's own on a room's floor, or over whatever these corners stand on: through them and back to the first, `half` wide
- *  either side, with a line of tape down each edge and one across where the car starts. `from` is how far round the start is, 0 to 1.
- *  It has no checkpoints. Everything else in the room stays as it is, so the corners have to go round it (test with a driver). */
-export function floorRoute(track: GarageTrack, corners: readonly Corner[], { half = 70, from = 0, more = [] as Thing[], colliders = [] as GarageCollider[], surfaces = [] as GarageSurfaceGroup[] } = {}): Layout {
-  const points = road(corners), n = points.length, at = Math.round(from * n) % n, start = points[at], next = points[(at + 1) % n], heading = Math.atan2(next[1] - start[1], next[0] - start[0])
-  const things: Thing[] = [...more]
+ *  either side. It is drawn as a road: its bed, a line down each edge, arrows the way it goes, a line across where the car starts, and
+ *  kerbs where `look.kerb` says. `from` is how far round the start is, 0 to 1. It has no checkpoints. Everything else in the room stays
+ *  as it is, so the corners have to go round it or over it (test with a driver). The race's own tape and arrows are not drawn
+ *  (room-view.ts). */
+export function floorRoute(track: GarageTrack, corners: readonly Corner[], { half = 70, from = 0, more = [] as Thing[], colliders = [] as GarageCollider[], surfaces = [] as GarageSurfaceGroup[], look = { bed: 'bed', arrows: true } as RoadLook, lift = 0, ground = undefined as ((x: number, y: number) => number) | undefined } = {}): Layout {
+  // `ground` says how high the room stands at a place, for a road over ground that is not level.
+  const points = ground ? road(corners).map(([x, y]): [number, number, number] => [x, y, Math.round(ground(x, y) * 100) / 100]) : road(corners), n = points.length, at = Math.round(from * n) % n, start = points[at], next = points[(at + 1) % n], heading = Math.atan2(next[1] - start[1], next[0] - start[0])
+  const things: Thing[] = [...more], walls: GarageCollider[] = []
+  const kerbed = (i: number, side: -1 | 1) => typeof look.kerb === 'function' ? look.kerb(i, side) : !!look.kerb
   for (let i = 0; i < n; i += 2) {
-    const a = points[i], b = points[(i + 2) % n], long = Math.hypot(b[0] - a[0], b[1] - a[1]), way = Math.atan2(b[1] - a[1], b[0] - a[0])
-    for (const side of [-1, 1]) things.push({ kind: 'lane', x: (a[0] + b[0]) / 2 - Math.sin(way) * half * side, y: (a[1] + b[1]) / 2 + Math.cos(way) * half * side, z: (a[2] + b[2]) / 2 + .7, heading: way, tilt: -Math.atan2(b[2] - a[2], long), size: [long + 3, 5, .8] })
+    const a = points[i], b = points[(i + 2) % n], long = Math.hypot(b[0] - a[0], b[1] - a[1]), way = Math.atan2(b[1] - a[1], b[0] - a[0]), tilt = -Math.atan2(b[2] - a[2], long)
+    // `lift` is for ground that is drawn higher than it is driven on, such as rippled sand.
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = (a[2] + b[2]) / 2 + lift
+    if (look.bed) things.push({ kind: look.bed, x, y, z: z + .35, heading: way, tilt, size: [long + 34, half * 2, .5] })
+    for (const side of [-1, 1] as const) {
+      const ex = x - Math.sin(way) * half * side, ey = y + Math.cos(way) * half * side
+      if (kerbed(i, side)) {
+        const out = half + kerbThick, kx = x - Math.sin(way) * out * side, ky = y + Math.cos(way) * out * side
+        things.push({ kind: i % 4 ? 'kerbWhite' : 'kerbRed', x: kx, y: ky, z: z + kerbHigh / 2, heading: way, tilt, size: [long + 2, kerbThick * 2, kerbHigh] })
+        walls.push({ name: 'Edge block', x: kx, y: ky, z0: z - 2, z1: z + kerbHigh, halfX: long / 2 + 1, halfY: kerbThick, heading: way })
+      } else things.push({ kind: 'lane', x: ex, y: ey, z: z + .7, heading: way, tilt, size: [long + 3, 5, .8] })
+    }
+    // An arrowhead every so often, the way the road goes.
+    if (look.arrows && i % 16 === 8 && Math.abs(b[2] - a[2]) < 3) for (const side of [-1, 1]) things.push({ kind: 'grid', x: x - Math.sin(way) * 11 * side - Math.cos(way) * 8, y: y + Math.cos(way) * 11 * side - Math.sin(way) * 8, z: z + .75, heading: way - side * .7, size: [34, 6, .8] })
   }
   things.push({ kind: 'grid', x: start[0], y: start[1], z: start[2] + .8, heading: heading + Math.PI / 2, size: [half * 2, 9, .8] })
-  return { track: { ...track, points, start: { x: start[0], y: start[1], z: start[2], heading }, gates: [], halfWidth: half, surfaces: [...track.surfaces, ...surfaces], colliders: [...track.colliders, ...colliders] }, edges: points.map(() => half), things }
+  return { track: { ...track, points, start: { x: start[0], y: start[1], z: start[2], heading }, gates: [], halfWidth: half, surfaces: [...track.surfaces, ...surfaces], colliders: [...track.colliders, ...colliders, ...walls] }, edges: points.map(() => half), things }
 }
 
 // ---------------------------------------------------------------- the Study's paper round: a road of paper from the printer to the shredder
