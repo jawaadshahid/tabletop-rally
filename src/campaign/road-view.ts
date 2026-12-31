@@ -1,0 +1,135 @@
+// Draws an event's own road (paving.ts) in one piece: a bed with the grain of a road and a worn line down its middle, a painted line
+// down an edge, kerbs in red and white with a sloped face, arrowheads painted on it and a chequered line where the car starts.
+import { ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
+import type { AppBase } from 'playcanvas'
+import type { Paving, Strip } from './paving.ts'
+
+/** A number from 0 to 1 that is always the same for the same `i`. */
+const chance = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
+
+function picture(app: AppBase, name: string, wide: number, high: number, repeat: boolean, paint: (pen: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas')
+  canvas.width = wide
+  canvas.height = high
+  paint(canvas.getContext('2d')!)
+  const texture = new Texture(app.graphicsDevice, { name, width: wide, height: high, format: PIXELFORMAT_SRGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: repeat ? ADDRESS_REPEAT : ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, anisotropy: 4 })
+  texture.setSource(canvas)
+  return texture
+}
+/** The bed of a road, seen from above: along it is across the picture. */
+const beds = {
+  bed: { base: '#353a43', grain: ['#2a2e36', '#444a55', '#3b4049'], edge: 'rgba(12,14,18,.5)', worn: 'rgba(255,255,255,.07)', dash: 'rgba(240,238,228,.5)' },
+  bedPale: { base: '#d6cebd', grain: ['#c6bda9', '#e3dccd', '#cfc6b3'], edge: 'rgba(90,76,52,.35)', worn: 'rgba(255,255,255,.14)', dash: 'rgba(120,104,80,.45)' },
+  bedSand: { base: '#a88a5d', grain: ['#96784e', '#b99a6c', '#a08256'], edge: 'rgba(70,50,24,.4)', worn: 'rgba(60,42,20,.16)', dash: '' },
+}
+function bedPicture(app: AppBase, kind: keyof typeof beds) {
+  const { base, grain, edge, worn, dash } = beds[kind], wide = 256, high = 128
+  return picture(app, 'Road ' + kind, wide, high, true, pen => {
+    pen.fillStyle = base
+    pen.fillRect(0, 0, wide, high)
+    for (let i = 0; i < 1500; i++) { pen.fillStyle = grain[i % 3]; pen.globalAlpha = .25 + .5 * chance(i); const r = .6 + 1.6 * chance(i + .3); pen.fillRect(chance(i + .1) * wide, chance(i + .2) * high, r, r) }
+    pen.globalAlpha = 1
+    // Darker at its edges, where nothing drives, and two paler bands where the wheels go.
+    for (const top of [true, false]) { const shade = pen.createLinearGradient(0, top ? 0 : high, 0, top ? 16 : high - 16); shade.addColorStop(0, edge); shade.addColorStop(1, 'rgba(0,0,0,0)'); pen.fillStyle = shade; pen.fillRect(0, top ? 0 : high - 16, wide, 16) }
+    pen.fillStyle = worn
+    for (const y of [.3, .7]) pen.fillRect(0, high * y - 9, wide, 18)
+    // Sand has ruts in it; a floor's road has a broken line down the middle.
+    if (dash) { pen.fillStyle = dash; pen.fillRect(wide * .2, high / 2 - 2, wide * .6, 4) }
+    else { pen.fillStyle = 'rgba(60,42,20,.22)'; for (const y of [.3, .7]) for (let x = 0; x < wide; x += 8) pen.fillRect(x, high * y - 5 + 2 * chance(x + y), 4, 10) }
+  })
+}
+
+export function roadView(app: AppBase, metres: number) {
+  const root = new Entity('Campaign road', app)
+  app.root.addChild(root)
+  let shown: Paving | undefined
+  const made = new Map<Paving, Entity>(), skins = new Map<string, StandardMaterial>()
+  function skin(name: string, set: (material: StandardMaterial) => void) {
+    if (!skins.has(name)) { const material = new StandardMaterial(); material.useSkybox = false; set(material); material.update(); skins.set(name, material) }
+    return skins.get(name)!
+  }
+  const bedSkin = (kind: keyof typeof beds) => skin(kind, material => { material.diffuseMap = bedPicture(app, kind); material.gloss = .22; material.emissiveMap = material.diffuseMap; material.diffuse = new Color(.5, .5, .5); material.emissive = new Color(.85, .85, .85) })
+  const lineSkin = () => skin('line', material => Object.assign(material, { useLighting: false, diffuse: new Color(0, 0, 0), emissive: new Color(1, .82, .24) }))
+  const kerbSkin = () => skin('kerb', material => {
+    // Red and white by turns along it, with a darker foot.
+    material.diffuseMap = picture(app, 'Kerb', 64, 16, true, pen => { pen.fillStyle = '#d8372d'; pen.fillRect(0, 0, 32, 16); pen.fillStyle = '#f5f0e6'; pen.fillRect(32, 0, 32, 16); pen.fillStyle = 'rgba(0,0,0,.22)'; pen.fillRect(0, 13, 64, 3) })
+    material.gloss = .5
+    material.emissiveMap = material.diffuseMap
+    material.emissive = new Color(.3, .3, .3)
+  })
+  const paintSkin = (name: string, paint: (pen: CanvasRenderingContext2D) => void) => skin(name, material => {
+    const texture = picture(app, name, 128, 128, false, paint)
+    Object.assign(material, { useLighting: false, diffuse: new Color(0, 0, 0), emissive: new Color(1, 1, 1), emissiveMap: texture, opacityMap: texture, opacityMapChannel: 'a', blendType: BLEND_NORMAL, depthWrite: false })
+  })
+  const arrowSkin = () => paintSkin('arrow', pen => {
+    // Two arrowheads, one after the other: the front of the picture is its right.
+    pen.strokeStyle = 'rgba(255,255,255,.94)'
+    pen.lineWidth = 15
+    pen.lineJoin = pen.lineCap = 'round'
+    for (const x of [44, 92]) { pen.beginPath(); pen.moveTo(x - 26, 22); pen.lineTo(x + 18, 64); pen.lineTo(x - 26, 106); pen.stroke() }
+  })
+  const startSkin = () => paintSkin('start', pen => { for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { pen.fillStyle = (x + y) % 2 ? '#14171c' : '#f7f4ec'; pen.fillRect(x * 8, 32 + y * 32, 8, 32) } })
+
+  /** Unit positions to the scene's: along, up and across. */
+  const put = (spots: number[], [x, y, z]: number[]) => spots.push(x * metres, z * metres, y * metres)
+  function mesh(spots: number[], normals: number[], uvs: number[], indices: number[]) {
+    const made = new Mesh(app.graphicsDevice)
+    made.setPositions(spots)
+    made.setNormals(normals)
+    made.setUvs(0, uvs)
+    made.setIndices(indices)
+    made.update()
+    return made
+  }
+  /** A flat strip between its two edges; the picture goes once along every `every` units. */
+  function flat({ a, b, along }: Strip, every: number, up = 0) {
+    const spots: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+    a.forEach((left, i) => {
+      put(spots, [left[0], left[1], left[2] + up]); put(spots, [b[i][0], b[i][1], b[i][2] + up])
+      normals.push(0, 1, 0, 0, 1, 0)
+      uvs.push(along[i] / every, 0, along[i] / every, 1)
+      if (i) { const k = i * 2; indices.push(k - 2, k, k - 1, k - 1, k, k + 1, k - 2, k - 1, k, k - 1, k + 1, k) }
+    })
+    return mesh(spots, normals, uvs, indices)
+  }
+  /** A kerb: a sloped face to the road, a flat top and an upright back. */
+  function kerb({ a, b, along, high }: Paving['kerbs'][number]) {
+    const spots: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+    a.forEach((foot, i) => {
+      const back = b[i], dx = back[0] - foot[0], dy = back[1] - foot[1], l = Math.hypot(dx, dy) || 1, nx = dx / l, ny = dy / l, lip = [foot[0] + dx * .42, foot[1] + dy * .42, foot[2] + high]
+      // Six points across it, two to a face, so that each face has a normal of its own.
+      const across: [number[], number[], number][] = [[foot, [-nx * .7, -ny * .7, .7], .95], [lip, [-nx * .7, -ny * .7, .7], .5], [lip, [0, 0, 1], .5], [[back[0], back[1], back[2] + high], [0, 0, 1], .1], [[back[0], back[1], back[2] + high], [nx, ny, 0], .1], [back, [nx, ny, 0], .95]]
+      for (const [at, normal, v] of across) { put(spots, at); normals.push(normal[0], normal[2], normal[1]); uvs.push(along[i] / 87.2, v) }
+      if (i) for (const face of [0, 2, 4]) { const k = i * 6 + face, was = k - 6; indices.push(was, k, was + 1, was + 1, k, k + 1, was, was + 1, k, was + 1, k + 1, k) }
+    })
+    return mesh(spots, normals, uvs, indices)
+  }
+  /** A picture lying on the road, `long` by `wide`, its right-hand side the way `heading` goes. */
+  function decal(x: number, y: number, z: number, heading: number, climb: number, long: number, wide: number) {
+    const cos = Math.cos(heading), sin = Math.sin(heading), rise = Math.tan(climb), spots: number[] = []
+    for (const [u, v] of [[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]]) put(spots, [x + cos * u * long - sin * v * wide, y + sin * u * long + cos * v * wide, z + u * long * rise])
+    return mesh(spots, [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2])
+  }
+  function build(paving: Paving) {
+    const node = new Entity('Road', app)
+    const add = (made: Mesh, material: StandardMaterial, shadows: boolean, cast = false) => {
+      const part = new Entity('Road part', app)
+      part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: cast, receiveShadows: shadows })
+      node.addChild(part)
+    }
+    for (const bed of paving.beds) add(flat(bed, 260), bedSkin(bed.kind), true)
+    for (const line of paving.lines) add(flat(line, 100, .12), lineSkin(), false)
+    for (const each of paving.kerbs) add(kerb(each), kerbSkin(), true, true)
+    for (const { x, y, z, heading, climb, wide } of paving.arrows) add(decal(x, y, z + .25, heading, climb, wide * 1.15, wide), arrowSkin(), false)
+    for (const { x, y, z, heading, wide } of paving.starts) add(decal(x, y, z + .2, heading + Math.PI / 2, 0, wide, 44), startSkin(), false)
+    root.addChild(node)
+    return node
+  }
+  /** Show this road, or none. */
+  return (paving?: Paving) => {
+    if (paving === shown) return
+    if (shown) made.get(shown)!.enabled = false
+    shown = paving
+    if (paving) (made.get(paving) ?? made.set(paving, build(paving)).get(paving)!).enabled = true
+  }
+}

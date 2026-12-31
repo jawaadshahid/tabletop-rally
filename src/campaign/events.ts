@@ -1,5 +1,6 @@
 // The campaign's events, played on the phone itself: the race a room runs on the server (server/garage-race.ts) runs here, 120 steps
 // a second, with the campaign's rules over it. Each room has a race, a task and a boss. No drawing, so that a test can drive them.
+import { pave } from './paving.ts'
 import { aiDriver } from '../../server/ai-driver.ts'
 import { lightBooks } from '../garage/loose-books.ts'
 import { giant, giantRules } from './giant.ts'
@@ -398,7 +399,9 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   /** The next thing on the road to collect. */
   const next = () => pickups.filter(pickup => pickup.shown && !pickup.taken).map(pickup => ({ ...pickup, ahead: wrap(pickup.sample - me.sample + 6, n) })).sort((a, b) => a.ahead - b.ahead)[0] ?? rule?.goal?.()
   /** What the event has laid out in the room, and whatever of that moves. */
-  const laid = (): Thing[] => layout ? paper ? [...layout.things, ...paper.things()] : layout.things : none
+  // A room's own road is drawn in one piece (paving.ts); the Study's are paper and fences, and stay as they are.
+  const paved = routed ? pave(routed.track, routed.things) : undefined, own: Thing[] | undefined = paved && [...paved.rest, { kind: 'road', x: 0, y: 0, z: 0, heading: 0, road: paved.paving }]
+  const laid = (): Thing[] => layout ? paper ? [...layout.things, ...paper.things()] : own ?? layout.things : none
   return { get giant() { return awake }, room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far, done, laid, paper, /** Is it on a road of its own (layouts.ts)? */ own: !!layout }
 }
 export type CampaignEvent = ReturnType<typeof campaignEvent>

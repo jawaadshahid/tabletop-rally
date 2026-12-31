@@ -1,5 +1,6 @@
 // The rules of the campaign's tasks and bosses, room by room, over the race that events.ts runs. Each is given the race and the player's car,
 // is stepped 120 times a second, and says what is to be seen (`things` and `marks`, drawn by thing-view.ts) and how it went. No drawing.
+import type { Paving } from './paving.ts'
 import { bathroom } from '../bathroom/bathroom-course.ts'
 import type { bathroomHazards } from '../bathroom/hazards.ts'
 import { bedroom } from '../bedroom/bedroom-course.ts'
@@ -51,13 +52,13 @@ export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower
   /** On the paper as it runs into the shredder (paper-feed.ts): what is in the way, the stripes before the slot, and what is left of a car. */
   | 'stapler' | 'rubber' | 'hazard' | 'shred' | 'strip'
   /** The edge of a road that an event has laid for itself (layouts.ts), and the line it starts from. */
-  | 'lane' | 'grid' | 'bed' | 'bedPale' | 'bedSand' | 'kerbRed' | 'kerbWhite'
+  | 'lane' | 'grid' | 'bed' | 'bedPale' | 'bedSand' | 'kerbRed' | 'kerbWhite' | 'road'
   /** The Beach's own roads (layouts/beach.ts): a board of a duckboard walk and what it lies on, and a boulder. */
   | 'deck' | 'bearer' | 'boulder'
   /** The Kitchen's egg (egg.ts): on the car's roof, whole and with one crack and two, and broken on the road or fried in the pan. */
   | 'egg' | 'eggCracked' | 'eggCracked2' | 'yolk'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
-export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number] }
+export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number]; /** With kind 'road': an event's own road, drawn in one piece (road-view.ts). */ road?: Paving }
 /** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from
  *  `ahead` units in front of the wave to its tail, and `left` is how much of it there still is. The Beach's comes over all the low ground:
  *  `age` is s since it reached the car, `at`, less than nothing before; it stays for `lasts`, and leaves the places in `dry` alone. */

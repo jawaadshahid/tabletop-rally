@@ -120,7 +120,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   beach: {
     race: { name: 'Wish you were here', what: raceWords('beach'), tip: 'Beat Sandy. Ace is quicker still.' },
     task: { name: 'Shell trail', what: `Follow the shells round the whole beach before your time runs out. Each one gives you ${rules.shells.each} more seconds. Reach ${rules.shells.stars[0]} of ${rules.shells.count}.`, tip: 'The ring that beats is the next shell.' },
-    boss: { name: 'The tide', what: 'When the big wave comes, be up on something: the rocks, the sandcastle, the boards, the groyne, or a mound. Once round the beach. You can be washed off three times.', tip: 'No mound between the castle and the rocks: go as the wave goes.' },
+    boss: { name: 'The tide', what: 'When the big wave comes, be up on something: the rocks, the sandcastle, the boards, the groyne, or a mound. Once round the beach. You can be washed off three times.', tip: 'Get up high!' },
   },
 }
 const caughtOnce = 'you can be caught once more'

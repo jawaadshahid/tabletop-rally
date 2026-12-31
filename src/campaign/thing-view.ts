@@ -4,6 +4,7 @@ import { BLEND_NORMAL, Color, Entity, Mesh, MeshInstance, StandardMaterial, Toru
 import type { AppBase } from 'playcanvas'
 import type { Mark, Thing, ThingKind } from './rules.ts'
 import { lostNine } from './lost-nine.ts'
+import { roadView } from './road-view.ts'
 import { realMower } from './real-mower.ts'
 
 type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'hoop' | 'disc'
@@ -133,9 +134,11 @@ export function thingView(app: AppBase, metres: number) {
   }
   let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked = false, mowing = false, nine: Awaited<ReturnType<typeof lostNine>> | undefined, called = false, found = false
   const deg = 180 / Math.PI
+  const drawRoad = roadView(app, metres)
   return (things: readonly Thing[], marks: readonly Mark[], seconds: number) => {
     used.clear()
     mowing = found = false
+    drawRoad(things.find(thing => thing.kind === 'road')?.road)
     for (const { kind, x, y, z, heading, tilt = 0, size } of things) {
       if (kind === 'mower') {
         if (!asked) { asked = true; void realMower(app, metres).then(made => { mower = made }) }
