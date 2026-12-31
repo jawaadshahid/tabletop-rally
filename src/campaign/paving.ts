@@ -11,6 +11,8 @@ export type Strip = { a: Spot3[]; b: Spot3[]; along: number[] }
 export type Paving = {
   beds: (Strip & { kind: 'bed' | 'bedPale' | 'bedSand' })[]
   lines: Strip[]
+  /** Where the road is on something of the room's own and has no bed: a shade of one between its edges, that the room shows through. */
+  washes: Strip[]
   /** `a` is the foot of the kerb on the road's side and `b` its foot on the far side; `high` is how far it stands up. */
   kerbs: (Strip & { high: number })[]
   arrows: { x: number; y: number; z: number; heading: number; climb: number; wide: number }[]
@@ -87,9 +89,11 @@ export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[
     return found
   }
   const far = (run: number[]) => { let d = along[run[0]]; return run.map((i, k) => { if (k) { const a = points[run[k - 1]], b = points[i]; d += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) } return d }) }
-  const paving: Paving = { beds: [], lines: [], kerbs: [], arrows: [], starts }
+  const paving: Paving = { beds: [], lines: [], washes: [], kerbs: [], arrows: [], starts }
   for (const kind of ['bed', 'bedPale', 'bedSand'] as const) for (const run of runs(i => bed[i]?.kind === kind))
     paving.beds.push({ kind, a: run.map(i => edge(i, bed[i]!.half, bed[i]!.lift)), b: run.map(i => edge(i, -bed[i]!.half, bed[i]!.lift)), along: far(run) })
+  const sideOf = (i: number, side: 0 | 1) => line[side][i] ?? kerb[side][i], washed = (i: number) => !bed[i] && !!sideOf(i, 0) && !!sideOf(i, 1)
+  for (const run of runs(washed)) paving.washes.push({ a: run.map(i => edge(i, sideOf(i, 0)!.off, .45)), b: run.map(i => edge(i, sideOf(i, 1)!.off, .45)), along: far(run) })
   for (const side of [0, 1] as const) {
     for (const run of runs(i => !!line[side][i])) paving.lines.push({ a: run.map(i => edge(i, line[side][i]!.off + 2.6, line[side][i]!.lift)), b: run.map(i => edge(i, line[side][i]!.off - 2.6, line[side][i]!.lift)), along: far(run) })
     for (const run of runs(i => !!kerb[side][i])) {

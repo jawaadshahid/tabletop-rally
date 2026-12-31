@@ -61,6 +61,18 @@ export function roadView(app: AppBase, metres: number) {
     const texture = picture(app, name, 128, 128, false, paint)
     Object.assign(material, { useLighting: false, diffuse: new Color(0, 0, 0), emissive: new Color(1, 1, 1), emissiveMap: texture, opacityMap: texture, opacityMapChannel: 'a', blendType: BLEND_NORMAL, depthWrite: false })
   })
+  const washSkin = () => skin('wash', material => {
+    const texture = picture(app, 'Road wash', 256, 64, true, pen => {
+      pen.fillStyle = 'rgba(24,28,36,.42)'
+      pen.fillRect(0, 0, 256, 64)
+      pen.fillStyle = 'rgba(8,10,14,.3)'
+      pen.fillRect(0, 0, 256, 5)
+      pen.fillRect(0, 59, 256, 5)
+      pen.fillStyle = 'rgba(244,240,228,.5)'
+      pen.fillRect(51, 31, 154, 2)
+    })
+    Object.assign(material, { useLighting: false, diffuse: new Color(0, 0, 0), emissive: new Color(1, 1, 1), emissiveMap: texture, opacityMap: texture, opacityMapChannel: 'a', blendType: BLEND_NORMAL, depthWrite: false })
+  })
   const arrowSkin = () => paintSkin('arrow', pen => {
     // Two arrowheads, one after the other: the front of the picture is its right.
     pen.strokeStyle = 'rgba(255,255,255,.94)'
@@ -118,6 +130,7 @@ export function roadView(app: AppBase, metres: number) {
       node.addChild(part)
     }
     for (const bed of paving.beds) add(flat(bed, 260), bedSkin(bed.kind), true)
+    for (const wash of paving.washes) add(flat(wash, 260), washSkin(), false)
     for (const line of paving.lines) add(flat(line, 100, .12), lineSkin(), false)
     for (const each of paving.kerbs) add(kerb(each), kerbSkin(), true, true)
     for (const { x, y, z, heading, climb, wide } of paving.arrows) add(decal(x, y, z + .25, heading, climb, wide * 1.15, wide), arrowSkin(), false)

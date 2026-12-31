@@ -1,6 +1,6 @@
 // Draws what the campaign's rules put on the road (rules.ts): rings and cushions, and the trolley, the puck's goals and the rest. All of it
 // is out of plain boxes, balls and discs, to find out what is fun before anything is modelled.
-import { BLEND_NORMAL, Color, Entity, Mesh, MeshInstance, StandardMaterial, TorusGeometry, CylinderGeometry } from 'playcanvas'
+import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture, TorusGeometry, CylinderGeometry } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import type { Mark, Thing, ThingKind } from './rules.ts'
 import { lostNine } from './lost-nine.ts'
@@ -85,10 +85,39 @@ export function thingView(app: AppBase, metres: number) {
     }
     return skins.get(name)!
   }
+  /** Wood for a board: `long` is one that a car drives the length of, planks side by side; `cross` is one plank of a walk, lying across it. */
+  function wood(look: string) {
+    if (!skins.has('wood/' + look)) {
+      const long = look === 'long', wide = long ? 256 : 64, high = 128, canvas = document.createElement('canvas'), chance = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
+      canvas.width = wide
+      canvas.height = high
+      const pen = canvas.getContext('2d')!
+      pen.fillStyle = '#bd8e58'
+      pen.fillRect(0, 0, wide, high)
+      // Each plank a shade of its own, then the grain: along a long board, across a walk.
+      if (long) for (let k = 0; k < 4; k++) { pen.fillStyle = ['rgba(255,236,200,.1)', 'rgba(70,40,10,.1)', 'rgba(255,236,200,.04)', 'rgba(70,40,10,.16)'][k]; pen.fillRect(0, k * high / 4, wide, high / 4) }
+      for (let i = 0; i < 90; i++) {
+        pen.fillStyle = i % 3 ? 'rgba(96,60,24,.22)' : 'rgba(255,232,190,.2)'
+        if (long) pen.fillRect(chance(i) * wide, chance(i + .5) * high, 30 + 90 * chance(i + .2), 1)
+        else pen.fillRect(chance(i) * wide, chance(i + .5) * high, 1, 20 + 60 * chance(i + .2))
+      }
+      pen.fillStyle = 'rgba(52,30,10,.75)'
+      if (long) for (let k = 1; k < 4; k++) pen.fillRect(0, k * high / 4 - 1, wide, 2)
+      // Its edges are darker, so that one board shows against the next.
+      for (const [x, y, w, h] of long ? [[0, 0, wide, 3], [0, high - 3, wide, 3], [0, 0, 2, high], [wide - 2, 0, 2, high]] : [[0, 0, 5, high], [wide - 5, 0, 5, high], [0, 0, wide, 2], [0, high - 2, wide, 2]]) { pen.fillStyle = 'rgba(52,30,10,.5)'; pen.fillRect(x, y, w, h) }
+      const texture = new Texture(app.graphicsDevice, { name: 'Board ' + look, width: wide, height: high, format: PIXELFORMAT_SRGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, anisotropy: 4 })
+      texture.setSource(canvas)
+      const material = new StandardMaterial()
+      Object.assign(material, { diffuseMap: texture, emissiveMap: texture, emissive: new Color(.3, .3, .3), gloss: .3, useSkybox: false })
+      material.update()
+      skins.set('wood/' + look, material)
+    }
+    return skins.get('wood/' + look)!
+  }
   let hoop: Mesh | undefined, disc: Mesh | undefined
   const root = new Entity('Campaign things', app), pools = new Map<string, Entity[]>()
   app.root.addChild(root)
-  function part(on: Entity, { shape, colour, size, at = [0, 0, 0], turn = [0, 0, 0], opacity, flat }: Part, shadows = false, lit = 0) {
+  function part(on: Entity, { shape, colour, size, at = [0, 0, 0], turn = [0, 0, 0], opacity, flat }: Part, shadows = false, lit = 0, grain = '') {
     const node = new Entity(shape, app)
     // A shadow means drawing it again for the sun.
     if (shape === 'hoop') {
@@ -99,7 +128,7 @@ export function thingView(app: AppBase, metres: number) {
       // Nor is its own cylinder round enough to lie under everything on the road.
       disc ??= Mesh.fromGeometry(app.graphicsDevice, new CylinderGeometry({ radius: .5, height: 1, heightSegments: 1, capSegments: 56 }))
       node.addComponent('render', { meshInstances: [new MeshInstance(disc, skin(colour, opacity, flat, lit))], castShadows: false, receiveShadows: false })
-    } else node.addComponent('render', { type: shape, material: skin(colour, opacity, flat, lit), castShadows: shadows, receiveShadows: false })
+    } else node.addComponent('render', { type: shape, material: grain ? wood(grain) : skin(colour, opacity, flat, lit), castShadows: shadows, receiveShadows: !!grain })
     node.setLocalScale(size[0] * metres, size[1] * metres, size[2] * metres)
     node.setLocalPosition(at[0] * metres, at[1] * metres, at[2] * metres)
     node.setLocalEulerAngles(...turn)
@@ -122,7 +151,7 @@ export function thingView(app: AppBase, metres: number) {
       return node
     }
     const simple = models[what as ThingKind]!
-    simple.forEach((each, i) => { const made = part(node, each, i === 0 && !each.opacity && !each.flat, toys.has(what) ? .34 : 0); if (simple.length === 1 && each.size[0] === 1) made.setLocalScale(1, 1, 1) })
+    simple.forEach((each, i) => { const made = part(node, each, i === 0 && !each.opacity && !each.flat, toys.has(what) ? .34 : 0, what === 'plank' ? tone : ''); if (simple.length === 1 && each.size[0] === 1) made.setLocalScale(1, 1, 1) })
     return node
   }
   /** The next one of its kind that is not in use. */
@@ -153,7 +182,8 @@ export function thingView(app: AppBase, metres: number) {
         continue
       }
       if (!models[kind]) continue
-      const node = take(kind)
+      // A board is wood: planks side by side if a car drives the length of it, one plank if it lies across the way. A post is plain.
+      const node = take(kind === 'plank' && size ? size[0] > size[1] * 2.5 ? 'plank:long' : size[2] > size[0] ? kind : 'plank:cross' : kind)
       node.enabled = true
       node.setLocalPosition(x * metres, z * metres, y * metres)
       node.setLocalEulerAngles(0, -heading * deg, 0)
