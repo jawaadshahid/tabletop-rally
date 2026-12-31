@@ -2,8 +2,8 @@
 import { BoundingBox, CULLFACE_NONE, Color, Entity, GraphNode, Mat4, Mesh, MeshInstance, SEMANTIC_BLENDINDICES, SEMANTIC_BLENDWEIGHT, Skin, SkinInstance, StandardMaterial, TYPE_FLOAT32, TYPE_UINT8, Vec3 } from 'playcanvas'
 import type { Application } from 'playcanvas'
 import type { BabyLife, BabySpec } from './baby.ts'
-import { babyRig, boneNames, restAt } from './baby-rig.ts'
-import type { Holding } from './baby-rig.ts'
+import { about, add, babyRig, boneNames, mul, restAt, turned } from './baby-rig.ts'
+import type { Holding, V } from './baby-rig.ts'
 
 type Look = { look: 'suit' | 'skin' | 'eye'; corners: number; indices: number; low: [number, number, number]; size: number }
 const metre = 545
@@ -93,13 +93,16 @@ export function babyModel(app: Application, file: ArrayBuffer, knit: StandardMat
   }
   let rig: ReturnType<typeof babyRig> | undefined, whose: BabyLife | undefined, thin = 0, drawnAt = 0
   /** `faint` is how see-through it should be, 0 to 1, when a car is behind or under it. */
-  function draw(spec: BabySpec, life: BabyLife, time: number, watching: Holding, holding: Holding | undefined, faint: number, lift = 0) {
+  /** `tip` tips all of it head down, by so many radians, about a spot under its middle (units) and across the way it faces: for the campaign's baby, going over the side of its crib. */
+  function draw(spec: BabySpec, life: BabyLife, time: number, watching: Holding, holding: Holding | undefined, faint: number, lift = 0, tip?: { by: number; x: number; y: number; z: number; heading: number }) {
     if (!rig || whose !== life) { rig = babyRig(spec, life); whose = life }
     const now = performance.now(), { at, turn } = rig.at(time, watching, holding)
     root.setPosition((spec.pen.x0 + spec.pen.x1) / 2 / metre, spec.floor / metre, (spec.pen.y0 + spec.pen.y1) / 2 / metre)
+    // The joints are given with y the other way round from the room's.
+    const over = tip?.by ? about([Math.sin(tip.heading), Math.cos(tip.heading), 0], tip.by) : undefined, hub: V = tip ? [tip.x / metre, -tip.y / metre, tip.z / metre] : [0, 0, 0]
     for (let i = 0; i < bones.length; i++) {
-      bones[i].setPosition(at[i][0], at[i][2] + lift, -at[i][1])
-      const [x, y, z, w] = turn[i]
+      const spot = over ? add(hub, turned(over, add(at[i], hub, -1))) : at[i], [x, y, z, w] = over ? mul(over, turn[i]) : turn[i]
+      bones[i].setPosition(spot[0], spot[2] + lift, -spot[1])
       bones[i].setRotation(x, z, -y, w)
     }
     const step = Math.min(1, (now - drawnAt) / 200)

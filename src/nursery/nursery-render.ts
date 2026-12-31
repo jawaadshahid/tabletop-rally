@@ -49,7 +49,7 @@ export type NurseryPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' 
 /** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
 export type NurseryDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number }
   /** For the campaign: a baby out of its crib, how far down the crib's front is (0 to 1), and a camera of its own for a scene, in game units. */
-  loose?: { spec: BabySpec; life: BabyLife; time: number; lift: number; dummy: boolean; place: { x: number; y: number; heading: number } }
+  loose?: { spec: BabySpec; life: BabyLife; time: number; lift: number; dummy: boolean; place: { x: number; y: number; heading: number }; /** Radians it is tipped head down, going over an edge. */ tip?: number; /** In a scene of its own it is never drawn thin to show a car behind it. */ solid?: boolean }
   side?: number; shot?: { from: readonly number[]; at: readonly number[]; fov: number } }
 type Box = Extract<NurseryShape, { k: 'box' | 'can' }>
 const { track, shapes, hazards: spec } = nursery
@@ -603,7 +603,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       // Low on its hands and knees, tall when it sits; it lies along the way it faces.
       const { place, spec: own, life: day, time: now, lift } = loose, high = day.actAt(now).act.kind === 'sit' ? 250 : 150
       const over = [40, -40, -120].some(back => watched.some(pose => hides({ x: place.x + Math.cos(place.heading) * back, y: place.y + Math.sin(place.heading) * back, z0: lift, z1: lift + high, halfX: 50, halfY: 50, heading: 0 } as Box, pose)))
-      doll.draw(own, day, now, watched[0] ?? { ...place, x: place.x + 300 * Math.cos(place.heading), y: place.y + 300 * Math.sin(place.heading), z: 60 }, undefined, over ? .6 : 0, lift * metres)
+      doll.draw(own, day, now, watched[0] ?? { ...place, x: place.x + 300 * Math.cos(place.heading), y: place.y + 300 * Math.sin(place.heading), z: 60 }, undefined, over && !loose.solid ? .6 : 0, lift * metres, loose.tip ? { by: loose.tip, ...place, z: own.floor + 40 } : undefined)
     } else doll.draw(baby, life, time, looksAt, hand, isHidden('crib') ? 1 : watched.some(pose => coversCar(life, time, pose)) ? .72 : 0)
     doll.suck(!!loose?.dummy)
 
