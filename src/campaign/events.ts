@@ -76,7 +76,9 @@ export const rules = {
   /** How near a car's middle has to come to a thing to collect it, in units, and what that gives the boost meter. */
   reach: 34, charge: .25,
   /** Bubble trouble: s to pop them in, how many there are, and how many earn one, two and three stars. */
-  bubbles: { what: 'bubble', clock: 63, count: 30, stars: [20, 25, 30], offs: [-40, 36, -20, 40, -36] } as Collect,
+  /** A bubble on a road of the task's own holds the car that pops it, as the machine's do in the race but not for as long: for how many s, how fast it drifts on in units a second, how high, and how much of its speed the car has back when let go. */
+  held: { for: .5, drifts: 190, high: 18, keeps: 1 },
+  bubbles: { what: 'bubble', clock: 75, count: 30, stars: [20, 25, 30], offs: [-40, 36, -20, 40, -36] } as Collect,
   /** The paper round: the pieces of a photo of last summer (torn-photo.ts). They ride the paper to the shredder (paper-feed.ts), so `clock` is only the longest it can last. */
   photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [] } as Collect,
   /** The shopping list: twelve things in the order of the list, each where the shop keeps it (layouts/supermarket.ts), and one clock for the lot. Only the next two can be had; one that is driven past is crossed off (shopping.ts). */
@@ -247,6 +249,16 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   // Bubble trouble on its own road (layouts/nursery.ts): the bubbles drift, and what carries a car lets it go the way that road goes.
   const afloat = routed && room === 'nursery' ? { drift: bubbleDrift(pickups, race.course.pose, sample => routed.edges[sample % n]), face: carriedAlong(race.course) } : undefined
   afloat?.drift(0)
+  /** The bubble that has the car, if one does: for how long, from where on the road and how far to its side, and how fast it was going. */
+  let held: { t: number; sample: number; off: number; z: number; speed: number; turned: number } | undefined
+  function float(car: GarageCar) {
+    const h = held!, { for: long, drifts, high, keeps } = rules.held, t = h.t += fixedStep, ease = (k: number) => { const c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c) }
+    if (car.phase === 'crashed') { held = undefined; return }
+    const now = wrap(h.sample + drifts * t / per, n), { x, y, heading } = race.course.pose(now), ground = Math.max(h.z, routed!.track.points[Math.round(now) % n][2]), done = t >= long, speed = done ? Math.max(drifts, h.speed * keeps) : drifts
+    const facing = h.turned + Math.atan2(Math.sin(heading - h.turned), Math.cos(heading - h.turned)) * ease(t / .3), z = ground + high * ease(t / .2) + 2 * Math.sin(t * 9)
+    Object.assign(car, { x: x - Math.sin(heading) * h.off, y: y + Math.cos(heading) * h.off, z, heading: facing, roll: done ? 0 : .12 * Math.sin(t * 8), pitch: 0, vx: speed * Math.cos(facing), vy: speed * Math.sin(facing), vz: 0, turn: 0, phase: 'jump', airborneFor: 0, pitchAtTakeoff: 0, peak: z, launchKind: 'bubble' })
+    if (done) held = undefined
+  }
   const tell = (name: Moment) => { if (name === 'close') run.close++; run.moments.push(name) }
   // How far the player has come by the road, in units, however the lap is counted. Going back counts backwards.
   const per = race.course.length / n, from = me.sample
@@ -359,6 +371,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     if (hits) run.heard = [...run.heard, ...hits].slice(-12)
     if (by === 'hand' && by !== riding) { run.grabs++; run.moments.push('grab') }
     if (afloat && (by || riding)) afloat.face(car)
+    if (held) float(car)
     afloat?.drift(run.time)
     riding = by
     if (boss === 'sleeper' && !awake) listen(car, hits?.find(([slot]) => slot === 0))
@@ -377,6 +390,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       has.push(i)
       if (ordered) { run.clock += task.each! * (i + 1 - upTo); upTo = i + 1 }
       car.charge = Math.min(1, (car.charge ?? 1) + rules.charge)
+      if (afloat && !held && !by) { const at = race.course.locate(car.x, car.y, car.z).sample, { x, y, heading } = race.course.pose(at); held = { t: 0, sample: at, off: (car.y - y) * Math.cos(heading) - (car.x - x) * Math.sin(heading), z: car.z, speed: Math.hypot(car.vx, car.vy), turned: car.heading } }
       run.moments.push('take')
       show()
       break
@@ -391,6 +405,6 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   // A room's own road is drawn in one piece (paving.ts); the Study's are paper and fences, and stay as they are.
   const paved = routed ? pave(routed.track, routed.things, room) : undefined, own: Thing[] | undefined = paved && [...paved.rest, { kind: 'road', x: 0, y: 0, z: 0, heading: 0, road: paved.paving }]
   const laid = (): Thing[] => layout ? paper ? [...layout.things, ...paper.things()] : own ?? layout.things : none
-  return { get giant() { return awake }, room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far, done, laid, paper, /** Is it on a road of its own (layouts.ts)? */ own: !!layout }
+  return { get giant() { return awake }, /** Is the car in a bubble of the task's own? */ get floating() { return !!held }, room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far, done, laid, paper, /** Is it on a road of its own (layouts.ts)? */ own: !!layout }
 }
 export type CampaignEvent = ReturnType<typeof campaignEvent>

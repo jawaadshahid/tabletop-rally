@@ -519,7 +519,7 @@ async function play(event: EventId, again = false) {
     const part = carry / fixedStep, cars = game.cars()
     const poses = cars.map((car, slot) => {
       if (!car) return
-      const from = was[slot], pose = { ...car, ride: game.hazards?.nursery?.carried(car) }
+      const from = was[slot], pose = { ...car, ride: slot === 0 && game.floating ? { by: 'bubble' as const } : game.hazards?.nursery?.carried(car) }
       if (!from || Math.hypot(car.x - from.x, car.y - from.y) > 20) return pose
       const turn = Math.atan2(Math.sin(car.heading - from.heading), Math.cos(car.heading - from.heading))
       return { ...pose, x: from.x + (car.x - from.x) * part, y: from.y + (car.y - from.y) * part, z: from.z + (car.z - from.z) * part, heading: from.heading + turn * part }

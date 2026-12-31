@@ -114,7 +114,7 @@ test('the bubble road stands clear of the room, keeps its lanes apart, and can b
 test('bubble trouble: the quick driver pops every bubble, a slow one does not, and one who never moves over wins nothing', () => {
   const { bubbles } = rules, results = {}
   // What the baby does changes nothing here, so the pace is varied as well as the seed.
-  for (const [seed, pace] of [[1, 1], [2, 1], [3, 1], [4, 1], [5, .9], [6, .85], [7, 1], [8, 1]]) {
+  for (const [seed, pace] of [[1, 1], [2, 1], [3, 1], [4, 1], [5, .8], [6, .85], [7, 1], [8, 1]]) {
     const good = play({ pace }, seed), lazy = play({ careless: true }, seed)
     assert.deepEqual([good.stars, good.taken, good.crashes, good.recoveries], [3, bubbles.count, 0, 0], `seed ${seed}, pace ${pace}`)
     assert.ok(good.time > 45 && good.time < 90 && good.time < bubbles.clock, good.time.toFixed(1) + ' s')
@@ -122,7 +122,7 @@ test('bubble trouble: the quick driver pops every bubble, a slow one does not, a
     results[seed] = good.time
   }
   // A slower driver runs out of time: two stars, then one.
-  for (const [seed, pace, stars] of [[1, .8, 2], [2, .75, 2], [3, .7, 2], [4, .7, 2], [5, .65, 1], [6, .6, 1]]) {
+  for (const [seed, pace, stars] of [[1, .75, 2], [2, .7, 2], [3, .65, 2], [4, .6, 2], [5, .5, 1], [6, .5, 1]]) {
     const slow = play({ pace }, seed)
     assert.deepEqual([slow.stars, slow.clock], [stars, 0], `pace ${pace}: ${slow.taken}`)
   }
@@ -168,4 +168,17 @@ test('the bubbles drift across the road and stay on it, and what carries a car l
   const car = { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading + Math.PI, vx: -100 * Math.cos(pose.heading), vy: -100 * Math.sin(pose.heading) }
   carriedAlong(course)(car)
   assert.ok(Math.abs(car.heading - pose.heading) < 1e-9 && Math.abs(car.vx - 100 * Math.cos(pose.heading)) < 1e-6 && Math.abs(car.vy - 100 * Math.sin(pose.heading)) < 1e-6)
+})
+
+test('a bubble holds the car that pops it for a moment, off the ground, and less long than the machine\'s do in the race', () => {
+  const game = campaignEvent('nursery', 'task', { seed: 1 }), drive = campaignPilot(game, { pace: 1 })
+  let held = 0, high = 0, holds = 0, was = false
+  for (let k = 0; k < 120 * 30; k++) {
+    const before = game.me.car.z
+    game.step(drive())
+    if (game.floating) { held++; high = Math.max(high, game.me.car.z - before) ; if (!was) holds++ }
+    was = game.floating
+  }
+  assert.ok(holds >= 5 && game.run.taken >= holds, holds + ' holds')
+  assert.ok(Math.abs(held / holds / 120 - rules.held.for) < .02 && rules.held.for < 1.4 / 2, (held / holds / 120).toFixed(2) + ' s each')
 })

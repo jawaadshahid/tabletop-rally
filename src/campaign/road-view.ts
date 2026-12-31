@@ -102,9 +102,34 @@ export function roadView(app: AppBase, metres: number) {
     pen.lineCap = 'butt'
     for (const [x0, y0, x1, y1] of [[14, 64, 112, 64], [66, 16, 116, 62], [66, 112, 116, 66]]) { pen.beginPath(); pen.moveTo(x0, y0); pen.lineTo(x1, y1); pen.stroke() }
   }, tint)
-  const looks: Record<string, { /** Tape on the floor and on what stands on it, and its width in units. */ tape: [string, string]; wide: number; arrow: [string, string]; toys: string[] }> = {
-    // art/nursery/tape.py: raspberry on the boards and cream on the furniture, arrows in teal and in yellow.
-    nursery: { tape: ['#d4587a', '#fbf3e2'], wide: 6.5, arrow: ['#1f8f8a', '#f4c23c'], toys: ['#e58f86', '#8fb6dc', '#f0cf78', '#97c9a5', '#f4efe4', '#e3a9c9', '#7fc2bd'] },
+  /** One pull of a brush or of a stick: soft at its sides, and no torn ends. */
+  const strokeSkin = (tint: string) => paintSkin('stroke', pen => {
+    const fade = pen.createLinearGradient(0, 0, 0, 16)
+    for (const [at, a] of [[0, 0], [.2, .9], [.5, 1], [.8, .9], [1, 0]]) fade.addColorStop(at, `rgba(255,255,255,${a})`)
+    pen.fillStyle = fade
+    pen.fillRect(0, 0, 64, 16)
+  }, tint, 64, 16)
+  /** What stands in a row where a car cannot cross: what each is made from, and how long, high and wide in units. */
+  const shapes = {
+    block: ['box', 20, 20, 20], ball: ['sphere', 21, 21, 21], cup: ['cylinder', 20, 17, 20], brick: ['box', 28, 12, 15], tin: ['cylinder', 18, 23, 18], bottle: ['cylinder', 13, 31, 13],
+    carton: ['box', 16, 27, 14], stone: ['sphere', 25, 14, 19], pot: ['cone', 21, 19, 21], log: ['box', 34, 10, 11],
+  } as const
+  type Look = { /** The line on the floor and on what stands on it, and its width in units. */ tape: [string, string]; wide: number; arrow: [string, string]; /** Painted or scratched, not stuck down. */ drawn?: boolean; row: (keyof typeof shapes)[]; toys: string[] }
+  const looks: Record<string, Look> = {
+    // art/nursery/tape.py: raspberry on the boards and cream on the furniture, arrows in teal and in yellow. Toys in a row.
+    nursery: { tape: ['#d4587a', '#fbf3e2'], wide: 6.5, arrow: ['#1f8f8a', '#f4c23c'], row: ['block', 'ball', 'cup', 'brick'], toys: ['#e58f86', '#8fb6dc', '#f0cf78', '#97c9a5', '#f4efe4', '#e3a9c9', '#7fc2bd'] },
+    // art/bathroom: aqua tape and coral arrows, and toiletries in a row.
+    bathroom: { tape: ['#1aa0d2', '#1aa0d2'], wide: 7.5, arrow: ['#ff6a4c', '#ff6a4c'], row: ['bottle', 'tin', 'brick', 'bottle', 'ball'], toys: ['#3f9fab', '#ee7a62', '#f6c445', '#f3f1ea', '#3b5f8a', '#7fb87a', '#b39ad8', '#f4b3bd', '#62bfe0'] },
+    // art/kitchen: teal on stone and tiles, cream on wood, tomato arrows; tins, packets and fruit.
+    kitchen: { tape: ['#1f6f78', '#f1e6cb'], wide: 6.5, arrow: ['#d5402a', '#d5402a'], row: ['tin', 'carton', 'ball', 'cup', 'tin'], toys: ['#d5402a', '#e8b23a', '#7fa650', '#f1e6cb', '#e87d28', '#b8c4cc', '#8a4b2a'] },
+    // art/supermarket/marks.py: yellow gangway tape, white higher up, blue arrows and red ones; tins and cartons off the shelves.
+    supermarket: { tape: ['#f7d417', '#f6f1e4'], wide: 6.5, arrow: ['#1f5fae', '#d5402a'], row: ['tin', 'carton', 'tin', 'brick'], toys: ['#d5402a', '#1f5fae', '#f7d417', '#3f9a5a', '#f6f1e4', '#e87d28', '#7a4fa0'] },
+    // The Garage Shed's road is masking tape; paint tins, offcuts and jars along it.
+    garage: { tape: ['#e6d6a6', '#e6d6a6'], wide: 7, arrow: ['#e6d6a6', '#e6d6a6'], row: ['tin', 'block', 'log', 'cup', 'brick'], toys: ['#c9a36b', '#8e949b', '#d9722e', '#3d6a9c', '#c9c2b2', '#b33a2e', '#a37c4c'] },
+    // art/garden: pitch paint on the grass and chalk on the patio, white; stones, flower pots and bits of wood.
+    garden: { tape: ['#fbfaf2', '#fbfaf2'], wide: 8.5, arrow: ['#fbfaf2', '#fbfaf2'], drawn: true, row: ['stone', 'pot', 'stone', 'log'], toys: ['#cfc4b0', '#b3a48c', '#8d7a66', '#c0714a', '#6b4a33', '#a9a39a'] },
+    // art/beach: a line drawn in the sand with a stick, and chalk on the boards; pebbles and driftwood.
+    beach: { tape: ['#7b6240', '#f4efe2'], wide: 8, arrow: ['#7b6240', '#f4efe2'], drawn: true, row: ['stone', 'stone', 'log', 'stone'], toys: ['#b9b3a8', '#8f8a84', '#d9d2c2', '#6f6a66', '#c9b08a', '#e8ded0'] },
   }
   const toySkin = (tint: string) => skin('toy' + tint, material => { const c = new Color().fromString(tint); Object.assign(material, { diffuse: c, emissive: new Color(c.r * .3, c.g * .3, c.b * .3), gloss: .45 }) })
   function buildTaped(paving: Paving, look: (typeof looks)[string]) {
@@ -120,8 +145,8 @@ export function roadView(app: AppBase, metres: number) {
         const way = (k: number) => Math.atan2(mid[k + 1][1] - mid[k][1], mid[k + 1][0] - mid[k][0])
         let j = i + 1
         while (j < mid.length - 1 && j - i < 4 && Math.abs(Math.sin(way(j) - way(i))) < .1) j++
-        const from = mid[i], to = mid[j], long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, ux = (to[0] - from[0]) / long, uy = (to[1] - from[1]) / long, jog = (chance(count) - .5) * 2.2, lap = 2.5, half = look.wide / 2, up = .12 + (count % 2) * .1
-        const raised = (from[2] + to[2]) / 2 > 6, key = look.tape[Number(raised)] + (count % 3 ? '' : 'e6'), into = quads[key] ??= { spots: [], uvs: [] }
+        const from = mid[i], to = mid[j], long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, ux = (to[0] - from[0]) / long, uy = (to[1] - from[1]) / long, jog = look.drawn ? 0 : (chance(count) - .5) * 2.2, lap = look.drawn ? 4 : 2.5, half = look.wide / 2, up = .12 + (count % 2) * .1
+        const raised = (from[2] + to[2]) / 2 > 6, key = look.tape[Number(raised)] + (count % 3 || look.drawn ? '' : 'e6'), into = quads[key] ??= { spots: [], uvs: [] }
         for (const [along, side, u, v] of [[-lap, 1, 0, 0], [long + lap, 1, 1, 0], [long + lap, -1, 1, 1], [-lap, -1, 0, 1]]) {
           put(into.spots, [from[0] + ux * along - uy * (side * half + jog), from[1] + uy * along + ux * (side * half + jog), from[2] + (to[2] - from[2]) * along / long + up])
           into.uvs.push(u, v)
@@ -135,10 +160,10 @@ export function roadView(app: AppBase, metres: number) {
       for (let k = 0; k < corners; k += 4) indices.push(k, k + 1, k + 2, k, k + 2, k + 3, k, k + 2, k + 1, k, k + 3, k + 2)
       // Every third strip is from a roll a little paler (`e6` on the end of its colour).
       const paler = (hex: string) => '#' + [1, 3, 5].map(at => Math.round(parseInt(hex.slice(at, at + 2), 16) * .86 + 255 * .14).toString(16).padStart(2, '0')).join('')
-      add(mesh(spots, Array.from({ length: corners }, () => [0, 1, 0]).flat(), uvs, indices), tapeSkin(key.length > 7 ? paler(key.slice(0, 7)) : key))
+      add(mesh(spots, Array.from({ length: corners }, () => [0, 1, 0]).flat(), uvs, indices), look.drawn ? strokeSkin(key) : tapeSkin(key.length > 7 ? paler(key.slice(0, 7)) : key))
     }
     for (const { x, y, z, heading, climb, wide } of paving.arrows) add(decal(x, y, z + .3, heading, climb, wide * 1.05, wide * .95), tapeArrowSkin(look.arrow[Number(z > 6)]))
-    for (const { x, y, z, heading, wide } of paving.starts) add(decal(x, y, z + .3, heading + Math.PI / 2, 0, wide, 9), tapeSkin(look.arrow[0]))
+    for (const { x, y, z, heading, wide } of paving.starts) add(decal(x, y, z + .3, heading + Math.PI / 2, 0, wide, 9), (look.drawn ? strokeSkin : tapeSkin)(look.arrow[0]))
     // Where a car cannot cross: toys in a row, as along the race's road. Blocks, balls, stacking cups and bricks, no two neighbours alike.
     let toy = 0
     for (const { a, b, along } of paving.kerbs) {
@@ -146,8 +171,8 @@ export function roadView(app: AppBase, metres: number) {
       for (let i = 1; i < a.length; i++) {
         while (next <= along[i]) {
           const k = (next - along[i - 1]) / Math.max(1e-6, along[i] - along[i - 1]), at = [0, 1, 2].map(axis => ((a[i - 1][axis] + b[i - 1][axis]) * (1 - k) + (a[i][axis] + b[i][axis]) * k) / 2)
-          const kind = (toy + Math.floor(chance(toy) * 2)) % 4, part = new Entity('Toy', app), size = [[20, 20, 20], [21, 21, 21], [20, 17, 20], [28, 12, 15]][kind], turn = kind === 3 ? Math.atan2(a[i][1] - a[i - 1][1], a[i][0] - a[i - 1][0]) * -180 / Math.PI + (chance(toy + .4) - .5) * 24 : chance(toy + .4) * 90
-          part.addComponent('render', { type: (['box', 'sphere', 'cylinder', 'box'] as const)[kind], material: toySkin(look.toys[(toy * 3 + Math.floor(chance(toy + .9) * 3)) % look.toys.length]), castShadows: toy % 2 === 0, receiveShadows: false })
+          const [made, ...size] = shapes[look.row[(toy + Math.floor(chance(toy) * 2)) % look.row.length]], part = new Entity('Toy', app), turn = size[0] > size[2] * 1.5 ? Math.atan2(a[i][1] - a[i - 1][1], a[i][0] - a[i - 1][0]) * -180 / Math.PI + (chance(toy + .4) - .5) * 24 : chance(toy + .4) * 90
+          part.addComponent('render', { type: made, material: toySkin(look.toys[(toy * 3 + Math.floor(chance(toy + .9) * 3)) % look.toys.length]), castShadows: toy % 2 === 0, receiveShadows: false })
           part.setLocalScale(size[0] * metres, size[1] * metres, size[2] * metres)
           part.setLocalPosition(at[0] * metres, (at[2] + size[1] / 2) * metres, at[1] * metres)
           part.setLocalEulerAngles(0, turn, 0)
@@ -164,7 +189,7 @@ export function roadView(app: AppBase, metres: number) {
   // ---------------------------------------------------------------- boards over something, and their rails
   const deckLooks: Record<string, { every: number; paint: (pen: CanvasRenderingContext2D, wide: number, high: number) => void; side: string; rail: [string, string] }> = {
     // Planks laid across the way, one every `every` units, and rails like pencils.
-    plain: { every: 24, side: '#7a5632', rail: ['#e0523f', '#c9432f'], paint: (pen, wide, high) => {
+    plain: { every: 24, side: '#7a5632', rail: ['#b08352', '#9a7044'], paint: (pen, wide, high) => {
       pen.fillStyle = '#bd8e58'
       pen.fillRect(0, 0, wide, high)
       for (let i = 0; i < 70; i++) { pen.fillStyle = i % 3 ? 'rgba(96,60,24,.2)' : 'rgba(255,232,190,.2)'; pen.fillRect(chance(i) * wide, chance(i + .5) * high, 1, 14 + 40 * chance(i + .2)) }
