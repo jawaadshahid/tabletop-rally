@@ -160,10 +160,10 @@ function dress(skin: Exclude<Skin, 'wave'>, { place }: Table, front: number, tim
 
 type ChaseSpec = { skin: Skin; quick: number; units: number; soaks: number; tuning?: Partial<ChaseTuning>; caught: string; won: string; clean: string; lost: string; unit: string; throws?: number
   /** Whatever else there is to it. `at` is how far along the car is. */
-  also?: (table: Table, chase: ReturnType<typeof chaser>) => { step(at: number): void; things?(): Thing[]; marks?(): Mark[]; off?(sample: number): number } }
+  also?: (table: Table, chase: ReturnType<typeof chaser>, /** Something of its own has hit the car: that costs a life, as being caught does. */ hit: () => void) => { step(at: number): void; things?(): Thing[]; marks?(): Mark[]; off?(sample: number): number } }
 /** Gets to the end of a stretch of road with something behind it. */
 function chased(table: Table, spec: ChaseSpec): Rule {
-  const { race, ease } = table, me = race.driver(0), hunt = chaser(spec.quick, { ease, tuning: spec.tuning }), { chase } = hunt, life = lives(ease, spec.soaks), more = spec.also?.(table, hunt)
+  const { race, ease } = table, me = race.driver(0), hunt = chaser(spec.quick, { ease, tuning: spec.tuning }), { chase } = hunt, life = lives(ease, spec.soaks), more = spec.also?.(table, hunt, () => { life.lost++; table.moment('grab') })
   const escaped = narrowEscapes(spec.tuning?.bite ?? chaseTuning.bite)
   let ended = -1
   return {
@@ -678,8 +678,8 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 3, soaks: 3 }),
   'garden/task': table => beeLine(table),
   'garden/boss': table => finale(table, { quick: quick.garden, tow: 8000, ace: 7600, exit: 12100, soaks: 2 }),
-  'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * 1.6, soaks: 3, tuning: { cruise: .85, slowest: .58 }, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',
+  'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * 1.6, soaks: 3, tuning: { cruise: 1, slowest: .7 }, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',
     // Its shopping flies out over the driver's head.
-    also(own, hunt) { const tins = dropper(own, { every: 5.4, from: 5 }, () => { hunt.fallBack(120); own.say('Tin on the bonnet!', 1.4) }); return { step: () => tins.step(), things: tins.things, marks: tins.marks, off: tins.off } } }),
+    also(own, _hunt, hit) { const tins = dropper(own, { every: 5.4, from: 5 }, hit); return { step: () => tins.step(), things: tins.things, marks: tins.marks, off: tins.off } } }),
   'beach/boss': table => called(table, { laps: 2, every: 10, warns: 3.6, lasts: 1.6, high: 38, wide: 98, apart: 800, soaks: 3, shout: 'Big wave! Get to high ground!', pad: 'Get on a mound', what: 'Washed off your wheels!', lost: 'Out with the tide.', won: 'The tide has turned.', unit: 'dunking', clean: 'High and dry!' }),
 }

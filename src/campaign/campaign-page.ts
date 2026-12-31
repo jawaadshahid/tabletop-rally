@@ -114,7 +114,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   supermarket: {
     race: { name: 'Express lane', what: raceWords('supermarket'), tip: 'Beat Trundle. Ace is quicker still.' },
     task: { name: 'Shopping list', what: `Pick up ${rules.shopping.stars[0]} of the ${rules.shopping.count} things on the list in ${rules.shopping.clock} seconds.`, tip: 'Pick up the shopping!' },
-    boss: { name: 'The runaway trolley', what: `It has one bad wheel and no brakes, and it throws tins. Stay ahead for a lap and a half. You can be caught three times.`, tip: 'Go! Mind the tins!' },
+    boss: { name: 'The runaway trolley', what: `It has one bad wheel and no brakes, and it throws tins. Stay ahead round the front of the shop to the tills. Caught, or hit by a tin, three times and it is over.`, tip: 'Go! Mind the tins!' },
   },
   beach: {
     race: { name: 'Wish you were here', what: raceWords('beach'), tip: 'Beat Sandy. Ace is quicker still.' },

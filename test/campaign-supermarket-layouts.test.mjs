@@ -90,13 +90,13 @@ test('the shopping trip: the game’s driver fetches the whole list in time, and
   assert.ok(aisle.filter(a => aisle.some(b => a !== b && Math.hypot(a.x - b.x, a.y - b.y) < 330)).length >= 6)
 })
 
-test('the runaway trolley: the game’s driver gets round the front of the shop to the tills ahead of it, and a careless one is no better off', () => {
+test('the runaway trolley: the game’s driver gets round the front of the shop to the tills ahead of it, and a careless one is checked out by the tins', () => {
   for (const seed of seeds) {
     const careful = play('boss', seed), careless = play('boss', seed, { careless: true })
     assert.ok(careful.stars >= 2, `seed ${seed}: ${careful.game.run.result.line}`)
-    assert.ok(careless.stars <= careful.stars, `seed ${seed}`)
-    // The tins find whoever does not look up.
-    assert.ok(careless.crashes > careful.crashes && careless.time > careful.time, `seed ${seed}: ${careless.crashes} crashes against ${careful.crashes}`)
+    assert.ok(careless.stars < careful.stars, `seed ${seed}`)
+    // The tins find whoever does not look up, and each one costs a life.
+    assert.ok(careless.crashes > careful.crashes, `seed ${seed}: ${careless.crashes} crashes against ${careful.crashes}`)
     // It ends in front of the checkout, facing the trolley park.
     const { car } = careful.game.me
     assert.ok(car.x > -200 && car.x < 1300 && car.y > 560 && car.y < 830, `seed ${seed}: it ended at ${car.x.toFixed(0)}, ${car.y.toFixed(0)}`)
