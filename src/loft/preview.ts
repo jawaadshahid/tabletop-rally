@@ -344,7 +344,7 @@ app.on('update', (dt:number) => {
     }
     buttons.apply(input)
     if (auto || input.gas || input.boost) started = true
-    if (network) network.room.sendControls(input)
+    if (network) network.drive(input)
     else if (started) race.tick(auto ? undefined : input)
     lag -= fixedStep
   }
@@ -399,6 +399,7 @@ app.on('update', (dt:number) => {
       mode:staticInspection&&!started&&!network?'static':'drive' })
   }
   if (network) {
+    if (network.auto) info.textContent += ' · Autopilot'
     if (params.has('metrics')) info.textContent += ' · Added RTT '+network.latency+' ms' + (network.jitter?' / jitter '+network.jitter+' ms':'') + ' / seed '+race.road.seed
     return
   }

@@ -19,5 +19,5 @@ export function loftPracticeSettings(url: URL, dev: boolean) {
   if (url.searchParams.has('network') || url.searchParams.has('room')) return
   const rtt = practiceRtt(url,dev)
   if (rtt === undefined) return
-  return { rtt, jitter: practiceJitter(url,dev), course: loftPractice(url.searchParams) }
+  return { rtt, jitter: practiceJitter(url,dev), course: loftPractice(url.searchParams), auto:url.searchParams.has('auto') }
 }

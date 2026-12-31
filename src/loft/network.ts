@@ -1,6 +1,8 @@
 import { OnlineRoom, type RoomUpdate } from '../online-room.ts'
 import { roomCodePattern, isDriverOut } from '../room-protocol.ts'
 import { loftPracticeSettings } from './practice.ts'
+import { LoftNetworkPilot } from './network-pilot.ts'
+import type { Controls } from '../driving.ts'
 import { advance } from './hazards.ts'
 import type { LoftRace } from './race.ts'
 
@@ -23,6 +25,8 @@ export function connectLoft(prepare:(field:{slot:number;model?:number}[], should
   for (const key of ['network','seed','section','auto','cpu','rtt','jitter','loftPractice']) url.searchParams.delete(key)
   if (!practice) history.replaceState(null,'',url)
   document.body.classList.add('online')
+  const pilot=settings?.auto ? new LoftNetworkPilot() : undefined
+  if(pilot) document.body.classList.add('loft-autopilot')
   const action = button('action'), invite = button('invite'), exit = button('exit')
   const bots = document.querySelector<HTMLSelectElement>('#bots')!
   const status = document.querySelector<HTMLElement>('#banner')!
@@ -88,7 +92,13 @@ export function connectLoft(prepare:(field:{slot:number;model?:number}[], should
   exit.onclick = () => { room.leave(); location.href = 'loft.html' }
   window.addEventListener('resize',()=>room.reportViewport())
   window.addEventListener('blur',()=>room.releaseControls())
-  return { room, latency, jitter, read:()=>current }
+  return { room, latency, jitter, auto:!!pilot, read:()=>current, drive(input:Controls) {
+    if(!pilot) room.sendControls(input)
+    else {
+      const automated=pilot.sample(current,performance.now(),document.hidden)
+      if(automated) room.sendControls(automated)
+    }
+  } }
 }
 
 type Frame = NonNullable<ReturnType<OnlineRoom['frame']>>

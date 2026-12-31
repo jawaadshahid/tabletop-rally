@@ -165,3 +165,42 @@ paid services or deployment are introduced. Fixed and variable production cost
 change is expected to be £0/month and £0/year; normal draft push CI only. The local
 stream diagnostics are opt-in and use existing PlayCanvas counters. Leave the PR
 in draft until physical tests and maintainer approval; no automatic deployment.
+
+
+### First manual network practice result — 31 December 2026
+
+Maintainer tested seed 4 / Rafter Climb / 0 ms **added** RTT on the phone over
+unstable Wi-Fi. Camera framing 5/5, steering response 3.5/5, smoothness 5/5.
+The match ended with six section arrivals, zero forced builds/cleanup, 17.1 ms
+frame p95, three live sections, 19.2 MiB tracked GPU buffers/textures, 28 ms
+average and 232 ms maximum estimated RTT, 309 ms average steering delay and
+250 ms playback buffer target. Retain this as an adverse real-link reference;
+it is not a stable-network baseline. The maintainer requested automation to
+reduce the burden of manually driving each comparison.
+
+### Automated network practice (development-only)
+
+Append `&auto` to any private network practice URL above. Press **Start** once;
+then the host car steers itself against the latest received authoritative
+snapshot. The other three drivers are the server's normal AIs. The host is
+still a WebSocket client: it sends ordinary, bounded-rate driving controls
+through the same artificial RTT, snapshot jitter and playback metrics path as
+manual practice. No server-side AI seat or local physics substitutes for the
+host. Input sampling is capped at 25 Hz; it resumes on a fresh snapshot and
+releases controls after a 600 ms snapshot gap or while the app is hidden.
+The existing offline pilot policy is reused without changing race physics.
+
+- `/loft.html?seed=4&section=rafters&rtt=0&metrics=1&stream=1&auto`
+- `/loft.html?seed=4&section=rafters&rtt=80&metrics=1&stream=1&auto`
+- `/loft.html?seed=4&section=rafters&rtt=80&jitter=30&metrics=1&stream=1&auto`
+
+The HUD says **Autopilot** and manual controls are hidden. The host starts
+another match with Rematch, preserving the private practice seed. Invited
+rooms ignore the auto flag, and ordinary offline `?auto` still works as before.
+This probes transport, snapshot playback, streaming and memory, not subjective
+human driving responsiveness: the controller reacts to the newest received
+snapshot rather than the delayed displayed car. Auto steering direction changes
+exercise the network steering probes; touch-to-send timing is not measured.
+Real Wi-Fi conditions can still vary between runs. No production assets,
+snapshot traffic, dependencies or services are added; any extra traffic is
+limited to a deliberately opened development practice room.

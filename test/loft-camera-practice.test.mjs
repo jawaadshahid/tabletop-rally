@@ -19,7 +19,11 @@ test('Loft orthographic camera fits the exact shared ground rectangle on every o
 })
 test('only local development practice accepts fixed layout and bounded delay controls',()=>{
   const url=q=>new URL('http://localhost/loft.html?'+q)
-  assert.deepEqual(loftPracticeSettings(url('rtt=80&jitter=30&seed=4&section=rafters'),true),{rtt:80,jitter:30,course:{seed:4,section:'rafters'}})
+  assert.deepEqual(loftPracticeSettings(url('rtt=80&jitter=30&seed=4&section=rafters'),true),{rtt:80,jitter:30,course:{seed:4,section:'rafters'},auto:false})
+  assert.equal(loftPracticeSettings(url('rtt=80&seed=4&auto'),true).auto,true)
+  assert.equal(loftPracticeSettings(url('rtt=80&seed=4&auto&network=1'),true),undefined)
+  assert.equal(loftPracticeSettings(url('rtt=80&seed=4&auto&room=0123456789abcdef'),true),undefined)
+  assert.equal(loftPracticeSettings(url('rtt=80&seed=4&auto'),false),undefined)
   assert.equal(loftPracticeSettings(url('rtt=80&seed=4'),false),undefined)
   assert.equal(loftPracticeSettings(url('rtt=80&room=0123456789abcdef&seed=4'),true),undefined)
   assert.equal(loftPracticeSettings(url('rtt=80&network=1&seed=4'),true),undefined)

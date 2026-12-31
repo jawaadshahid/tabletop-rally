@@ -3,7 +3,8 @@ import { carOverlap } from '../car-bounds.ts'
 import { eliminationGrace } from '../room-protocol.ts'
 import { deskSharedView } from '../track-camera.ts'
 import { resolveCarContact } from '../../server/car-contact.ts'
-import { advance, laneOffset, traverse } from './hazards.ts'
+import { advance, traverse } from './hazards.ts'
+import { loftPilot } from './pilot.ts'
 import { Loft, span, bay } from './route.ts'
 
 export function grid(x: number, y: number, slot: number, heading = 0): CarState {
@@ -60,15 +61,7 @@ export class LoftRace {
   }
 
   pilot(car: CarState, slot: number): Controls {
-    const part = this.road.at(car.x+105)
-    const lane = laneOffset(part, car.x+105-part.start, slot%2 ? 1 : -1)
-    const here = this.road.at(car.x)
-    const target = here.path?.pose(here.path.project(car.x-here.start,car.y)+105,lane)
-    const aim = (target ? Math.atan2(target.y-car.y,here.start+target.x-car.x)
-      : Math.atan2(this.road.centre(car.x + 105) + lane - car.y, 105)) - car.heading
-    const steering = Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(aim), Math.cos(aim))))
-    const pace = [416, 400, 365, 331][slot]
-    return { left: false, right: false, gas: (here.path ? Math.hypot(car.vx,car.vy) : car.vx) < pace, brake: false, steering }
+    return loftPilot(this.road,car,slot)
   }
 
   constrain(car: CarState, previous = car.x) {
