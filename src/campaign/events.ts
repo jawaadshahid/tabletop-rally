@@ -389,7 +389,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   const next = () => pickups.filter(pickup => pickup.shown && !pickup.taken).map(pickup => ({ ...pickup, ahead: wrap(pickup.sample - me.sample + 6, n) })).sort((a, b) => a.ahead - b.ahead)[0] ?? rule?.goal?.()
   /** What the event has laid out in the room, and whatever of that moves. */
   // A room's own road is drawn in one piece (paving.ts); the Study's are paper and fences, and stay as they are.
-  const paved = routed ? pave(routed.track, routed.things) : undefined, own: Thing[] | undefined = paved && [...paved.rest, { kind: 'road', x: 0, y: 0, z: 0, heading: 0, road: paved.paving }]
+  const paved = routed ? pave(routed.track, routed.things, room) : undefined, own: Thing[] | undefined = paved && [...paved.rest, { kind: 'road', x: 0, y: 0, z: 0, heading: 0, road: paved.paving }]
   const laid = (): Thing[] => layout ? paper ? [...layout.things, ...paper.things()] : own ?? layout.things : none
   return { get giant() { return awake }, room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far, done, laid, paper, /** Is it on a road of its own (layouts.ts)? */ own: !!layout }
 }

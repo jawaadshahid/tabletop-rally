@@ -9,6 +9,8 @@ type Spot3 = [number, number, number]
 /** Two edges of a strip, point for point, and how far along the road each pair is (units). */
 export type Strip = { a: Spot3[]; b: Spot3[]; along: number[] }
 export type Paving = {
+  /** Whose road it is, for a room that has a look of its own (road-view.ts). */
+  room?: string
   beds: (Strip & { kind: 'bed' | 'bedPale' | 'bedSand' })[]
   lines: Strip[]
   /** Where the road is on something of the room's own and has no bed: a shade of one between its edges, that the room shows through. */
@@ -22,7 +24,7 @@ const roadKinds = new Set(['bed', 'bedPale', 'bedSand', 'lane', 'kerbRed', 'kerb
 type Edge = { off: number; lift: number; thick: number; high: number }
 
 /** The things of a layout with its road taken out of them, and the road. */
-export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[]): { rest: Thing[]; paving: Paving } {
+export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[], room?: string): { rest: Thing[]; paving: Paving } {
   const points = track.points as Spot3[], n = points.length
   const tangent = points.map((_, i) => { const a = points[(i + n - 1) % n], b = points[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l] })
   const along: number[] = [0]
@@ -89,7 +91,7 @@ export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[
     return found
   }
   const far = (run: number[]) => { let d = along[run[0]]; return run.map((i, k) => { if (k) { const a = points[run[k - 1]], b = points[i]; d += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) } return d }) }
-  const paving: Paving = { beds: [], lines: [], washes: [], kerbs: [], arrows: [], starts }
+  const paving: Paving = { room, beds: [], lines: [], washes: [], kerbs: [], arrows: [], starts }
   for (const kind of ['bed', 'bedPale', 'bedSand'] as const) for (const run of runs(i => bed[i]?.kind === kind))
     paving.beds.push({ kind, a: run.map(i => edge(i, bed[i]!.half, bed[i]!.lift)), b: run.map(i => edge(i, -bed[i]!.half, bed[i]!.lift)), along: far(run) })
   const sideOf = (i: number, side: 0 | 1) => line[side][i] ?? kerb[side][i], washed = (i: number) => !bed[i] && !!sideOf(i, 0) && !!sideOf(i, 1)

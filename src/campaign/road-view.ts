@@ -57,9 +57,9 @@ export function roadView(app: AppBase, metres: number) {
     material.emissiveMap = material.diffuseMap
     material.emissive = new Color(.3, .3, .3)
   })
-  const paintSkin = (name: string, paint: (pen: CanvasRenderingContext2D) => void) => skin(name, material => {
-    const texture = picture(app, name, 128, 128, false, paint)
-    Object.assign(material, { useLighting: false, diffuse: new Color(0, 0, 0), emissive: new Color(1, 1, 1), emissiveMap: texture, opacityMap: texture, opacityMapChannel: 'a', blendType: BLEND_NORMAL, depthWrite: false })
+  const paintSkin = (name: string, paint: (pen: CanvasRenderingContext2D) => void, tint = '#ffffff', wide = 128, high = 128) => skin(name + tint, material => {
+    const texture = picture(app, name, wide, high, false, paint)
+    Object.assign(material, { useLighting: false, diffuse: new Color(0, 0, 0), emissive: new Color().fromString(tint), emissiveMap: texture, opacityMap: texture, opacityMapChannel: 'a', blendType: BLEND_NORMAL, depthWrite: false })
   })
   const washSkin = () => skin('wash', material => {
     const texture = picture(app, 'Road wash', 256, 64, true, pen => {
@@ -81,6 +81,84 @@ export function roadView(app: AppBase, metres: number) {
     for (const x of [44, 92]) { pen.beginPath(); pen.moveTo(x - 26, 22); pen.lineTo(x + 18, 64); pen.lineTo(x - 26, 106); pen.stroke() }
   })
   const startSkin = () => paintSkin('start', pen => { for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { pen.fillStyle = (x + y) % 2 ? '#14171c' : '#f7f4ec'; pen.fillRect(x * 8, 32 + y * 32, 8, 32) } })
+
+  // ---------------------------------------------------------------- a room whose race is marked out in tape and toys, as the Nursery's is
+  /** A length of masking tape, torn at both ends. */
+  const tapeSkin = (tint: string) => paintSkin('tape', pen => {
+    pen.fillStyle = '#ffffff'
+    pen.beginPath()
+    pen.moveTo(3, 0)
+    for (let y = 0; y <= 16; y += 2) pen.lineTo(61 + 3 * chance(y + .7), y)
+    for (let y = 16; y >= 0; y -= 2) pen.lineTo(3 * chance(y + .2), y)
+    pen.fill()
+    // The crêpe of it.
+    pen.fillStyle = 'rgba(0,0,0,.07)'
+    for (let x = 2; x < 62; x += 3) pen.fillRect(x, 0, 1, 16)
+  }, tint, 64, 16)
+  /** An arrow of three strips of tape: a shaft and two barbs. The front of the picture is its right. */
+  const tapeArrowSkin = (tint: string) => paintSkin('tape arrow', pen => {
+    pen.strokeStyle = '#ffffff'
+    pen.lineWidth = 17
+    pen.lineCap = 'butt'
+    for (const [x0, y0, x1, y1] of [[14, 64, 112, 64], [66, 16, 116, 62], [66, 112, 116, 66]]) { pen.beginPath(); pen.moveTo(x0, y0); pen.lineTo(x1, y1); pen.stroke() }
+  }, tint)
+  const looks: Record<string, { /** Tape on the floor and on what stands on it, and its width in units. */ tape: [string, string]; wide: number; arrow: [string, string]; toys: string[] }> = {
+    // art/nursery/tape.py: raspberry on the boards and cream on the furniture, arrows in teal and in yellow.
+    nursery: { tape: ['#d4587a', '#fbf3e2'], wide: 6.5, arrow: ['#1f8f8a', '#f4c23c'], toys: ['#e58f86', '#8fb6dc', '#f0cf78', '#97c9a5', '#f4efe4', '#e3a9c9', '#7fc2bd'] },
+  }
+  const toySkin = (tint: string) => skin('toy' + tint, material => { const c = new Color().fromString(tint); Object.assign(material, { diffuse: c, emissive: new Color(c.r * .3, c.g * .3, c.b * .3), gloss: .45 }) })
+  function buildTaped(paving: Paving, look: (typeof looks)[string]) {
+    const node = new Entity('Road', app)
+    const add = (made: Mesh, material: StandardMaterial) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: false, receiveShadows: false }); node.addChild(part) }
+    // The edges: short strips, none quite in line, lapped round a bend. Each is a straight piece from one point of the edge to another.
+    const quads: Record<string, { spots: number[]; uvs: number[] }> = {}
+    let count = 0
+    for (const { a, b } of paving.lines) {
+      const mid = a.map((left, i) => [(left[0] + b[i][0]) / 2, (left[1] + b[i][1]) / 2, (left[2] + b[i][2]) / 2])
+      for (let i = 0; i < mid.length - 1;) {
+        const way = (k: number) => Math.atan2(mid[k + 1][1] - mid[k][1], mid[k + 1][0] - mid[k][0])
+        let j = i + 1
+        while (j < mid.length - 1 && j - i < 4 && Math.abs(Math.sin(way(j) - way(i))) < .1) j++
+        const from = mid[i], to = mid[j], long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, ux = (to[0] - from[0]) / long, uy = (to[1] - from[1]) / long, jog = (chance(count) - .5) * 2.2, lap = 2.5, half = look.wide / 2, up = .12 + (count % 2) * .1
+        const raised = (from[2] + to[2]) / 2 > 6, key = look.tape[Number(raised)] + (count % 3 ? '' : 'e6'), into = quads[key] ??= { spots: [], uvs: [] }
+        for (const [along, side, u, v] of [[-lap, 1, 0, 0], [long + lap, 1, 1, 0], [long + lap, -1, 1, 1], [-lap, -1, 0, 1]]) {
+          put(into.spots, [from[0] + ux * along - uy * (side * half + jog), from[1] + uy * along + ux * (side * half + jog), from[2] + (to[2] - from[2]) * along / long + up])
+          into.uvs.push(u, v)
+        }
+        count++
+        i = j
+      }
+    }
+    for (const [key, { spots, uvs }] of Object.entries(quads)) {
+      const corners = spots.length / 3, indices: number[] = []
+      for (let k = 0; k < corners; k += 4) indices.push(k, k + 1, k + 2, k, k + 2, k + 3, k, k + 2, k + 1, k, k + 3, k + 2)
+      // Every third strip is from a roll a little paler (`e6` on the end of its colour).
+      const paler = (hex: string) => '#' + [1, 3, 5].map(at => Math.round(parseInt(hex.slice(at, at + 2), 16) * .86 + 255 * .14).toString(16).padStart(2, '0')).join('')
+      add(mesh(spots, Array.from({ length: corners }, () => [0, 1, 0]).flat(), uvs, indices), tapeSkin(key.length > 7 ? paler(key.slice(0, 7)) : key))
+    }
+    for (const { x, y, z, heading, climb, wide } of paving.arrows) add(decal(x, y, z + .3, heading, climb, wide * 1.05, wide * .95), tapeArrowSkin(look.arrow[Number(z > 6)]))
+    for (const { x, y, z, heading, wide } of paving.starts) add(decal(x, y, z + .3, heading + Math.PI / 2, 0, wide, 9), tapeSkin(look.arrow[0]))
+    // Where a car cannot cross: toys in a row, as along the race's road. Blocks, balls, stacking cups and bricks, no two neighbours alike.
+    let toy = 0
+    for (const { a, b, along } of paving.kerbs) {
+      let next = along[0] + 10
+      for (let i = 1; i < a.length; i++) {
+        while (next <= along[i]) {
+          const k = (next - along[i - 1]) / Math.max(1e-6, along[i] - along[i - 1]), at = [0, 1, 2].map(axis => ((a[i - 1][axis] + b[i - 1][axis]) * (1 - k) + (a[i][axis] + b[i][axis]) * k) / 2)
+          const kind = (toy + Math.floor(chance(toy) * 2)) % 4, part = new Entity('Toy', app), size = [[20, 20, 20], [21, 21, 21], [20, 17, 20], [28, 12, 15]][kind], turn = kind === 3 ? Math.atan2(a[i][1] - a[i - 1][1], a[i][0] - a[i - 1][0]) * -180 / Math.PI + (chance(toy + .4) - .5) * 24 : chance(toy + .4) * 90
+          part.addComponent('render', { type: (['box', 'sphere', 'cylinder', 'box'] as const)[kind], material: toySkin(look.toys[(toy * 3 + Math.floor(chance(toy + .9) * 3)) % look.toys.length]), castShadows: toy % 2 === 0, receiveShadows: false })
+          part.setLocalScale(size[0] * metres, size[1] * metres, size[2] * metres)
+          part.setLocalPosition(at[0] * metres, (at[2] + size[1] / 2) * metres, at[1] * metres)
+          part.setLocalEulerAngles(0, turn, 0)
+          node.addChild(part)
+          toy++
+          next += 25 + 7 * chance(toy + .6)
+        }
+      }
+    }
+    root.addChild(node)
+    return node
+  }
 
   /** Unit positions to the scene's: along, up and across. */
   const put = (spots: number[], [x, y, z]: number[]) => spots.push(x * metres, z * metres, y * metres)
@@ -123,6 +201,7 @@ export function roadView(app: AppBase, metres: number) {
     return mesh(spots, [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2])
   }
   function build(paving: Paving) {
+    if (paving.room && looks[paving.room]) return buildTaped(paving, looks[paving.room])
     const node = new Entity('Road', app)
     const add = (made: Mesh, material: StandardMaterial, shadows: boolean, cast = false) => {
       const part = new Entity('Road part', app)
