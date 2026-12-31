@@ -37,6 +37,12 @@ function onRace(points, i) {
 /** What the layout has put there to drive on, by itself: its boardwalks. */
 const walks = layout => garageWorld({ ...layout.track, surfaces: layout.track.surfaces.slice(nursery.track.surfaces.length) })
 
+test('the race’s bubble machine is not in the way in bubble trouble, and still is in the race', () => {
+  const machines = track => track.colliders.filter(({ name }) => name?.startsWith('Bubble machine')).length
+  assert.equal(machines(nursery.track), 1)
+  assert.equal(machines(nurseryLayouts.task(1).track), 0)
+})
+
 test('bubble trouble is the whole room: the race’s own road, most of it backwards, with links of its own', () => {
   const layout = nurseryLayouts.task(1), { track, edges, things } = layout, { points } = track, n = points.length
   assert.ok(campaignEvent('nursery', 'task').own && !campaignEvent('nursery', 'race').own && !campaignEvent('nursery', 'boss').own)

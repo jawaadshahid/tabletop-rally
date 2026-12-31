@@ -43,7 +43,7 @@ import type { NurseryShape } from './nursery-course.ts'
 type View = { x: number; y: number; z: number }
 type Point = readonly [number, number, number]
 /** `hazards` says what the time is and what the baby does with it. In a room that is what the server says. */
-type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof nurseryHazards>, 'clock' | 'baby'> }
+type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof nurseryHazards>, 'clock' | 'baby'>; /** For the campaign: the bubble machine is not in the room, and is not heard. */ noBubbles?: boolean }
 export type NurseryPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase' | 'vx' | 'vy'> & Partial<Pick<GarageCar, 'lift' | 'slide'>>
   & { wreck?: { towards: number; angle: number; fade: number }; ride?: NurseryRide }
 /** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
@@ -656,7 +656,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     sound('rock', falling && up < .1, ear, spec.horse, 150, 68, .15)
     knock('rocker', falling && up < .1, ear, spec.horse, 'wood', .7, .7)
     sound('creak', !falling && up > .25 && up < .5, ear, spec.horse, 500, 610, .2)
-    blown.forEach((b, i) => {
+    if (!session.noBubbles) blown.forEach((b, i) => {
       sound('puff' + i, !b.gone && b.age < .3, ear, spec.bubbles, 700, 1500, .22, true)
       sound('pop' + i, clock.popped[i] && !b.gone, ear, b, 1700, 420, .05)
     })

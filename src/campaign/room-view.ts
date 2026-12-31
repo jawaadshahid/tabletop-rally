@@ -1,5 +1,5 @@
 // Draws the rooms from the Bathroom on. Each is drawn as it is online: from what its race says of itself, by the renderer that online rooms use.
-import { Application, SEMANTIC_POSITION, SEMANTIC_TEXCOORD1, Vec3 } from 'playcanvas'
+import { Application, INDEXFORMAT_UINT32, SEMANTIC_POSITION, SEMANTIC_TEXCOORD1, Vec3 } from 'playcanvas'
 import type { RenderComponent, StandardMaterial, Texture } from 'playcanvas'
 import type { roomModels } from '../driver-models.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
@@ -94,6 +94,50 @@ async function bareTable(app: { root: { findComponents(kind: string): unknown[] 
     canvas.getContext('2d')!.putImageData(image, 0, 0)
     texture.setSource(canvas)
   }
+}
+
+/** The Nursery without its race's bubble machine, whose bubbles are not blown in the bubble task (events.ts). The machine is part of the
+ *  room's one model, so its triangles are found by where it stands, there and in what throws the room's shade, and drawn with no size;
+ *  its hoop is a thing of its own. `box` is where it stands, in metres in the scene's own axes. `shown` puts all of it back. */
+type Bounds = { x: [number, number]; y: [number, number]; z: [number, number] }
+const machines = new WeakMap<object, (shown: boolean) => void>()
+export function showBubbleMachine(app: { root: { findComponents(kind: string): unknown[]; findByName(name: string): unknown } }, box: Bounds, shown: boolean) {
+  if (!machines.has(app)) {
+    // As it was built until it first has to go.
+    if (shown) return
+    const spot = new Vec3(), swaps: ((shown: boolean) => void)[] = []
+    /** Is a triangle the machine's: all of it where that stands, and not lying on the floor? */
+    const its = (corners: { x: number; y: number; z: number }[]) => corners.every(({ x, y, z }) => x > box.x[0] && x < box.x[1] && y > box.y[0] - .004 && y < box.y[1] && z > box.z[0] && z < box.z[1]) && corners.some(({ y }) => y > box.y[0] + .002)
+    for (const render of app.root.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) {
+      const { mesh, node } = instance
+      if (!mesh) continue
+      const where = node.getWorldTransform(), at: number[] = []
+      if (render.entity.name === 'room.') {
+        const order: number[] = [], whole = mesh.vertexBuffer.format.elements.some(e => e.name === SEMANTIC_POSITION && e.normalize) ? 1 / 65535 : 1
+        mesh.getPositions(at); mesh.getIndices(order)
+        const corner = (i: number) => { const { x, y, z } = where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole)); return { x, y, z } }
+        const found: number[] = []
+        for (let k = 0; k < order.length; k += 3) if (its([corner(order[k]), corner(order[k + 1]), corner(order[k + 2])])) found.push(k)
+        if (!found.length) continue
+        const buffer = mesh.indexBuffer[0]
+        swaps.push(shown => {
+          const kept = buffer.lock(), Whole = buffer.getFormat() === INDEXFORMAT_UINT32 ? Uint32Array : Uint16Array, into = ArrayBuffer.isView(kept) ? new Whole(kept.buffer as ArrayBuffer, kept.byteOffset, order.length) : new Whole(kept)
+          for (const k of found) for (let j = 0; j < 3; j++) into[k + j] = order[shown ? k + j : k]
+          buffer.unlock()
+        })
+      } else if (render.entity.name === 'Room shadows') {
+        mesh.getPositions(at)
+        const without = at.slice()
+        let some = false
+        for (let i = 0; i < at.length; i += 9) if (its([0, 3, 6].map(k => ({ x: at[i + k], y: at[i + k + 1], z: at[i + k + 2] })))) { some = true; for (let k = 3; k < 9; k++) without[i + k] = at[i + k % 3] }
+        if (some) swaps.push(shown => { mesh.setPositions(shown ? at : without); mesh.update() })
+      }
+    }
+    const hoop = app.root.findByName('Hoop') as { enabled: boolean } | null
+    swaps.push(shown => { if (hoop) hoop.enabled = shown })
+    machines.set(app, shown => swaps.forEach(swap => swap(shown)))
+  }
+  machines.get(app)!(shown)
 }
 
 /** What each room's model marks its race's road with: tape, paint, lines drawn in the sand. */

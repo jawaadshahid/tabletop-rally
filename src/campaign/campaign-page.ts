@@ -29,7 +29,8 @@ import { bedroom } from '../bedroom/bedroom-course.ts'
 import type { giantView } from './giant-view.ts'
 import { bedroomBetween, packBedroom } from '../bedroom/bedroom-motion.ts'
 import { bedroomHazards } from '../bedroom/hazards.ts'
-import { nursery } from '../nursery/nursery-course.ts'
+import { nursery, shownAs } from '../nursery/nursery-course.ts'
+import { bubbleMachine } from './layouts/nursery.ts'
 import { officeFollower } from '../office/office-camera.ts'
 import { mix } from '../profile.ts'
 import type { CourseId } from '../route.ts'
@@ -39,7 +40,7 @@ import type { EventId, Room } from './house.ts'
 import { campaignEvent, collecting, rules } from './events.ts'
 import type { BuiltRoom, CampaignEvent } from './events.ts'
 import { crew } from './more-strips.ts'
-import { leaning, roomView, showRaceRoad } from './room-view.ts'
+import { leaning, roomView, showBubbleMachine, showRaceRoad } from './room-view.ts'
 import type { HostedRoom } from './room-view.ts'
 import { thingView } from './thing-view.ts'
 import { drivingHands } from './hands.ts'
@@ -265,9 +266,15 @@ async function build() {
   if (here === 'nursery') {
     const { nurseryRenderer } = await import('../nursery/nursery-render.ts'), world = garageWorld(nursery.track)
     const hazards = { clock: { ...quiet.hazards!.nursery!.clock }, baby: () => (playing ?? quiet).hazards!.nursery!.baby() }
-    const { draw, setCar, app } = await nurseryRenderer(canvas, chosen, { world, hazards }, { dropSide: true })
+    const session: Parameters<typeof nurseryRenderer>[2] = { world, hazards }, { draw, setCar, app } = await nurseryRenderer(canvas, chosen, session, { dropSide: true })
+    const metres = 1 / nursery.track.unitsPerMetre, stands = nursery.track.colliders.find(({ name }) => name && shownAs(name) === bubbleMachine)!
+    // Its handle stands up out of its box, and the slide's foot begins a little inside the far side of that.
+    const machine = { x: [(stands.x - stands.halfX - 2) * metres, (stands.x + stands.halfX - 5.6) * metres], y: [stands.z0 * metres, (stands.z1 + 24) * metres], z: [(stands.y - stands.halfY - 2) * metres, (stands.y + stands.halfY + 2) * metres] } satisfies Parameters<typeof showBubbleMachine>[1]
     let was = 0
-    return finishBuild(app, setCar, 'bubble', { world, draw, note: (game: CampaignEvent) => { was = game.hazards!.nursery!.clock.time },
+    return finishBuild(app, setCar, 'bubble', { world, draw,
+      // The bubble task has bubbles of its own, and the race's machine is not in the room for it.
+      begin(game: CampaignEvent) { session.noBubbles = game.own; showBubbleMachine(app, machine, !game.own) },
+      note: (game: CampaignEvent) => { was = game.hazards!.nursery!.clock.time },
       tell(game: CampaignEvent, part: number) { const { clock } = game.hazards!.nursery!; Object.assign(hazards.clock, clock, { time: was + (clock.time - was) * part }) } })
   }
   const { bedroomRenderer } = await import('../bedroom/bedroom-render.ts'), world = garageWorld(bedroom.track), hazards = bedroomHazards(bedroom.hazards, 1, world)
@@ -463,6 +470,7 @@ async function play(event: EventId, again = false) {
   others.forEach((car, i) => hosted?.setCar(i + 1, car))
   hosted?.begin(game)
   if (!hosted && 'app' in ready) showRaceRoad(ready.app, room, !game.own)
+  if ('begin' in ready) ready.begin(game)
   const drive = demo ? campaignPilot(game, { careless: demo === 'careless' }) : undefined
   nowPlaying(room + '/' + event)
   pause.during({ leave: card, again: () => void play(event, true) }, 'Leave this event')

@@ -1,6 +1,6 @@
 // The Nursery's task on a road of its own (../layouts.ts says what a layout is). Its boss runs on the road of its race.
 import type { GarageCollider, GarageSurfaceGroup } from '../../garage/garage-physics.ts'
-import { nursery } from '../../nursery/nursery-course.ts'
+import { nursery, shownAs } from '../../nursery/nursery-course.ts'
 import { ribbon, road } from '../layouts.ts'
 import type { Corner, Layout, RoomLayouts } from '../layouts.ts'
 import type { Thing } from '../rules.ts'
@@ -93,6 +93,9 @@ function clear([x, y, z]: Spot3) {
   return least
 }
 
+/** The race's bubble machine is not in the room for this (room-view.ts takes it out of the picture), so there is nothing there to hit. */
+export const bubbleMachine = 'Bubble machine'
+
 function bubbleRoad(): Layout {
   const points = road(corners) as Spot3[], n = points.length
   const near = (x: number, y: number, z: number) => points.reduce((best, p, i) => Math.hypot(p[0] - x, p[1] - y, p[2] - z) < Math.hypot(points[best][0] - x, points[best][1] - y, points[best][2] - z) ? i : best, 0)
@@ -157,7 +160,7 @@ function bubbleRoad(): Layout {
     const side = (prop.x - x) * nx + (prop.y - y) * ny < 0 ? -1 : 1, out = edges[near] + reach + 14
     return { ...prop, x: x + nx * side * out, y: y + ny * side * out }
   })
-  return { track: { ...track, loose, points, start: { x: sx, y: sy, z: sz, heading }, gates: [], halfWidth: own.half, surfaces: [...track.surfaces, ...surfaces], colliders: [...track.colliders, ...walls] }, edges, things }
+  return { track: { ...track, loose, points, start: { x: sx, y: sy, z: sz, heading }, gates: [], halfWidth: own.half, surfaces: [...track.surfaces, ...surfaces], colliders: [...track.colliders.filter(({ name }) => !name || shownAs(name) !== bubbleMachine), ...walls] }, edges, things }
 }
 
 export const nurseryLayouts: RoomLayouts = { task: bubbleRoad }
