@@ -130,9 +130,11 @@ def limb(a, b, ra, rb, n=7, bulge=0.0):
 def head():
     c = HEAD
     at = lambda x, y, z: c + Vector((x, y, z))
-    blobs = [(at(-.012, 0, .030), (.100, .087, .083)), (at(.010, 0, .000), (.080, .076, .078)), (at(.026, 0, -.045), (.062, .062, .052)), (at(.030, 0, .034), (.066, .070, .058)), (at(.040, 0, -.028), (.058, .058, .050)), (at(.063, 0, -.074), (.024, .028, .021))]
+    blobs = [(at(-.015, 0, .036), (.104, .090, .090)), (at(.010, 0, .000), (.080, .076, .078)), (at(.021, 0, -.045), (.060, .062, .050)), (at(.034, 0, .036), (.066, .072, .060)), (at(.040, 0, -.028), (.058, .058, .050)), (at(.053, 0, -.071), (.022, .026, .020))]
     for k in (-1, 1):
-        blobs += [(at(.048, k * .033, -.046), (.039, .037, .036)), (at(.040, k * .036, -.030), (.040, .038, .036))]
+        blobs += [(at(.046, k * .034, -.047), (.039, .037, .036)), (at(.040, k * .036, -.030), (.040, .038, .036))]
+    for k in (-1, 1):                                                   # where the ears grow from
+        blobs += [(at(-.004, k * .0725, -.006), (.015, .0085, .021))]
     # A short neck, down inside the collar.
     blobs += limb(Vector((.012, 0, .335)), Vector((-.006, 0, .245)), .047, .044)
     eye, er = Vector(BONES["eye"]["at"]), BONES["eye"]["r"]
@@ -187,18 +189,24 @@ def head():
         return n * (.0004 * wander(p, 60))[:, None]
     skull = melted(blobs, .0021, 34, [shape, nose, lids, soft])
 
-    # Ears: a rim round a hollow bowl, a lobe.
+    # Ears: a rim round a hollow bowl, a fold inside it, a flap before the hole, a lobe. Their tops are level with the brows and their
+    # lobes with the end of the nose; they lean back a little, join the head at the front and stand off it behind.
     ears = []
     for k in (-1, 1):
+        def on(back, up, off, k=k):
+            """A point of the ear: how far back from its front, how far up from its middle, how far off the head."""
+            return at(.008 - back - .22 * up, k * (.0772 + off + .50 * back + .10 * max(up, 0)), -.004 + up)
         rim = []
         for i in range(49):
-            a = math.radians(-70 + 292 * i / 48)
-            big = 1 - .22 * (i < 12) * (1 - i / 12)
-            rim.append((at(-.006 - .0165 * math.cos(a) * big - .004, k * (.0765 - .0070 * math.cos(a) * big + .0020), -.012 + .0265 * math.sin(a) * big), .0042 + .0010 * math.sin(a)))
-        rim.append((at(-.004, k * .0815, -.036), (.0075, .0050, .0085)))
-        inner = [(at(-.012 - .0085 * math.cos(math.radians(a)), k * (.0775 - .003 * math.cos(math.radians(a))), -.010 + .0145 * math.sin(math.radians(a))), .0032) for a in range(-60, 150, 7)]
-        bowl = [(at(-.006, k * .0725, -.012), (.0165, .0080, .0235), (0, 0, k * .30)), (at(.0065, k * .0800, -.016), (.0045, .0042, .0062))]
-        ears.append(thinned(melted(rim + inner + bowl, .0011, 9), 760))
+            a = math.radians(-78 + 300 * i / 48)                            # from the lobe, up the back, over the top and down to the hole
+            narrow = 1 - .30 * max(0, -math.sin(a)) ** 1.5                  # narrower below than above
+            thick = .0036 + .0008 * math.sin(a) - .0012 * (i > 40) * (i - 40) / 8
+            rim.append((on(.0135 + .0135 * math.cos(a) * narrow, .0250 * math.sin(a), .0030), thick))
+        fold = [(on(.0150 + .0065 * math.cos(math.radians(a)), -.002 + .0140 * math.sin(math.radians(a)), .0024), .0027) for a in range(-75, 100, 7)]
+        fold += [(on(.0150 - .0070 * t, .0120 + .0080 * t, .0024), .0024) for t in (.25, .5, .75, 1)]          # its upper branch, forward under the rim
+        bowl = [(on(.0135, 0, -.0020), (.0140, .0060, .0225), (0, -.22, k * .30)), (on(.0010, -.0050, .0040), (.0036, .0034, .0052))]
+        lobe = [(on(.0070, -.0215, .0006), (.0066, .0036, .0082)), (on(.0030, -.0150, .0004), (.0050, .0034, .0080))]
+        ears.append(thinned(melted(rim + fold + bowl + lobe, .0010, 8), 900))
 
     # Fine short hair, thicker on top, combed forward from the crown: part of the skin, so that it thins out into it.
     crown = c + Vector((-.070, .012, .085))
@@ -234,9 +242,9 @@ def head():
             nonlocal skin
             skin = skin + (rgb(colour) - skin) * np.clip(k, 0, 1)[:, None]
         for k in (-1, 1):
-            wash(ROSY, .55 * bell(q, (.078, k * .045, -.041), (.05, .021, .019)) * front)
+            wash(ROSY, .62 * bell(q, (.078, k * .047, -.045), (.05, .025, .022)) * front)
             wash("#d98f7a", .22 * bell(q, (.095, k * eye.y, eye.z - c.z), (.03, .021, .0135)) * front)
-            wash(ROSY, .5 * (np.abs(y) > .079) * (z < .02) * (z > -.05))
+            wash(ROSY, .30 * np.clip((np.abs(y) - .074) / .008, 0, 1) * (z < .03) * (z > -.045) * (x < .02))      # ears, pinker at their edges
             wash("#a9604f", .75 * bell(q, (.100, k * .0052, -.0385), (.012, .0030, .0020)))          # nostrils
         wash(ROSY, .30 * bell(q, (.110, 0, -.031), (.02, .011, .009)))
         wash("#dba084", .35 * np.clip((-.078 - z) / .02, 0, 1))
@@ -247,7 +255,7 @@ def head():
         hair = hairline(p)
         lit = strands(p)
         tone = rgb(HAIR) + (rgb(HAIR_LIGHT) - rgb(HAIR)) * np.clip(lit * .55 + .12 + .45 * np.abs(wander(p, 330, 1)), 0, 1)[:, None]
-        skin = skin + (tone - skin) * (np.clip(hair * 1.1, 0, 1) ** 1.25 * (.80 + .12 * lit))[:, None]             # fine, so the scalp shows through it
+        skin = skin + (tone - skin) * (np.clip(hair * 1.1, 0, 1) ** 1.25 * (.66 + .12 * lit))[:, None]             # fine, so the scalp shows through it
         # Brows: a soft smudge, a little darker than the skin.
         for k in (-1, 1):
             t = (y * k - .013) / .030
