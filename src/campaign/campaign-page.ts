@@ -99,8 +99,8 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   kitchen: {
     race: { name: 'Out of the frying pan', what: raceWords('kitchen'), tip: 'Beat Crumbs. Ace is quicker still.' },
-    task: { name: 'Special delivery', what: 'One lap with an egg on board. Three hard knocks and it’s scrambled.', tip: 'Gently!' },
-    boss: { name: 'Dinner rush', what: 'Six laps of the open floor, three courses, with plates, bowls and mugs coming down all the way. Move out of the ring before one lands. You can be hit three times.', tip: 'Keep moving over.' },
+    task: { name: 'Special delivery', what: 'An egg rides on your roof from the egg box to the frying pan: round the floor between the kerbs, up the table, and over a plank to the hob. Three hard knocks and it’s scrambled, and if you dawdle it goes cold.', tip: 'Gently, but get on!' },
+    boss: { name: 'Dinner rush', what: 'Three courses, served the wrong way round the kitchen: from the hob all the way round to the sink, with plates, bowls and mugs coming down as you go. Move out of the ring before one lands. You can be hit three times.', tip: 'Keep moving over.' },
   },
   garage: {
     race: { name: 'Under repair', what: raceWords('garage'), tip: 'Beat Dusty. Ace is quicker still.' },

@@ -51,6 +51,16 @@ const models: Partial<Record<ThingKind, Part[]>> = {
   deck: [{ shape: 'box', colour: 0xe9dcbb, size: [1, 1, 1], flat: true }], bearer: [{ shape: 'box', colour: 0x5a4632, size: [1, 1, 1], flat: true }],
   boulder: [{ shape: 'sphere', colour: 0x77726a, size: [1, .62, 1], at: [0, .16, 0] }, { shape: 'sphere', colour: 0x9a948a, size: [.7, .4, .66], at: [.06, .36, -.05] }, { shape: 'sphere', colour: 0x4f6a2c, size: [.4, .2, .34], at: [-.2, .42, .16] }],
   lane: [{ shape: 'box', colour: 0xffd23d, size: [1, 1, 1], opacity: .92, flat: true }], grid: [{ shape: 'box', colour: 0xffffff, size: [1, 1, 1], opacity: .9, flat: true }],
+  // The Kitchen's egg, lying on a car's roof: whole, cracked once and twice, and what is left of it on the road or in the pan.
+  egg: eggShell(0), eggCracked: eggShell(1), eggCracked2: eggShell(2),
+  yolk: [{ shape: 'cylinder', colour: 0xfffdf4, size: [46, 1.4, 38], at: [0, .7, 0] }, { shape: 'cylinder', colour: 0xfffdf4, size: [24, 1.4, 22], at: [-17, .7, 13] }, { shape: 'sphere', colour: 0xffb11f, size: [17, 8, 17], at: [4, 2.6, -2] },
+    { shape: 'sphere', colour: 0xf0cfa0, size: [13, 9, 11], at: [-25, 3, -15], turn: [0, 30, 160] }, { shape: 'sphere', colour: 0xf0cfa0, size: [10, 7, 9], at: [21, 2.5, 19], turn: [0, 70, 200] }],
+}
+/** A brown egg on its side, with this many cracks across the top of it. */
+function eggShell(cracks: number): Part[] {
+  const crack = (x: number, z: number, turn: number, long: number): Part => ({ shape: 'box', colour: 0x4a3222, size: [long, 1.2, 1.3], at: [x, 12.4 - Math.abs(x) * .16 - Math.abs(z) * .3, z], turn: [0, turn, 0], flat: true })
+  return [{ shape: 'sphere', colour: 0xf0cfa0, size: [18, 13.5, 13.5], at: [0, 6.75, 0] }, { shape: 'sphere', colour: 0xf0cfa0, size: [12, 12.5, 12.5], at: [-4, 6.5, 0] },
+    ...cracks > 0 ? [crack(2, 0, 35, 6), crack(5.5, 1.6, -40, 5), crack(-1.5, -1.6, -30, 5)] : [], ...cracks > 1 ? [crack(-5, 1.5, 50, 6), crack(-8, -.5, -35, 5), crack(1, 3.4, 80, 4.5), crack(7.5, -1.5, 60, 4)] : []]
 }
 const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], dig: [0xffe34d, .95], pounce: [0xff3a2a, .9], ghost: [0xffffff, .9], pot: [0xffd23d, .95],
   park: [0x4fe08f, .95], count: [0xff3a2a, .95], reach: [0xff3a2a, .5] }

@@ -20,6 +20,7 @@ import type { HockeyMatch } from '../../server/games-race.ts'
 import type { SharedView } from '../track-camera.ts'
 import { carBand } from './car-band.ts'
 import { dinnerRush } from './crockery.ts'
+import { eggDelivery } from './egg.ts'
 import type { Crockery } from './crockery.ts'
 import { lavaBoss } from './lava-boss.ts'
 import type { Lava, Pad } from './lava-boss.ts'
@@ -53,6 +54,8 @@ export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower
   | 'lane' | 'grid' | 'bed' | 'bedPale' | 'bedSand' | 'kerbRed' | 'kerbWhite'
   /** The Beach's own roads (layouts/beach.ts): a board of a duckboard walk and what it lies on, and a boulder. */
   | 'deck' | 'bearer' | 'boulder'
+  /** The Kitchen's egg (egg.ts): on the car's roof, whole and with one crack and two, and broken on the road or fried in the pan. */
+  | 'egg' | 'eggCracked' | 'eggCracked2' | 'yolk'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number] }
 /** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from
@@ -533,28 +536,6 @@ function clearance({ moment, race }: Table, { clock, stars }: { clock: number; s
   }
 }
 
-// ---------------------------------------------------------------- the Kitchen's egg
-/** The knocks that crack it: running into something at `knock` units/s, or landing at `land`. Fruit is soft, and the toaster throws every car over at up to `toast`. */
-export const eggs = { knock: 235, land: 600, toast: 400, rest: 1 }
-function egg(table: Table, { laps, clock }: { laps: number; clock: number }): Rule {
-  let cracks = 0, since = 9, left = clock
-  return {
-    step(hits) {
-      since += fixedStep
-      left = Math.max(0, left - fixedStep)
-      const hard = hits.find(([slot, material, speed]) => slot === 0 && material !== 'bump' && material !== 'food' && speed > (material === 'landing' ? eggs.land : material === 'steel' ? eggs.toast : eggs.knock))
-      if (!hard || since < eggs.rest) return
-      since = 0
-      cracks++
-      table.moment('grab')
-    },
-    outcome: () => cracks > 2 ? { stars: 0, line: 'Scrambled.' } : table.lap() >= laps ? { stars: 3 - cracks, line: cracks ? `Delivered, with ${count(cracks, 'crack')}.` : 'Not a crack in it!' } : left ? undefined : { stars: 0, line: 'The egg has gone cold.' },
-    done: () => clamp(table.along() / (laps * table.race.course.length), 0, 1),
-    hud: () => 'Egg: ' + ['whole', 'one crack', 'two cracks', 'scrambled'][Math.min(3, cracks)],
-    clock: () => left,
-  }
-}
-
 // ---------------------------------------------------------------- the Garage's robot vacuum
 /** It follows the car round. Hit the washer's pedal with the vacuum close behind, and it drives into the jet. `laps` is how many times round
  *  there is to do it in, and need not be whole. `tuning` is how it chases (chase.ts). */
@@ -714,7 +695,7 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'games/boss': table => poolBoss(table),
   'living/task': table => carBand(table),
   'living/boss': table => lavaBoss(table, table.pads!.pads, table.pads!.triangles),
-  'kitchen/task': table => egg(table, { laps: 1, clock: 110 }),
+  'kitchen/task': eggDelivery,
   'kitchen/boss': dinnerRush,
   'garage/task': table => gymWorkout(table),
   'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 2.4, soaks: 3, tuning: { cruise: .9, slowest: .78, fastest: 1.4, keep: 230, pull: .8, falls: 1000 } }),

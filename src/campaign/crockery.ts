@@ -3,6 +3,7 @@
 import { fixedStep } from '../driving.ts'
 import { count, down, lives, thrown, random, signed } from './rules.ts'
 import type { Mark, Rule, Spot, Table } from './rules.ts'
+import { dinnerLap, hobSide } from './layouts/kitchen.ts'
 import { closeCall, justMissed } from './near-miss.ts'
 
 export type DishKind = 'plate' | 'bowl' | 'mug'
@@ -10,10 +11,12 @@ export type DishKind = 'plate' | 'bowl' | 'mug'
 export type Dish = Spot & { id: number; kind: DishKind; look: number; scale: number; pattern: number; age: number; due: number; spin: number; lean: number; turns: number; tips: number; heading: number; climb: number }
 export type Crockery = { dishes: readonly Dish[]; car: Spot & { vx: number; vy: number } }
 export const rush = {
-  laps: 6, soaks: 3, courses: ['Starter', 'Main course', 'Dessert'],
+  /** How much of the road it lasts: from the hob the other way round the room, as far as the sink. */
+  laps: dinnerLap, soaks: 3, courses: ['Starter', 'Main course', 'Dessert'],
   served: [['bowl', 'mug', 'bowl'], ['plate', 'plate', 'bowl'], ['plate', 'mug', 'bowl', 'mug']] as DishKind[][],
-  /** s between them in each course, s a second one comes after the first, and s each is seen coming. */
-  every: [3.4, 2.8, 2.2], again: .6, warns: 1.5,
+  /** units of road between them in each course (a car that dawdles is taken to be doing `least` units/s), s a second one comes after the
+   *  first, and s each is seen coming. The Kitchen the other way round as far as the sink is 22,400 units: 33 of them or so. */
+  every: [1500, 1250, 1050], least: 140, again: .6, warns: 1.5,
   /** units it comes from, and how much of the way it would have gone at the speed it starts with. */
   from: 900, thrown: .35,
   /** units from its middle that it catches a car, and s the pieces lie there. */
@@ -33,7 +36,7 @@ export function dinnerRush(table: Table): Rule & { crockery(): Crockery } {
   const { race } = table, me = race.driver(0), { car } = me, life = lives(table.ease, rush.soaks), total = rush.laps * race.course.length, rng = random(table.seed), looks = random(table.seed + 41)
   const course = () => Math.floor(Math.max(0, Math.min(.999, table.along() / total)) * rush.courses.length)
   const dishes: (Dish & { sample: number; off: number })[] = [], most = 52
-  let served = 0, wait = 1.5, second = -1, made = 0
+  let served = 0, wait = 600, second = -1, made = 0
   const across = () => { const { x, y, heading } = race.course.pose(me.sample); return Math.max(-most, Math.min(most, (car.y - y) * Math.cos(heading) - (car.x - x) * Math.sin(heading))) }
   function add(off: number) {
     const ahead = Math.max(150, Math.hypot(car.vx, car.vy) * rush.warns), units = table.along() + ahead, at = table.place(units), menu = rush.served[course()], kind = menu[made % menu.length], between = (a: number, b: number) => a + (b - a) * looks()
@@ -42,8 +45,8 @@ export function dinnerRush(table: Table): Rule & { crockery(): Crockery } {
   }
   return {
     step() {
-      if (course() > served) { served = course(); table.moment('warn'); table.say(rush.courses[served] + '!', 2.2) }
-      wait -= fixedStep
+      if (course() > served) { served = course(); table.moment('warn') }
+      wait -= Math.max(rush.least, Math.hypot(car.vx, car.vy)) * fixedStep
       if (second > 0 && (second -= fixedStep) <= 0) add(across())
       if (wait <= 0 && down(car)) {
         add(across())
@@ -73,7 +76,7 @@ export function dinnerRush(table: Table): Rule & { crockery(): Crockery } {
       /** Away from the nearest one still to land. */
       off(sample) {
         const near = dishes.find(dish => dish.age < dish.due && Math.abs(signed(dish.sample - sample, race.course.n)) < 14)
-        return near ? near.off > 0 ? Math.max(-62, near.off - 78) : Math.min(62, near.off + 78) : 0
+        return near ? near.off > 0 ? Math.max(-62, near.off - 78) : Math.min(62, near.off + 78) : hobSide(race.course.pose(sample))
       },
     },
   }
