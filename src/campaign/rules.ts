@@ -332,11 +332,23 @@ function called(table: Table, spec: CallSpec): Rule {
 }
 
 // ---------------------------------------------------------------- the Bathroom's dry run
-/** The dry way past each puddle, round the front of the basin and along the shower: from and to where on the lap, and how far to the side. */
-const dryWays = [[386, 420, -57], [446, 474, -62], [628, 660, 118], [988, 1020, -62]]
-function dryRun(table: Table, { laps, clock, most }: { laps: number; clock: number; most: number[] }): Rule {
+/** Which side of the road is dry, wherever the middle of it is wet: a puddle, a spill, or the shower's tray. Looked for along the road
+ *  that the run is on (layouts/bathroom.ts), and told to the game's own driver a little before it gets there. */
+function dryWays({ race, support }: Table) {
+  const { course } = race, { shower } = bathroom.hazards, wide = 16, early = 12
+  const wet = (x: number, y: number, z: number) => support!(x, y, z + 6)?.kind === 'wet' || z < 12 && Math.abs(x - shower.x) < shower.halfX && Math.abs(y - shower.y) < shower.halfY && y < shower.dry
+  const ways = Array.from({ length: course.n }, (_, sample) => {
+    const { x, y, z, heading } = course.pose(sample), at = (off: number) => wet(x - Math.sin(heading) * off, y + Math.cos(heading) * off, z)
+    return [-wide, 0, wide].some(at) ? [44, -44, 52, -52, 60, -60, 68, -68].find(off => ![-wide, 0, wide].some(more => at(off + more))) ?? 0 : 0
+  })
+  // The same side all the way past one stretch of wet: the one it needs at its widest.
+  return ways.map((_, sample) => { let far = 0; for (let k = -early; k <= early; k++) { const off = ways[((sample + k) % course.n + course.n) % course.n]; if (Math.abs(off) > Math.abs(far)) far = off } return far })
+}
+/** `most` is the most splashes for one star, two and three, and `brisk` the seconds after which a dry run is worth two stars, and one. */
+function dryRun(table: Table, { laps, clock, most, brisk }: { laps: number; clock: number; most: number[]; brisk: number[] }): Rule {
   const { car } = table.race.driver(0), hazards = table.bathroom!
   let splashes = 0, soaked = false, dried = 9, left = clock
+  const ways = dryWays(table)
   function wetter() {
     if (hazards.splashes.some(({ age, x, y }) => age < .1 && Math.hypot(car.x - x, car.y - y) < 60)) return 'the water'
     if (!down(car)) return ''
@@ -355,15 +367,15 @@ function dryRun(table: Table, { laps, clock, most }: { laps: number; clock: numb
       soaked = !!wet
     },
     outcome() {
-      const stars = most.filter(each => splashes <= each).length
-      if (!stars) return { stars: 0, line: `Soaked! ${count(splashes, 'splash').replace('splashs', 'splashes')}.` }
-      if (table.lap() >= laps) return { stars, line: splashes ? `${count(splashes, 'splash').replace('splashs', 'splashes')}. Nearly dry.` : 'Bone dry!' }
+      const dry = most.filter(each => splashes <= each).length, stars = Math.min(dry, 3 - brisk.filter(each => clock - left > each).length)
+      if (!dry) return { stars: 0, line: `Soaked! ${count(splashes, 'splash').replace('splashs', 'splashes')}.` }
+      if (table.lap() >= laps) return { stars, line: splashes ? `${count(splashes, 'splash').replace('splashs', 'splashes')}. Nearly dry.` : stars < 3 ? 'Dry, but slow.' : 'Bone dry!' }
       if (!left) return { stars: 0, line: 'Dry, but out of time.' }
     },
     done: () => clamp(table.along() / (laps * table.race.course.length), 0, 1),
     hud: () => `Lap ${Math.min(laps, table.lap() + 1)} of ${laps} · ${count(splashes, 'splash').replace('splashs', 'splashes')}`,
     clock: () => left,
-    advice: { off: sample => dryWays.find(([from, to]) => sample >= from && sample <= to)?.[2] ?? 0 },
+    advice: { off: sample => ways[Math.round(sample) % ways.length] ?? 0 },
   }
 }
 
@@ -685,10 +697,10 @@ const sink = bathroom.hazards.sink
 export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/task': 214, 'games/boss': 146, 'living/task': 772, 'garage/task': 762, 'garden/boss': 962 }
 export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) => Rule>> = {
   'bedroom/task': table => snakeHunt(table, { quick: quick.bedroom, taps: 3, bites: 2, clock: 170 }),
-  'bathroom/task': table => dryRun(table, { laps: 2, clock: 160, most: [0, 1, 3] }),
+  'bathroom/task': table => dryRun(table, { laps: 1, clock: 75, most: [0, 1, 3], brisk: [56, 64] }),
   'bathroom/boss': table => {
     const { course } = table.race, there = course.locate(sink.x, sink.y, sink.z).sample, from = course.finishSample
-    return chased(table, { skin: 'wave', quick: quick.bathroom, units: (((there - from) % course.n + course.n) % course.n + course.n) * table.per, soaks: 2, caught: 'Soaked!', unit: 'soaking', lost: 'The wave washed you away.', won: 'Down the plughole it goes!', clean: 'Down the plughole, and you’re still dry!' })
+    return chased(table, { skin: 'wave', quick: quick.bathroom, units: ((there - from) % course.n + course.n) % course.n * table.per, soaks: 2, caught: 'Soaked!', unit: 'soaking', lost: 'The wave washed you away.', won: 'Down the plughole it goes!', clean: 'Down the plughole, and you’re still dry!' })
   },
   'desk/boss': table => catBoss(table, { soaks: 2 }),
   'games/task': table => hockeyAfter(table, clearance(table, { clock: 40, stars: [5, 8, 12] }), 5),

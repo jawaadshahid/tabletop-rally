@@ -79,8 +79,8 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   bathroom: {
     race: { name: 'Slippery when wet', what: raceWords('bathroom'), tip: 'Beat Socks. Ace is quicker still.' },
-    task: { name: 'Dry run', what: 'Two laps without getting wet. Go round the puddles, the running tap, the shower and the bath. Three splashes at most.', tip: 'Stay dry!' },
-    boss: { name: 'The big wave', what: `The shower is on, and a wave is coming round the room behind you. Get past the plughole in the basin on your second lap. ${lives}`, tip: 'Go! Don’t stop!' },
+    task: { name: 'Dry run', what: 'Once round the floor, the other way round, without getting wet. Go round the puddles and the spills, and keep to the wooden strip in the shower. Three splashes at most, and don’t hang about.', tip: 'Stay dry!' },
+    boss: { name: 'The big wave', what: `The shower is on, and a wave is coming round the room behind you. Go all the way round, over the bath and through the lanes, and back to the plughole in the basin. ${lives}`, tip: 'Go! Don’t stop!' },
   },
   desk: {
     race: { name: 'Rush job', what: raceWords('desk'), tip: 'Beat Scuff. Ace is quicker still.' },
