@@ -26,14 +26,16 @@ export const gamesRace = (seed = Math.floor(Math.random() * 1e9), match?: Hockey
   const { bridge } = games.hazards, rows = bridge.loose.flat(), across = (bridge.y0 + bridge.y1) / 2
   const [on, off] = [Math.max(...rows) + 1, Math.min(...rows)].map(row => course.locate(bridge.x0 + row * bridge.cell, across, bridge.z).sample), [one, two] = course.points, before = seesAhead / Math.hypot(two.x - one.x, two.y - one.y)
   let left = 0
+  // The chalk is put away before a game of pool: from the outset, if the game is known of by then.
+  const putAway = () => { for (const prop of props) if (prop.name.startsWith('Chalk')) prop.fallen = true }
+  if (match?.pool) putAway()
   return {
     step(cars, busy) {
       shove(cars)
       left = busy ? lingers : Math.max(0, left - fixedStep)
       if (match) {
         Object.assign(hazards.clock, { puck: match.puck, pool: match.pool })
-        // The chalk is put away before a game.
-        if (match.pool) for (const prop of props) if (prop.name.startsWith('Chalk')) prop.fallen = true
+        if (match.pool) putAway()
       }
       if (left) hazards.step(cars)
     },

@@ -161,7 +161,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     const { car, sample } = race.driver(0), speed = Math.max(180, Math.hypot(car.vx, car.vy)), per = race.course.length / n
     return sides.map(({ side, sample: there }) => ({ side, eta: wrap(there - sample, n) * per / speed })).reduce((a, b) => a.eta < b.eta ? a : b)
   }
-  const air: HockeyMatch | undefined = room === 'games' && event !== 'race' ? {} : undefined
+  // The pool table's game is there from the outset, so that the race clears the table for it before anything is seen.
+  const air: HockeyMatch | undefined = room === 'games' && event !== 'race' ? boss ? { pool: { cue: { x: 0, y: 0, heading: 0, pull: 0, shown: false }, balls: [] } } : {} : undefined
   const pads = room === 'living' && event === 'boss' ? layPads(seed) : undefined
   let triangles: GarageWorld['triangles'] = [], idle = 0
   const watching = () => {

@@ -118,7 +118,7 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
   app.root.addChild(root)
   const ring = part(root, 'cylinder', warning, [1, .002, 1])
   ring.enabled = false
-  const nodes: { root: Entity; ball: Entity; ring: Entity; next?: Entity; gone: number }[] = []
+  const nodes: { root: Entity; ball: Entity; ring: Entity; next?: Entity; gone: number; let?: { x: number; y: number; z: number } }[] = []
   return (pickups: readonly Pickup[], seconds: number, alarm?: { x: number; y: number; z: number }) => {
     ring.enabled = !!alarm
     if (alarm) {
@@ -168,8 +168,12 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
         const beat = (1.5 + .35 * Math.abs(Math.sin(seconds * 5))) * size * metres
         node.next.setLocalScale(beat, .002, beat)
       }
-      node.root.setLocalPosition(pickup.x * metres, pickup.z * metres, pickup.y * metres)
-      node.ball.setLocalPosition(0, (high + 5 * Math.sin(seconds * 2 + i * 1.3)) * metres, 0)
+      // A bubble pops where it let the car out, not where it was met.
+      if (carrying) node.let = { ...carrying }
+      if (!pickup.taken) node.let = undefined
+      const at = bubble && node.let ? node.let : pickup
+      node.root.setLocalPosition(at.x * metres, at.z * metres, at.y * metres)
+      node.ball.setLocalPosition(0, (node.let ? 7 : high + 5 * Math.sin(seconds * 2 + i * 1.3)) * metres, 0)
       node.ball.setLocalScale(wide, wide * (1 - burst * .5), wide)
       if (torn) node.ball.setLocalEulerAngles(-62 + 5 * Math.sin(seconds * 1.7 + i), 45 + 9 * Math.sin(seconds * 1.3 + i * 2), 0)
       // Rocking a little.
@@ -179,6 +183,7 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
       node.ring.enabled = !burst && !bubble
       if (bubble && stars[i]) stars[i].enabled = !pickup.taken
       if (carrying) { const big = size * metres * 1.25 * (1 + .03 * Math.sin(seconds * 9)); node.root.setLocalPosition(carrying.x * metres, carrying.z * metres, carrying.y * metres); node.ball.setLocalPosition(0, 7 * metres, 0); node.ball.setLocalScale(big, big, big) }
+      else if (bubble && node.let) node.ball.setLocalScale(wide * 1.25, wide * 1.25 * (1 - burst * .5), wide * 1.25)
       if (bubble && stars[i]) { const beat = .62 * (1 + .12 * Math.sin(seconds * 5 + i)); stars[i].setLocalScale(beat, beat, beat); stars[i].setLocalEulerAngles(-70, 45 + 14 * Math.sin(seconds * 2.2 + i), 0) }
     })
   }
