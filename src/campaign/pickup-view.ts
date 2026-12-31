@@ -3,11 +3,12 @@
 import { ADDRESS_CLAMP_TO_EDGE, BLEND_NONE, BLEND_NORMAL, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import type { Pickup } from './events.ts'
+import { groceries } from './shopping.ts'
 import { photo, pieces } from './torn-photo.ts'
 import type { Tear } from './torn-photo.ts'
 
 const size = 58, high = 34, goneIn = .18
-export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star' | 'photo' | 'shell', picture?: HTMLImageElement) {
+export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star' | 'photo' | 'shell' | 'grocery', picture?: HTMLImageElement) {
   const skin = (colour: Color, opacity: number) => {
     const material = new StandardMaterial()
     Object.assign(material, { useLighting: false, useFog: false, useSkybox: false, diffuse: new Color(0, 0, 0), emissive: colour, opacity, blendType: BLEND_NORMAL, depthWrite: false, cull: CULLFACE_NONE })
@@ -16,7 +17,7 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
   }
   const star = kind === 'star', film = star ? skin(new Color(.75, 1, .45), .95) : skin(new Color(.55, .86, 1), .42), shine = skin(new Color(1, 1, 1), .92)
   const mark = star ? skin(new Color(.6, 1, .35), .5) : skin(new Color(.5, .9, 1), .5), warning = skin(new Color(1, .62, .1), .55)
-  const part = (parent: Entity, type: 'sphere' | 'cylinder' | 'cone', material: StandardMaterial, scale: [number, number, number], at: [number, number, number] = [0, 0, 0]) => {
+  const part = (parent: Entity, type: 'sphere' | 'cylinder' | 'box' | 'cone', material: StandardMaterial, scale: [number, number, number], at: [number, number, number] = [0, 0, 0]) => {
     const node = new Entity('Pickup ' + type, app)
     node.addComponent('render', { type, material, castShadows: false, receiveShadows: false })
     node.setLocalScale(...scale)
@@ -88,6 +89,12 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
     sheet.update()
     return sheet
   }
+  // The shopping: each thing on the list out of a few plain shapes, in its own colours (shopping.ts), and a warm ring under the next one.
+  const shop = kind === 'grocery', paints = new Map<number, StandardMaterial>(), nextMark = skin(new Color(1, .6, .04), .7)
+  const paint = (colour: number) => {
+    if (!paints.has(colour)) { const material = skin(new Color((colour >> 16 & 255) / 255, (colour >> 8 & 255) / 255, (colour & 255) / 255), 1); Object.assign(material, { blendType: BLEND_NONE, depthWrite: true }); material.update(); paints.set(colour, material) }
+    return paints.get(colour)!
+  }
   const root = new Entity('Pickups', app)
   app.root.addChild(root)
   const ring = part(root, 'cylinder', warning, [1, .002, 1])
@@ -106,20 +113,34 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
       own.addChild(ball)
       if (shell) shells[nodes.length % shells.length](ball)
       else if (star) ball.addComponent('render', { meshInstances: [new MeshInstance(mesh, film)], castShadows: false, receiveShadows: false })
+      else if (shop) for (const { shape, colour, size, at, turn } of groceries[nodes.length % groceries.length].parts) { const made = part(ball, shape, paint(colour), size, at); if (turn) made.setLocalEulerAngles(...turn) }
       else if (torn) ball.addComponent('render', { meshInstances: [new MeshInstance(sheet(pieces[nodes.length % pieces.length], 9, -.012), card), new MeshInstance(sheet(pieces[nodes.length % pieces.length], 0, .012), print)], castShadows: false, receiveShadows: false })
       else { part(ball, 'sphere', film, [1, 1, 1]); part(ball, 'sphere', shine, [.2, .2, .2], [.2, .34, .2]) }
-      nodes.push({ root: own, ball, ring: part(own, 'cylinder', mark, [size * 1.1 * metres, .002, size * 1.1 * metres], [0, 1.5 * metres, 0]), gone: -1,
+      nodes.push({ root: own, ball, ring: part(own, 'cylinder', shop ? nextMark : mark, [size * 1.1 * metres, .002, size * 1.1 * metres], [0, 1.5 * metres, 0]), gone: -1,
         // The one to go for next has a brighter ring round it that beats.
         next: shell ? part(own, 'cylinder', halo, [1, .002, 1], [0, 1.8 * metres, 0]) : undefined })
     }
     const first = shell ? pickups.findIndex(pickup => pickup.shown && !pickup.taken) : -1
+    // Of the shopping only the next thing on the list has a ring under it; what was driven past is gone, and the rest wait their turn.
+    const next = shop ? pickups.findIndex(pickup => pickup.shown && !pickup.taken) : -1
     nodes.forEach((node, i) => {
       const pickup = pickups[i]
       if (!pickup?.taken) node.gone = -1
       else if (node.gone < 0) node.gone = seconds
       const burst = node.gone < 0 ? 0 : (seconds - node.gone) / goneIn
-      node.root.enabled = !!pickup && (pickup.taken ? burst < 1 : pickup.shown)
+      node.root.enabled = !!pickup && (pickup.taken ? burst < 1 : shop ? next >= 0 && i >= next : pickup.shown)
       if (!node.root.enabled) return
+      if (shop) {
+        // The next one is bigger, turns and bobs; the others stand still on the road.
+        const mine = i === next, big = metres * (mine ? 1.45 + .07 * Math.sin(seconds * 6) : 1.05) * (1 + burst * .6), pulse = size * metres * (1.75 + .3 * Math.sin(seconds * 6))
+        node.root.setLocalPosition(pickup.x * metres, pickup.z * metres, pickup.y * metres)
+        node.ball.setLocalPosition(0, (mine ? 16 + 5 * Math.sin(seconds * 3) : 3) * metres + burst * 40 * metres, 0)
+        node.ball.setLocalScale(big, big * (1 - burst * .5), big)
+        node.ball.setLocalEulerAngles(0, mine ? 45 + 28 * Math.sin(seconds * 1.6) : 45, 0)
+        node.ring.enabled = mine && !burst
+        node.ring.setLocalScale(pulse, .002, pulse)
+        return
+      }
       const wide = size * metres * (shell ? 1.55 : star ? 1.25 : torn ? 1.7 : 1) * (1 + burst * .7 + .04 * Math.sin(seconds * 3 + i))
       if (node.next) {
         node.next.enabled = i === first && !burst

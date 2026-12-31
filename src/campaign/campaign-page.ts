@@ -43,6 +43,7 @@ import type { HostedRoom } from './room-view.ts'
 import { thingView } from './thing-view.ts'
 import { drivingHands } from './hands.ts'
 import { pickupView } from './pickup-view.ts'
+import { listed, shoppingList } from './shopping.ts'
 import { campaignPilot } from './pilot.ts'
 import { strip } from './strips.ts'
 import type { StripId } from './strips.ts'
@@ -113,8 +114,8 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   supermarket: {
     race: { name: 'Express lane', what: raceWords('supermarket'), tip: 'Beat Trundle. Ace is quicker still.' },
-    task: { name: 'Shopping list', what: `Pick up ${rules.shopping.stars[0]} of the ${rules.shopping.count} things on the list in ${rules.shopping.clock} seconds.`, tip: 'Pick up the shopping!' },
-    boss: { name: 'The runaway trolley', what: `It has one bad wheel and no brakes, and it throws tins. Stay ahead round the front of the shop to the tills. Caught, or hit by a tin, three times and it is over.`, tip: 'Go! Mind the tins!' },
+    task: { name: 'Shopping list', what: `Right round the shop in ${rules.shopping.clock} seconds, fetching what’s on the list in order. The next thing glows, and one you drive past is crossed off. You need ${rules.shopping.stars[0]} of the ${rules.shopping.count}.`, tip: 'Follow the list!' },
+    boss: { name: 'The runaway trolley', what: `It has one bad wheel and no brakes, and it throws tins. Stay ahead once round the whole shop, back to the trolley park: it comes at you down the straights and can’t take a bend. Caught, or hit by a tin, three times and it is over.`, tip: 'Go! Mind the tins!' },
   },
   beach: {
     race: { name: 'Wish you were here', what: raceWords('beach'), tip: 'Beat Sandy. Ace is quicker still.' },
@@ -255,7 +256,7 @@ async function build() {
     const drawCrockery = here === 'kitchen' ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => view.world.support(x, y, z)?.height) : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'beach' ? 'shell' : here === 'supermarket' ? 'bubble' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre) }
+    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'beach' ? 'shell' : here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre) }
   }
   const quiet = campaignEvent(here!, 'task')
   // The renderer keeps hold of its world and hazards, so these stand for whichever try is on. `tell` gives them the hazards of a step
@@ -454,7 +455,9 @@ async function play(event: EventId, again = false) {
   noiseBar.classList.remove('awake')
   noiseBar.querySelector('span')!.textContent = 'Noise'
   const torn = room === 'desk' && event === 'task', soFar = () => game.pickups.flatMap((pickup, i) => pickup.taken && pickup.shown ? [i] : [])
-  photoSoFar.hidden = !torn
+  // The shopping list is in the same corner, ticked off as it is fetched.
+  const shopping = room === 'supermarket' && event === 'task'
+  photoSoFar.hidden = !torn && !shopping
   let shownPieces = 'none yet'
   let glance = 0, glanced = { x: 0, y: 0, z: 0 }, shake = 0, wider = 0
   const lean = leaning(), follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
@@ -497,6 +500,8 @@ async function play(event: EventId, again = false) {
     drawThings([...game.laid(), ...game.rule?.things?.() ?? [], ...game.piece && !run.found ? [{ kind: 'ticket' as const, ...game.piece, heading: 0 }] : []], game.giant?.marks() ?? game.rule?.marks?.() ?? [], now / 1000)
     if (torn && shownPieces !== String(soFar())) photoSoFar.innerHTML = tornPhoto(lastSummerPhoto, soFar(), { name: 'so-far' })
     if (torn) shownPieces = String(soFar())
+    if (shopping && shownPieces !== String(listed(game.pickups))) photoSoFar.innerHTML = shoppingList(listed(game.pickups))
+    if (shopping) shownPieces = String(listed(game.pickups))
     drawWater?.(game.rule?.water?.(), now / 1000)
     drawLava?.(game.rule?.lava?.(), now / 1000)
     drawCrockery?.(game.rule?.crockery?.(), now / 1000)

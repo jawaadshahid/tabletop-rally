@@ -41,6 +41,7 @@ import type { GarageWorld } from '../garage/garage-physics.ts'
 import { layPads, padSurfaces } from './lava-boss.ts'
 import { studyLayouts } from './layouts.ts'
 import { roomLayouts } from './room-layouts.ts'
+import { shoppingSpots } from './layouts/supermarket.ts'
 import type { Layout } from './layouts.ts'
 import { paperFeed, paperStart } from './paper-feed.ts'
 import { down, roomRules, starts } from './rules.ts'
@@ -50,7 +51,7 @@ import type { CourseId } from '../route.ts'
 export type BuiltRoom = CourseId
 /** The first two rooms are drawn from their own hazards. The others are drawn as a room online is, from what the race says of itself. */
 export type DirectRoom = 'bedroom' | 'nursery'
-type Collect = { what: string; clock: number; each?: number; count: number; stars: number[]; offs: number[]; /** Only the next two are lit. */ ordered?: boolean }
+type Collect = { what: string; clock: number; each?: number; count: number; stars: number[]; offs: number[]; /** Only the next two are lit. */ ordered?: boolean; /** One that is driven past is crossed off, and the list moves on. */ passes?: boolean; /** How far round the road each lies, 0 to 1, where they are not spread evenly. */ along?: readonly number[] }
 export const rules = {
   /** s before "go", and for somebody who is trying the same thing again straight away. */
   countdown: 3, again: 2,
@@ -76,8 +77,8 @@ export const rules = {
   bubbles: { what: 'bubble', clock: 40, count: 16, stars: [10, 13, 16], offs: [-56, 50, -24, 56, -50] } as Collect,
   /** The paper round: the pieces of a photo of last summer (torn-photo.ts). They ride the paper to the shredder (paper-feed.ts), so `clock` is only the longest it can last. */
   photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [] } as Collect,
-  /** The shopping list. */
-  shopping: { what: 'item', clock: 60, count: 14, stars: [8, 11, 14], offs: [46, -44, 26, -52, 0] } as Collect,
+  /** The shopping list: twelve things in the order of the list, each where the shop keeps it (layouts/supermarket.ts), and one clock for the lot. Only the next two can be had; one that is driven past is crossed off (shopping.ts). */
+  shopping: { what: 'item', clock: 58, each: 0, count: shoppingSpots.length, stars: [8, 11, 12], offs: shoppingSpots.map(spot => spot.off), along: shoppingSpots.map(spot => spot.along), ordered: true, passes: true } as Collect,
   /** Shells all the way round the beach, a couple of seconds for each. Where each lies is the trail's own business (layouts/beach.ts). */
   shells: { what: 'shell', clock: 13, each: 2.1, count: 24, stars: [8, 16, 24], offs: [54, -54, 50, -52, 48, -50], ordered: true } as Collect,
   /** The baby on the first lap: this many hits by a toy or a hand and no more, or `eased` once it has won three times running. The rest of it is in baby-boss.ts. */
@@ -99,9 +100,9 @@ const plural = (count: number, one: string) => count + ' ' + one + (count === 1 
 type Pose = (sample: number) => { x: number; y: number; z: number; heading: number }
 
 /** Things to collect all the way round the lap, each on one side of the road or the other, so that there is a line to find. */
-export function lay(pose: Pose, n: number, start: number, count: number, offs: number[]): Pickup[] {
+export function lay(pose: Pose, n: number, start: number, count: number, offs: number[], along?: readonly number[]): Pickup[] {
   return Array.from({ length: count }, (_, i) => {
-    const sample = wrap(start + 45 + i * (n - 90) / Math.max(1, count - 1), n), off = offs[i % offs.length], { x, y, z, heading } = pose(sample)
+    const sample = wrap(start + (along ? along[i] * n : 45 + i * (n - 90) / Math.max(1, count - 1)), n), off = offs[i % offs.length], { x, y, z, heading } = pose(sample)
     return { sample, off, x: x - Math.sin(heading) * off, y: y + Math.cos(heading) * off, z, taken: false, shown: true }
   })
 }
@@ -221,7 +222,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       if (!warned) { warned = true; run.said = { text: 'The shredder took a piece back.', seconds: 2.6 } }
     } })
   // A road of a room's own may say where its things lie (layouts/beach.ts).
-  const pickups = event !== 'task' || !collects[room] ? [] : paper ? paper.pickups : (routed as { pickups?: Pickup[] } | undefined)?.pickups ?? lay(race.course.pose, n, finishSample, task.count, task.offs)
+  const pickups = event !== 'task' || !collects[room] ? [] : paper ? paper.pickups : (routed as { pickups?: Pickup[] } | undefined)?.pickups ?? lay(race.course.pose, n, finishSample, task.count, task.offs, task.along)
   // One of the nine pieces of the holiday ticket is at the edge of the road in every room of the house, until it is found: the road of its race, so not where an event has one of its own.
   const hidden = ticket && !layout ? hidesTicket[room] : undefined, piece = hidden && lay(race.course.pose, n, hidden[0], 1, [hidden[1]])[0]
   const run = {
@@ -371,6 +372,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     if (piece && !run.found && car.phase !== 'crashed' && Math.abs(car.z - piece.z) < 60 && Math.hypot(car.x - piece.x, car.y - piece.y) < 42) { run.found = true; run.moments.push('ticket') }
     paper?.step()
     if (event === 'task') run.clock = Math.max(0, run.clock - fixedStep)
+    // The shopping list moves on from whatever has been driven past.
+    if (task.passes && pickups[upTo] && !pickups[upTo].taken && wrap(sample - pickups[upTo].sample - 9, n) < n / 3) { upTo++; run.moments.push('dud'); show() }
     for (const [i, pickup] of pickups.entries()) {
       if (pickup.taken || !pickup.shown || car.phase === 'crashed' || Math.abs(car.z - pickup.z) > high || Math.hypot(car.x - pickup.x, car.y - pickup.y) > rules.reach + (ordered ? 8 : 0)) continue
       pickup.taken = true

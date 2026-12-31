@@ -26,6 +26,7 @@ import type { Lava, Pad } from './lava-boss.ts'
 import { poolBoss } from './pool-boss.ts'
 import { hockeyAfter } from './hockey.ts'
 import { chaser, chaseTuning } from './chase.ts'
+import { trolleyRun } from './layouts/supermarket.ts'
 import { beeLine } from './honey.ts'
 import { tideDecks } from './layouts/beach.ts'
 import type { Jar } from './honey.ts'
@@ -694,6 +695,8 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
 // ---------------------------------------------------------------- room by room
 /** What a quick driver averages on each track, in units/s: the game's own computer driver at its best. */
 const quick = { bedroom: 370, bathroom: 376, garage: 370, garden: 382, supermarket: 346 }
+/** The runaway trolley: how it keeps up (chase.ts), how much of its speed a bend takes off it and how far ahead it meets one, and s between the tins that fly out of it. */
+const trolley = { tuning: { cruise: 1.08, slowest: .74, fastest: 1.4, keep: 200, pull: .9 } as Partial<ChaseTuning>, skids: .55, sees: 150, tins: 5.4 }
 const sink = bathroom.hazards.sink
 /** Where on the lap an event begins, if not on the grid. */
 export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/task': 214, 'games/boss': 146, 'living/task': 772, 'garage/task': 762, 'garden/boss': 962 }
@@ -715,8 +718,14 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 2.4, soaks: 3, tuning: { cruise: .9, slowest: .78, fastest: 1.4, keep: 230, pull: .8, falls: 1000 } }),
   'garden/task': table => beeLine(table),
   'garden/boss': table => finale(table, { quick: quick.garden, tow: 8000, ace: 7600, exit: 12100, soaks: 2 }),
-  'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * 1.6, soaks: 3, tuning: { cruise: 1, slowest: .7 }, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',
+  // The length of its road is the chase (layouts/supermarket.ts). A trolley cannot take a bend: where the road turns under it, it loses up to `skids` of its speed, and so
+  // falls behind in every corner and comes back down every straight.
+  'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * ((trolleyRun.to - trolleyRun.from + 1) % 1), soaks: 3, tuning: trolley.tuning, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',
     // Its shopping flies out over the driver's head.
-    also(own, _hunt, hit) { const tins = dropper(own, { every: 5.4, from: 5 }, hit); return { step: () => tins.step(), things: tins.things, marks: tins.marks, off: tins.off } } }),
+    also(own, hunt, hit) {
+      const tins = dropper(own, { every: trolley.tins, from: 5 }, hit), { chase } = hunt
+      const bend = () => { const here = own.place(chase.front - 40), on = own.place(chase.front + trolley.sees); return Math.abs(Math.atan2(Math.sin(on.heading - here.heading), Math.cos(on.heading - here.heading))) }
+      return { step() { tins.step(); if (!chase.stopped && chase.time >= chaseTuning.wake) chase.front -= chase.speed * fixedStep * trolley.skids * clamp((bend() - .3) / .9, 0, 1) }, things: tins.things, marks: tins.marks, off: tins.off }
+    } }),
   'beach/boss': table => called(table, { laps: 1, every: 10, warns: 3.4, lasts: 1.6, high: 38, wide: 98, apart: 1300, soaks: 3, decks: tideDecks, bare: at => at.y > 100 && at.x > -300 && at.x < 2000, shout: 'Big wave! Get to high ground!', pad: 'Get on a mound', what: 'Washed off your wheels!', lost: 'Out with the tide.', won: 'The tide has turned.', unit: 'dunking', clean: 'High and dry!' }),
 }
