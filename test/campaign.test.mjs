@@ -809,6 +809,6 @@ test('the words match the rules: doors name the boss as its card does, and air h
   assert.match(hockey, /or ahead when time is up/)
   assert.match(hockey, /Next goal wins/)
   // Things to collect are counted against all there are, with what is needed beside it until that is done.
-  assert.match(page, /run\.taken \+ ' of ' \+ collect\.count/)
+  assert.match(page, /tally\?\.\(run\.taken\)/)
   assert.doesNotMatch(page, /' of ' \+ collect\.stars\[0\]/)
 })
