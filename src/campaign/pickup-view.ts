@@ -3,6 +3,7 @@
 import { ADDRESS_CLAMP_TO_EDGE, BLEND_NONE, BLEND_NORMAL, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import type { Pickup } from './events.ts'
+import { cameraPitch } from '../isometric.ts'
 import { groceries } from './shopping.ts'
 import { photo, pieces } from './torn-photo.ts'
 import type { Tear } from './torn-photo.ts'
@@ -95,6 +96,22 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
     if (!paints.has(colour)) { const material = skin(new Color((colour >> 16 & 255) / 255, (colour >> 8 & 255) / 255, (colour & 255) / 255), 1); Object.assign(material, { blendType: BLEND_NONE, depthWrite: true }); material.update(); paints.set(colour, material) }
     return paints.get(colour)!
   }
+  // A bubble is the Nursery machine's (nursery-render.ts): a film with almost nothing to see in it, a white edge that faces the camera,
+  // the pink and blue-green of a soap film inside that, and the window in it.
+  const soap = skin(new Color(.75, .9, .96), .16), edge = skin(new Color(1, 1, 1), .55), pink = skin(new Color(1, .56, .82), .26), teal = skin(new Color(.5, .9, .95), .2)
+  // Two directions square to the camera's, in the scene's own axes, and the way to it.
+  const lean = Math.cos(cameraPitch) * Math.SQRT1_2, rise = Math.sin(cameraPitch), level = Math.hypot(lean, lean), across = [-lean / level, 0, lean / level], upward = [-rise * lean / level, level, -rise * lean / level], toward = [lean, rise, lean]
+  const facing = (a: number, d: number) => [0, 1, 2].map(k => d * (Math.cos(a) * across[k] + Math.sin(a) * upward[k]))
+  const sparkAt = (a: number, d: number, out: number) => facing(a, d).map((at, k) => at + toward[k] * out) as [number, number, number]
+  function hoop(inner: number, outer: number) {
+    const made = new Mesh(app.graphicsDevice), spots: number[] = [], indices: number[] = []
+    for (let i = 0; i <= 32; i++) { const a = i * Math.PI / 16; spots.push(...facing(a, inner), ...facing(a, outer)); if (i) indices.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1) }
+    made.setPositions(spots)
+    made.setNormals(spots.map((_, k) => toward[k % 3]))
+    made.setIndices(indices)
+    made.update()
+    return made
+  }
   const root = new Entity('Pickups', app)
   app.root.addChild(root)
   const ring = part(root, 'cylinder', warning, [1, .002, 1])
@@ -115,7 +132,7 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
       else if (star) ball.addComponent('render', { meshInstances: [new MeshInstance(mesh, film)], castShadows: false, receiveShadows: false })
       else if (shop) for (const { shape, colour, size, at, turn } of groceries[nodes.length % groceries.length].parts) { const made = part(ball, shape, paint(colour), size, at); if (turn) made.setLocalEulerAngles(...turn) }
       else if (torn) ball.addComponent('render', { meshInstances: [new MeshInstance(sheet(pieces[nodes.length % pieces.length], 9, -.012), card), new MeshInstance(sheet(pieces[nodes.length % pieces.length], 0, .012), print)], castShadows: false, receiveShadows: false })
-      else { part(ball, 'sphere', film, [1, 1, 1]); part(ball, 'sphere', shine, [.2, .2, .2], [.2, .34, .2]) }
+      else { part(ball, 'sphere', soap, [1, 1, 1]); ball.addComponent('render', { meshInstances: [new MeshInstance(hoop(.478, .5), edge), new MeshInstance(hoop(.448, .478), pink), new MeshInstance(hoop(.413, .448), teal)], castShadows: false, receiveShadows: false }); part(ball, 'sphere', shine, [.13, .075, .075], sparkAt(2.2, .3, .27)); part(ball, 'sphere', shine, [.05, .05, .05], sparkAt(5.4, .31, .25)) }
       nodes.push({ root: own, ball, ring: part(own, 'cylinder', shop ? nextMark : mark, [size * 1.1 * metres, .002, size * 1.1 * metres], [0, 1.5 * metres, 0]), gone: -1,
         // The one to go for next has a brighter ring round it that beats.
         next: shell ? part(own, 'cylinder', halo, [1, .002, 1], [0, 1.8 * metres, 0]) : undefined })

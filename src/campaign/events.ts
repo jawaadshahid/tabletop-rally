@@ -78,7 +78,7 @@ export const rules = {
   /** Bubble trouble: s to pop them in, how many there are, and how many earn one, two and three stars. */
   /** A bubble on a road of the task's own holds the car that pops it, as the machine's do in the race but not for as long: for how many s, how fast it drifts on in units a second, how high, and how much of its speed the car has back when let go. */
   held: { for: .5, drifts: 190, high: 18, keeps: 1 },
-  bubbles: { what: 'bubble', clock: 75, count: 30, stars: [20, 25, 30], offs: [-40, 36, -20, 40, -36] } as Collect,
+  bubbles: { what: 'bubble', clock: 73, count: 30, stars: [20, 25, 30], offs: [-40, 36, -20, 40, -36] } as Collect,
   /** The paper round: the pieces of a photo of last summer (torn-photo.ts). They ride the paper to the shredder (paper-feed.ts), so `clock` is only the longest it can last. */
   photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [] } as Collect,
   /** The shopping list: twelve things in the order of the list, each where the shop keeps it (layouts/supermarket.ts), and one clock for the lot. Only the next two can be had; one that is driven past is crossed off (shopping.ts). */
@@ -249,6 +249,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   // Bubble trouble on its own road (layouts/nursery.ts): the bubbles drift, and what carries a car lets it go the way that road goes.
   const afloat = routed && room === 'nursery' ? { drift: bubbleDrift(pickups, race.course.pose, sample => routed.edges[sample % n]), face: carriedAlong(race.course) } : undefined
   afloat?.drift(0)
+  if (afloat) hazards!.nursery!.clock.popped.fill(true)
   /** The bubble that has the car, if one does: for how long, from where on the road and how far to its side, and how fast it was going. */
   let held: { t: number; sample: number; off: number; z: number; speed: number; turned: number } | undefined
   function float(car: GarageCar) {
@@ -372,6 +373,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     if (by === 'hand' && by !== riding) { run.grabs++; run.moments.push('grab') }
     if (afloat && (by || riding)) afloat.face(car)
     if (held) float(car)
+    // The machine's own bubbles are not blown while the task's are out: two kinds would be one too many.
+    if (afloat) hazards!.nursery!.clock.popped.fill(true)
     afloat?.drift(run.time)
     riding = by
     if (boss === 'sleeper' && !awake) listen(car, hits?.find(([slot]) => slot === 0))

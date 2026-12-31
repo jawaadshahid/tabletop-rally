@@ -456,7 +456,7 @@ async function play(event: EventId, again = false) {
   if (waiting !== mine || playing) return
   const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again }), { run, me } = game
-  const collect = event === 'task' ? collecting(room) : undefined, note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
+  const collect = event === 'task' ? collecting(room) : undefined, tally = collect && tallyBar(find('#lap-number').parentElement!, collect.count, collect.stars), note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
   others.forEach((car, i) => hosted?.setCar(i + 1, car))
   hosted?.begin(game)
   if (!hosted && 'app' in ready) showRaceRoad(ready.app, room, !game.own)
@@ -615,7 +615,8 @@ async function play(event: EventId, again = false) {
     if (run.alarm === 'ringing' && run.phase === 'running' && now - beeped > 420) { beeped = now; blip(1760, 1760, .12) }
     hands.meter(me.car.charge)
     const lap = 'Lap ' + Math.min(rules.laps, me.laps + 1) + ' of ' + rules.laps
-    write(find('#lap-number'), event === 'race' ? lap + ' · ' + nextRow(game.position()) : collect ? run.taken + ' of ' + collect.count + ' ' + collect.what + 's' + (run.taken < collect.stars[0] ? ' · need ' + collect.stars[0] : '') : game.rule ? game.rule.hud()
+    tally?.(run.taken)
+    write(find('#lap-number'), event === 'race' ? lap + ' · ' + nextRow(game.position()) : collect ? collect.what + 's' + (run.taken < collect.stars[0] ? ' · need ' + collect.stars[0] : '') : game.rule ? game.rule.hud()
       : game.giant ? '' : game.boss === 'sleeper' ? lap : lap + ' · ' + Math.max(0, run.allowed - run.grabs) + ' grabs left')
     if (game.giant && !noiseBar.classList.contains('awake')) { noiseBar.classList.add('awake'); noiseBar.querySelector('span')!.textContent = 'Awake!' }
     if (game.boss === 'sleeper') noiseBar.style.setProperty('--noise', String(Math.round(run.noise * 100)))
@@ -720,3 +721,26 @@ else if (asked.get('from') === 'opening') comic('opening', house, true)
 else if (!progress.seen.includes('opening')) comic('prologue', lastSummer)
 else house()
 finishLoading()
+
+/** How many of a task's things the driver has, big enough to read at a glance: the number, and a bar that fills past a star at each
+ *  count that earns one. Returns what to call with the count. */
+function tallyBar(under: HTMLElement, count: number, stars: readonly number[]) {
+  document.querySelector('.tally')?.remove()
+  const box = document.createElement('div'), filled = document.createElement('i'), number = document.createElement('b'), bar = document.createElement('span')
+  box.className = 'tally'
+  box.setAttribute('aria-hidden', 'true')
+  bar.append(filled, ...stars.map(at => { const star = document.createElement('em'); star.textContent = '★'; star.style.left = at / count * 100 + '%'; return star }))
+  box.append(number, bar)
+  under.after(box)
+  let shown = -1
+  return (taken: number) => {
+    if (taken === shown) return
+    // It jumps when the count goes up.
+    if (shown >= 0 && taken > shown) { box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump') }
+    shown = taken
+    number.innerHTML = `${taken}<small>/${count}</small>`
+    filled.style.width = Math.min(1, taken / count) * 100 + '%'
+    bar.querySelectorAll('em').forEach((star, i) => star.classList.toggle('won', taken >= stars[i]))
+    box.classList.toggle('through', taken >= stars[0])
+  }
+}

@@ -147,7 +147,17 @@ function bubbleRoad(): Layout {
   }
   const [sx, sy, sz] = points[0], heading = way(0)
   things.push({ kind: 'grid', x: sx, y: sy, z: sz + .8, heading: heading + Math.PI / 2, size: [edges[0] * 2, 9, .8] })
-  return { track: { ...track, points, start: { x: sx, y: sy, z: sz, heading }, gates: [], halfWidth: own.half, surfaces: [...track.surfaces, ...surfaces], colliders: [...track.colliders, ...walls] }, edges, things }
+  // A book or a toy that lies loose on this road is moved to its side: on the race's road it was out of the way.
+  const loose = (track.loose ?? []).map(prop => {
+    const reach = Math.max(prop.halfX, prop.halfY)
+    let near = -1, least = Infinity
+    points.forEach(([x, y, z], i) => { const far = Math.hypot(prop.x - x, prop.y - y); if (far < least && Math.abs(z - prop.z) < 30) { least = far; near = i } })
+    if (near < 0 || least > edges[near] + reach) return prop
+    const [x, y] = points[near], [bx, by] = points[(near + points.length - 1) % points.length], [ax, ay] = points[(near + 1) % points.length], long = Math.hypot(ax - bx, ay - by) || 1, nx = -(ay - by) / long, ny = (ax - bx) / long
+    const side = (prop.x - x) * nx + (prop.y - y) * ny < 0 ? -1 : 1, out = edges[near] + reach + 14
+    return { ...prop, x: x + nx * side * out, y: y + ny * side * out }
+  })
+  return { track: { ...track, loose, points, start: { x: sx, y: sy, z: sz, heading }, gates: [], halfWidth: own.half, surfaces: [...track.surfaces, ...surfaces], colliders: [...track.colliders, ...walls] }, edges, things }
 }
 
 export const nurseryLayouts: RoomLayouts = { task: bubbleRoad }

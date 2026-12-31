@@ -132,3 +132,15 @@ main.in-event #status.counting { font-size: 16px; font-weight: 750; color: var(-
   .result .stars { font-size: 38px; }
 }
 @media (prefers-reduced-motion: reduce) { #campaign * { animation: none !important; transition: none !important; } }
+
+/* How many of a task's things you have (campaign-page.ts): the count, and a bar with a star at each count that earns one. */
+.tally { display: flex; align-items: center; gap: 8px; margin-top: 4px; width: min(46vw, 210px); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+.tally b { font: 800 22px/1 Arial, Helvetica, sans-serif; font-style: italic; white-space: nowrap; }
+.tally b small { font-size: 13px; opacity: .8; }
+.tally span { position: relative; flex: 1; height: 9px; border-radius: 5px; background: rgba(12, 16, 22, .55); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .55); }
+.tally i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: #f5a623; transition: width .15s; }
+.tally.through i { background: #58c46b; }
+.tally em { position: absolute; top: 50%; transform: translate(-60%, -54%); font: normal 15px/1 Arial, Helvetica, sans-serif; color: #fff; opacity: .75; }
+.tally em.won { color: #ffd84a; opacity: 1; }
+.tally.bump b { animation: tally-bump .25s; }
+@keyframes tally-bump { 40% { transform: scale(1.35); } }
