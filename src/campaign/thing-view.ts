@@ -4,7 +4,7 @@ import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILT
 import type { AppBase } from 'playcanvas'
 import type { Mark, Thing, ThingKind } from './rules.ts'
 import { lostNine } from './lost-nine.ts'
-import { roadView } from './road-view.ts'
+import { roadView, timbers } from './road-view.ts'
 import { realMower } from './real-mower.ts'
 
 type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'hoop' | 'disc'
@@ -69,7 +69,9 @@ const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], ho
 /** The baby's own. */
 const toys = new Set(['block', 'duck', 'rattle', 'dummy'])
 
-export function thingView(app: AppBase, metres: number) {
+/** `room` is whose room it is, for one whose boards are painted (road-view.ts). */
+export function thingView(app: AppBase, metres: number, room = '') {
+  const timber = timbers[room]
   const skins = new Map<string, StandardMaterial>()
   /** `lit` is how much of its colour shows where no light falls: toys are never black. */
   function skin(colour: number, opacity = 1, flat = false, lit = 0) {
@@ -92,7 +94,7 @@ export function thingView(app: AppBase, metres: number) {
       canvas.width = wide
       canvas.height = high
       const pen = canvas.getContext('2d')!
-      pen.fillStyle = '#bd8e58'
+      pen.fillStyle = timber ?? '#bd8e58'
       pen.fillRect(0, 0, wide, high)
       // Each plank a shade of its own, then the grain: along a long board, across a walk.
       if (long) for (let k = 0; k < 4; k++) { pen.fillStyle = ['rgba(255,236,200,.1)', 'rgba(70,40,10,.1)', 'rgba(255,236,200,.04)', 'rgba(70,40,10,.16)'][k]; pen.fillRect(0, k * high / 4, wide, high / 4) }
@@ -150,7 +152,7 @@ export function thingView(app: AppBase, metres: number) {
       else part(node, { shape: 'disc', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity, flat: true })
       return node
     }
-    const simple = models[what as ThingKind]!
+    const simple = what === 'plank' && timber ? models.plank!.map(each => ({ ...each, colour: parseInt(timber.slice(1), 16) })) : models[what as ThingKind]!
     simple.forEach((each, i) => { const made = part(node, each, i === 0 && !each.opacity && !each.flat, toys.has(what) ? .34 : 0, what === 'plank' ? tone : ''); if (simple.length === 1 && each.size[0] === 1) made.setLocalScale(1, 1, 1) })
     return node
   }

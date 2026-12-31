@@ -41,6 +41,9 @@ function bedPicture(app: AppBase, kind: keyof typeof beds) {
   })
 }
 
+/** What the posts and boards under and beside a room's own decks are painted, where that is not plain wood (thing-view.ts too). */
+export const timbers: Partial<Record<string, string>> = { bathroom: '#3f97a3', garden: '#cfc0ae', supermarket: '#b9bfc4' }
+
 export function roadView(app: AppBase, metres: number) {
   const root = new Entity('Campaign road', app)
   app.root.addChild(root)
@@ -183,6 +186,21 @@ export function roadView(app: AppBase, metres: number) {
   }
 
   // ---------------------------------------------------------------- boards over something, and their rails
+  /** Painted slats laid across the way, a dark gap between each and the next, with a paler edge where the light catches it. */
+  function slats(paint: string, pale: string) {
+    return (pen: CanvasRenderingContext2D, wide: number, high: number) => {
+      pen.fillStyle = paint
+      pen.fillRect(0, 0, wide, high)
+      pen.fillStyle = pale
+      pen.fillRect(3, 0, 5, high)
+      for (let i = 0; i < 24; i++) { pen.fillStyle = i % 2 ? 'rgba(0,30,40,.06)' : 'rgba(255,255,255,.1)'; pen.fillRect(chance(i) * wide, chance(i + .5) * high, 1, 14 + 40 * chance(i + .2)) }
+      pen.fillStyle = 'rgba(16,40,48,.65)'
+      pen.fillRect(0, 0, 2, high)
+      pen.fillStyle = 'rgba(16,40,48,.2)'
+      pen.fillRect(wide - 2, 0, 2, high)
+    }
+  }
+  /** A picture of a deck, 32 across and 192 along each board, is of as much of it as `every` units. */
   const deckLooks: Record<string, { every: number; paint: (pen: CanvasRenderingContext2D, wide: number, high: number) => void; side: string; rail: [string, string] }> = {
     // Planks laid across the way, one every `every` units, and rails like pencils.
     plain: { every: 24, side: '#7a5632', rail: ['#b08352', '#9a7044'], paint: (pen, wide, high) => {
@@ -206,6 +224,49 @@ export function roadView(app: AppBase, metres: number) {
         pen.fillStyle = '#f6a399'
         pen.beginPath(); pen.arc(wide / 2, y, wide * .3, 0, 7); pen.fill()
       }
+    } },
+    // The rest are in the colours of what their races' roads go over (art/<room>), laid as that room would have it.
+    // Painted slats like a bath rack's, between white and the race's deep aqua.
+    bathroom: { every: 24, side: timbers.bathroom!, rail: ['#3f97a3', '#eceeea'], paint: slats('#a9d6df', '#c4e6ec') },
+    // Plastic chopping boards, scored by knives, in the green of the cupboards and cream.
+    kitchen: { every: 72, side: '#6b8a80', rail: ['#6b8a80', '#f3ead8'], paint: (pen, wide, high) => {
+      pen.fillStyle = '#bcd6c2'
+      pen.fillRect(0, 0, wide, high)
+      pen.strokeStyle = 'rgba(127,174,138,.45)'
+      for (let i = 0; i < 18; i++) { const x = 3 + chance(i) * (wide - 12), y = 14 + chance(i + .5) * (high - 40); pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x + 5 * chance(i + .2), y + 8 + 22 * chance(i + .7)); pen.stroke() }
+      // The groove round each for the juice, and the gap to the next.
+      pen.strokeStyle = '#7fae8a'
+      pen.lineWidth = 1.5
+      pen.strokeRect(3, 8, wide - 7, high - 16)
+      pen.fillStyle = 'rgba(40,66,56,.7)'
+      pen.fillRect(0, 0, 1, high)
+    } },
+    // Steel tread plate, between rails in the orange and off-white of the traffic cones.
+    garage: { every: 32, side: '#565c63', rail: ['#d9722e', '#c9c2b2'], paint: (pen, wide, high) => {
+      pen.fillStyle = '#7f868d'
+      pen.fillRect(0, 0, wide, high)
+      // Its tread: short raised bars, leaning one way and then the other.
+      pen.lineCap = 'round'
+      for (const [colour, by] of [['rgba(38,43,48,.55)', 1], ['#aab0b6', 0]] as const) {
+        pen.strokeStyle = colour
+        pen.lineWidth = 2.6
+        for (let row = 0; row < 12; row++) for (const half of [0, 1]) { const x = 8 + half * 16 + by, y = (row + .5) * high / 12 + by, lean = (row + half) % 2 ? 4 : -4; pen.beginPath(); pen.moveTo(x - 4, y - lean); pen.lineTo(x + 4, y + lean); pen.stroke() }
+      }
+    } },
+    // Terracotta tiles, a little darker than its flower pots for the sun out there, in a frame of the race's pale timber.
+    garden: { every: 40, side: timbers.garden!, rail: ['#cfc0ae', '#b9a78e'], paint: (pen, wide, high) => {
+      pen.fillStyle = '#c2ad9c'
+      pen.fillRect(0, 0, wide, high)
+      for (let k = 0; k < 4; k++) { pen.fillStyle = ['#9c5a3c', '#945437', '#a56243', '#98583e'][k]; pen.fillRect(1, k * high / 4 + 1.5, wide - 2, high / 4 - 3) }
+      for (let i = 0; i < 60; i++) { pen.fillStyle = i % 2 ? 'rgba(90,40,20,.16)' : 'rgba(255,220,190,.14)'; pen.fillRect(chance(i) * wide, chance(i + .5) * high, 1.5, 3) }
+    } },
+    // Shelves in the shop's own teal, a slot between each and the next, with yellow and white price rails.
+    supermarket: { every: 30, side: '#0f7a6c', rail: ['#f2c230', '#f6f1e4'], paint: slats('#23877a', '#2d9284') },
+    // Boards painted as a beach hut's are, one blue and one white.
+    beach: { every: 48, side: '#5d8fb5', rail: ['#7fb0d6', '#f7f3ea'], paint: (pen, wide, high) => {
+      for (const [k, colour] of ['#6fa6cf', '#e9e4d8'].entries()) { pen.fillStyle = colour; pen.fillRect(k * wide / 2, 0, wide / 2, high); pen.fillStyle = 'rgba(40,50,60,.6)'; pen.fillRect(k * wide / 2, 0, 1, high) }
+      // Worn back to the grey timber here and there.
+      for (let i = 0; i < 50; i++) { pen.fillStyle = 'rgba(165,175,184,.45)'; pen.fillRect(chance(i) * wide, chance(i + .5) * high, 1, 5 + 16 * chance(i + .2)) }
     } },
   }
   const deckSkin = (room: string) => skin('deck' + room, material => {
