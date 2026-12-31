@@ -28,10 +28,6 @@ export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false 
     if (!careless && rule?.advice?.push?.()) Object.assign(controls, { gas: true, brake: false, boost: true })
     // On tiptoe across the bed.
     if (boss === 'sleeper' && !careless && !game.giant && onBed(me.car) && Math.hypot(me.car.vx, me.car.vy) > rules.sleeper.tiptoe - 15) controls.gas = false
-    // Out of the way of the giant's hand.
-    const dodge = careless ? undefined : game.giant?.advice()
-    if (dodge?.brake) Object.assign(controls, { gas: false, boost: false, brake: Math.hypot(me.car.vx, me.car.vy) > 40 })
-    else if (dodge?.boost) Object.assign(controls, { gas: true, brake: false, boost: true })
     return controls
   }
 }

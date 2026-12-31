@@ -260,33 +260,31 @@ function chasedOut(at, options = {}, drives = true, help = false) {
   return { ...game.run.result, moments, giant: game.giant }
 }
 
-test('the giant gets up: the car has a start on them, a driver who minds the hand gets away for one star, and one who does not is picked up', () => {
+test('the giant gets up: waking them is the end of it. The car waits, they walk over and pick it up, wherever it was and whatever the driver does', () => {
   const game = campaignEvent('bedroom', 'boss', { seed: 3 }), drive = campaignPilot(game)
   while (game.run.time < 5) game.step(drive())
   game.run.noise = 1.05
   game.step(idle)
   const { x, y } = game.me.car, lay = { ...game.giant.body.hips }
-  while (game.giant.stage === 'waking') {
-    assert.deepEqual([game.me.car.x, game.me.car.y], [x, y], 'the car waits while they wake')
-    game.step(drive())
-  }
-  assert.ok(game.giant.seconds > 40, 'and then there is time to get to the line')
-  for (let k = 0; k < 6 * 120; k++) {
+  let steps = 0
+  while (game.giant.stage !== 'caught') {
     const was = game.giant.body
     game.step(drive())
+    assert.deepEqual([game.me.car.x, game.me.car.y], [x, y], 'the car waits for them')
     const { hips, feet, hands } = game.giant.body
     assert.ok(Math.hypot(hips.x - was.hips.x, hips.y - was.hips.y, hips.z - was.hips.z) < 12, 'nothing about them jumps')
     for (const spot of [hips, ...feet, ...hands]) assert.ok([spot.x, spot.y, spot.z].every(Number.isFinite) && spot.z > -5)
+    assert.ok(++steps < 20 * 120, 'they are not long about it')
   }
-  assert.ok(Math.hypot(game.giant.body.hips.x - lay.x, game.giant.body.hips.y - lay.y) > 500, 'they are out of bed')
+  assert.ok(Math.hypot(game.giant.body.hips.x - lay.x, game.giant.body.hips.y - lay.y) > 300, 'they are out of bed')
 
-  const away = [6, 48, 62].map(at => chasedOut(at)), idles = chasedOut(6, {}, false), eased = chasedOut(6, {}, false, true)
-  assert.deepEqual(away.map(({ stars }) => stars), [1, 1, 1], away.map(({ line }) => line).join())
-  assert.ok(away.every(({ moments }) => moments.filter(name => name === 'slam').length > 2))
-  assert.equal(idles.stars, 0)
-  assert.equal(idles.moments.filter(name => name === 'grab').length, 1)
-  assert.equal(eased.moments.filter(name => name === 'grab').length, 2, 'with help, the first slips out of their hand')
-  // Under the bed is out of reach.
+  // Early, late, with help and without a hand on the wheel: no stars, one hand, and soon over.
+  for (const run of [chasedOut(6), chasedOut(48), chasedOut(62), chasedOut(6, {}, false), chasedOut(6, {}, false, true)]) {
+    assert.equal(run.stars, 0, run.line)
+    assert.equal(run.moments.filter(name => name === 'grab').length, 1)
+    assert.equal(run.moments.filter(name => name === 'slam').length, 1)
+  }
+  // Under the bed is out of sight, not out of reach.
   assert.equal(covered({ x: -400, y: -1160, z: 0 }), true)
   assert.equal(covered({ x: -400, y: -900, z: 280 }), false)
 })
@@ -774,13 +772,13 @@ test('near misses happen in the bosses: each is counted, puts the boost up, and 
   assert.ok(slow.run.result.stars >= 1)
   const parked = campaignEvent('bathroom', 'boss', { seed: 1 })
   assert.equal(shaves(parked, () => idle), 0, 'being caught is not a near miss')
-  // The giant's hand comes down beside a driver who never looks.
+  // The giant's hand is no near miss: once they are awake it has the car.
   const woken = campaignEvent('bedroom', 'boss', { seed: 3 }), lead = campaignPilot(woken)
   while (woken.run.time < 6) woken.step(lead())
   woken.run.noise = 1.05
-  assert.equal(shaves(woken, campaignPilot(woken, { careless: true })), 1)
+  assert.equal(shaves(woken, campaignPilot(woken, { careless: true })), 0)
   assert.equal(woken.run.result.stars, 0)
-  assert.ok(woken.done() > 0 && woken.done() < .8, 'caught part of the way to the line')
+  assert.ok(woken.done() > 0 && woken.done() < .8, 'caught part of the way through its laps')
 })
 
 test('whoever loses is told how far they got, and is back in after a shorter countdown', () => {

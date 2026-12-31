@@ -70,7 +70,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   bedroom: {
     race: { name: 'Off the shelf', what: raceWords('bedroom'), tip: 'Beat Button. Ace is quicker still.' },
     task: { name: 'Snake on the loose', what: 'Ace has let the snake out. Catch it up and tap its tail three times, and watch out, because it strikes back. Then lead it home to its tank. You can be bitten twice.', tip: 'Catch its tail!' },
-    boss: { name: 'The sleeping giant', what: `${rules.laps} laps without waking them. Bumps are loud, and so is speed on the bed. On the last lap the alarm goes off: get to the phone and stop it. If they wake, they get up and come after you: reach the finish line before a hand does.`, tip: 'Quiet! Slow down on the bed.' },
+    boss: { name: 'The sleeping giant', what: `${rules.laps} laps without waking them. Bumps are loud, and so is speed on the bed. On the last lap the alarm goes off: get to the phone and stop it. If they wake, it is over: they get up and pick you up.`, tip: 'Quiet! Slow down on the bed.' },
   },
   nursery: {
     race: { name: 'Wake-up call', what: raceWords('nursery'), tip: 'Beat Wobble. Ace is quicker still.' },
@@ -124,7 +124,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
 }
 const caughtOnce = 'you can be caught once more'
-const easier: Record<BuiltRoom, string> = { bedroom: 'everything is a little quieter, and the giant is slower and drops you once', nursery: 'the baby is slower and you can be hit ' + rules.baby.eased + ' times', bathroom: 'the wave is slower and ' + caughtOnce, desk: caughtOnce, games: 'the cue takes longer to aim and you can be hit once more',
+const easier: Record<BuiltRoom, string> = { bedroom: 'everything is a little quieter', nursery: 'the baby is slower and you can be hit ' + rules.baby.eased + ' times', bathroom: 'the wave is slower and ' + caughtOnce, desk: caughtOnce, games: 'the cue takes longer to aim and you can be hit once more',
   living: 'you can be burnt once more', kitchen: 'you can be hit once more', garage: 'the vacuum is slower and ' + caughtOnce, garden: 'the mower is slower and ' + caughtOnce, supermarket: 'the trolley is slower and ' + caughtOnce, beach: 'you can be washed off once more' }
 const chapters: Record<BuiltRoom, string> = { bedroom: 'Do not disturb', nursery: 'Rise and shine', bathroom: 'High tide', desk: 'Paper trail', games: 'Instant replay', living: 'Pride of place', kitchen: 'Too many cooks', garage: 'Under repair', garden: 'The long grass', supermarket: 'Something for the weekend', beach: 'Wish you were here' }
 const everywhere = [...rooms, ...trips], placed = (id: CourseId) => everywhere.find(room => room.id === id)!
@@ -616,10 +616,10 @@ async function play(event: EventId, again = false) {
     hands.meter(me.car.charge)
     const lap = 'Lap ' + Math.min(rules.laps, me.laps + 1) + ' of ' + rules.laps
     write(find('#lap-number'), event === 'race' ? lap + ' · ' + nextRow(game.position()) : collect ? run.taken + ' of ' + collect.count + ' ' + collect.what + 's' + (run.taken < collect.stars[0] ? ' · need ' + collect.stars[0] : '') : game.rule ? game.rule.hud()
-      : game.giant ? 'Get to the finish line' : game.boss === 'sleeper' ? lap : lap + ' · ' + Math.max(0, run.allowed - run.grabs) + ' grabs left')
+      : game.giant ? '' : game.boss === 'sleeper' ? lap : lap + ' · ' + Math.max(0, run.allowed - run.grabs) + ' grabs left')
     if (game.giant && !noiseBar.classList.contains('awake')) { noiseBar.classList.add('awake'); noiseBar.querySelector('span')!.textContent = 'Awake!' }
     if (game.boss === 'sleeper') noiseBar.style.setProperty('--noise', String(Math.round(run.noise * 100)))
-    write(find('#lap-time'), clock((game.giant?.seconds || undefined) ?? game.rule?.clock?.() ?? (collect && !game.paper ? run.clock : run.time)))
+    write(find('#lap-time'), clock(game.rule?.clock?.() ?? (collect && !game.paper ? run.clock : run.time)))
     write(find('#best-lap'), rate)
     const skipped = me.route.told.missed
     write(status, run.phase === 'countdown' ? String(Math.ceil(run.left)) + ' · ' + words.tip : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : toldFor > 0 ? told : '')

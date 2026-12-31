@@ -3,7 +3,7 @@
 import { pave } from './paving.ts'
 import { aiDriver } from '../../server/ai-driver.ts'
 import { lightBooks } from '../garage/loose-books.ts'
-import { giant, giantRules } from './giant.ts'
+import { giant } from './giant.ts'
 import type { Giant } from './giant.ts'
 import { bathroomRace } from '../../server/bathroom-race.ts'
 import { beachRace } from '../../server/beach-race.ts'
@@ -280,7 +280,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   /** How much of it is done, 0 to 1, for whoever is told that they lost. Nobody loses a race, so it has none. */
   const done = () => event === 'race' ? undefined : collects[room] && event === 'task' ? Math.min(1, run.taken / task.stars[0]) : rule ? rule.done?.()
     // Once they are up it is the way to the line that counts.
-    : fled ? Math.max(0, Math.min(1, (far(0) - fled.from) / Math.max(.01, fled.to - fled.from))) : boss === 'sleeper' ? Math.max(0, Math.min(1, far(0) / rules.laps)) : undefined
+    : boss === 'sleeper' ? Math.max(0, Math.min(1, far(0) / rules.laps)) : undefined
 
   function finish(stars: number, line: string) {
     run.phase = 'done'
@@ -321,23 +321,12 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     if (run.noise >= 1) return wake()
     if (run.noise > .6 !== stirred) { stirred = !stirred; if (stirred) run.moments.push('stir') }
   }
-  /** They get up, and are after the car until it is over the line. */
-  let awake: Giant | undefined, fled: { from: number; to: number } | undefined
+  /** They get up and come for the car, and that is that. */
+  let awake: Giant | undefined
   function wake() {
-    const { car } = me, come = far(0), next = Math.ceil(come), goal = Math.min(rules.laps, next - come < giantRules.least ? next + 1 : next)
-    fled = { from: come, to: goal }
     run.alarm = 'stopped'
     run.moments.push('awake')
-    awake = giant({
-      car, ease: help, support,
-      ahead: units => {
-        const { x, y, heading } = race.course.pose(me.sample), off = (car.y - y) * Math.cos(heading) - (car.x - x) * Math.sin(heading), to = race.course.pose(wrap(me.sample + units / per, n)), side = Math.max(-60, Math.min(60, off))
-        const spot = { x: to.x - Math.sin(to.heading) * side, y: to.y + Math.cos(to.heading) * side, z: to.z }
-        return { ...spot, z: support?.(spot.x, spot.y, spot.z + 60, 90)?.height ?? spot.z }
-      },
-      left: () => Math.max(0, goal - far(0)) * race.course.length, home: () => me.laps >= goal,
-      moment: tell, say: (text, seconds = 2) => { run.said = { text, seconds } },
-    })
+    awake = giant({ car: me.car, support, moment: tell })
   }
   const alarmFrom = room === 'bedroom' ? race.course.locate((bed.x0 + bed.x1) / 2 - 300, -1160, 0).sample : 0
 

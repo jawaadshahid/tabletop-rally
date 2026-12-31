@@ -13,7 +13,7 @@ export const captions: Record<StripId, string[]> = {
     'The wild patch is left long for the bees, and only cut once a year. That’s today, at four o’clock.',
   ],
   'bedroom/open': ['So you’re going to find Nine. Ace says: forget it.', 'Under the bed is Button, who has been lost there for years. Nobody ever came looking.'],
-  'bedroom/boss': ['Ace turns the phone’s alarm right up.', 'If that wakes the giant, drive. Whoever gets caught goes back in the toy box.'],
+  'bedroom/boss': ['Ace turns the phone’s alarm right up.', 'If that wakes the giant, it is over. Whoever they pick up goes back in the toy box.'],
   'bedroom/end': ['You made it out! Button is coming with you. Ace’s tracks go next door, and something in there is giggling.'],
   'nursery/open': ['Wobble won’t let you by. Nobody gets past the baby.', 'Somebody here still remembers Nine.'],
   'nursery/boss': ['Ace has found an air horn.', 'The baby is awake. The baby wants a car.'],

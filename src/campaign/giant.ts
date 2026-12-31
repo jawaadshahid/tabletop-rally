@@ -1,37 +1,26 @@
-// The Bedroom's sleeper, once the noise has woken them. They sit up, get out of bed and come after the car on foot, round the furniture, and
-// wherever they can reach it a hand comes down. Its place is marked first and does not move after that, so a driver who brakes, boosts or
-// steers clear is missed. Under the bed nobody can be reached. The clock runs too: enough to get to the line, and some seconds over.
+// The Bedroom's sleeper, once the noise has woken them: that is the end of it. They sit up, get out of bed, walk over to the car, which
+// can only wait, and pick it up. There is no getting away.
 // No drawing, so that a test can drive it: `body` says how they stand, and giant-view.ts bends the model to it.
 import { bedroom } from '../bedroom/bedroom-course.ts'
 import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
 import { fixedStep } from '../driving.ts'
 import type { Mark, Outcome, Spot } from './rules.ts'
-import { closeCall, justMissed } from './near-miss.ts'
 
 export const giantRules = {
   /** s of watching them sit up, while the car waits; then s until they are on their feet, which is the driver's start on them. */
   wakes: 2.9, rises: 2.4,
   /** units/s on foot: at first, how much that grows by each second, and at most. */
-  speed: { from: 300, gains: 5, most: 420, eased: .8 },
-  /** A grab: s its place is marked before the hand lands, how much of the car's speed it is aimed ahead by, how near its middle is caught, s the hand lies there, and s until the next. */
-  grab: { warns: .95, leads: .92, radius: 50, lies: .4, rests: 1.5, eased: 2.4 },
-  /** The clock: units/s that the way left to the line is reckoned at, and the seconds over. */
-  clock: { pace: 390, extra: 15, eased: 8 },
-  /** The line they have to reach is at least this much of a lap away. */
-  least: .45,
+  speed: { from: 420, gains: 60, most: 640 },
+  /** s from when the hand starts down to when it has the car, and s at most on the way over before it reaches from where they are. */
+  grab: { warns: .7 }, comes: 9,
   caught: 2.1,
 }
 type V3 = [number, number, number]
 /** How they stand, in units on the plan with z up. `down` runs along their back to their hips, and `front` is the way their chest faces. Hands are where the palms are. */
 export type GiantBody = { hips: Spot; down: V3; front: V3; feet: [Spot & { heading: number }, Spot & { heading: number }]; hands: [Spot, Spot]; /** How far each hand is closed. */ grip: [number, number]; /** Whether each hand lies on something. */ flat: [number, number]; gaze: Spot }
 type Table = {
-  car: GarageCar; ease: boolean; support?: GarageWorld['support']
-  /** The road ahead of the car by this many units. */
-  ahead(units: number): Spot
-  /** units left to the line they have to reach, and whether they are over it. */
-  left(): number; home(): boolean
-  moment(name: 'stomp' | 'slam' | 'grab' | 'warn' | 'yawn' | 'close'): void
-  say(text: string, seconds?: number): void
+  car: GarageCar; support?: GarageWorld['support']
+  moment(name: 'stomp' | 'slam' | 'grab' | 'warn' | 'yawn'): void
 }
 
 const { bed, sleeper } = bedroom.hazards, turn = 2 * Math.PI
@@ -107,14 +96,14 @@ function rising(time: number, gaze: Spot): GiantBody {
   return { hips: between(a.hips, b.hips, k), down, front: towards(a.front, b.front, k), feet, hands: [between(a.hands[0], b.hands[0], k), between(a.hands[1], b.hands[1], k)], grip: [.25, .25], flat: [0, 0], gaze }
 }
 
-export function giant({ car, ease, support, ahead, left, home, moment, say }: Table) {
-  const { wakes, rises, speed, grab, clock } = giantRules, up = wakes + rises
-  let time = 0, seconds = 0, slips = Number(ease), stage: 'waking' | 'after' | 'caught' = 'waking', since = 0, told = false
+export function giant({ car, support, moment }: Table) {
+  const { wakes, rises, speed, grab } = giantRules, up = wakes + rises
+  let time = 0, stage: 'waking' | 'coming' | 'caught' = 'waking', since = 0
   let x = stands.x, y = stands.y, heading = Math.PI, pace = 0, lean = .46, low = tall, looksAt = 0, far = new Uint32Array(0)
   let hold: Spot = { x: stands.x - 260, y: stands.y, z: 330 }, over: Outcome | undefined
   const feet: (Spot & { heading: number; from: Spot & { heading: number }; to: Spot & { heading: number }; t: number })[] = [1, -1].map(side => { const spot = { x: stands.x - 40, y: stands.y + side * 50, z: 0, heading: Math.PI }; return { ...spot, from: spot, to: spot, t: 1 } })
   /** A hand on its way down: `spot` is where, `t` s since it was marked, and `hand` which of the two. */
-  let going: { spot: Spot; t: number; hand: 0 | 1; done: boolean } | undefined, rests = .5
+  let going: { spot: Spot; t: number; hand: 0 | 1; done: boolean } | undefined
   const hands: [Spot, Spot] = [{ x: stands.x - 260, y: stands.y + 110, z: 330 }, { x: stands.x - 260, y: stands.y - 110, z: 330 }], grip: [number, number] = [.25, .25], flat: [number, number] = [0, 0]
   let body = rising(0, { x: sleeper.x, y: 400, z: 600 })
   const reaches = (z: number) => 430 + Math.min(130, z * .42)
@@ -139,7 +128,7 @@ export function giant({ car, ease, support, ahead, left, home, moment, say }: Ta
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const i = aim + dy * wide + dx; if (far[i] < far[next] && Math.abs(i % wide - aim % wide) < 2) next = i }
       aim = next
     }
-    const to = middle(aim), dx = to.x - x, dy = to.y - y, off = Math.hypot(dx, dy), most = Math.min(speed.most, speed.from + speed.gains * (time - up)) * (ease ? speed.eased : 1)
+    const to = middle(aim), dx = to.x - x, dy = to.y - y, off = Math.hypot(dx, dy), most = Math.min(speed.most, speed.from + speed.gains * (time - up))
     const wish = still || aim === here ? 0 : most
     pace += clamp(wish - pace, -900 * fixedStep, 700 * fixedStep)
     if (off > 1) { x += dx / off * Math.min(off, pace * fixedStep); y += dy / off * Math.min(off, pace * fixedStep) }
@@ -196,7 +185,7 @@ export function giant({ car, ease, support, ahead, left, home, moment, say }: Ta
     }
   }
   function stand() {
-    const c = Math.cos(heading), s = Math.sin(heading), gaze = going && stage === 'after' ? going.spot : { x: car.x, y: car.y, z: car.z }
+    const c = Math.cos(heading), s = Math.sin(heading), gaze = { x: car.x, y: car.y, z: car.z }
     const now: GiantBody = { hips: { x, y, z: low }, down: [-c * Math.sin(lean), -s * Math.sin(lean), -Math.cos(lean)], front: [c * Math.cos(lean), s * Math.cos(lean), -Math.sin(lean)],
       feet: [{ x: feet[0].x, y: feet[0].y, z: feet[0].z, heading: feet[0].heading }, { x: feet[1].x, y: feet[1].y, z: feet[1].z, heading: feet[1].heading }], hands: [{ ...hands[0] }, { ...hands[1] }], grip: [...grip], flat: [...flat], gaze }
     // Out of getting up and into the walk.
@@ -207,7 +196,6 @@ export function giant({ car, ease, support, ahead, left, home, moment, say }: Ta
   }
   /** They have it. */
   function seize() {
-    if (slips > 0 && seconds > 0) { slips--; say('Slipped away! Not twice.', 2.2); moment('grab'); return }
     stage = 'caught'
     since = 0
     going ??= { spot: { x: car.x, y: car.y, z: car.z }, t: grab.warns, hand: 0, done: true }
@@ -222,9 +210,7 @@ export function giant({ car, ease, support, ahead, left, home, moment, say }: Ta
     }
     if (stage === 'waking') {
       if (time < wakes) return
-      stage = 'after'
-      seconds = left() / clock.pace + clock.extra + (ease ? clock.eased : 0)
-      say('Get to the finish line!', 3)
+      stage = 'coming'
     }
     if (stage === 'caught') {
       since += fixedStep
@@ -235,61 +221,41 @@ export function giant({ car, ease, support, ahead, left, home, moment, say }: Ta
       lean += (.42 - lean) * 4 * fixedStep * Number(since > .25)
       reach()
       body = stand()
-      if (since >= giantRules.caught) over = { stars: 0, line: seconds > 0 ? 'Got you! Back in the toy box.' : 'Out of time. They picked you up on the way back to bed.' }
+      if (since >= giantRules.caught) over = { stars: 0, line: 'You woke them! Back in the toy box.' }
       return
     }
-    if (home()) { over = { stars: 1, line: 'They woke up, and you got away!' }; return }
-    const before = seconds
-    seconds = Math.max(0, seconds - fixedStep)
-    if (seconds < 5 && Math.ceil(seconds) < Math.ceil(before)) moment('warn')
-    if (time < up) { if (!seconds) seize(); return }
-    if (!seconds && car.phase !== 'crashed') return seize()
-    const off = Math.hypot(car.x - x, car.y - y), hidden = covered(car)
+    if (time < up) return
+    // Over to the car, which waits, and down comes a hand for it. Under the bed they kneel no nearer, and reach in.
     if (going) {
       going.t += fixedStep
-      if (!going.done && going.t >= grab.warns) {
-        going.done = true
-        moment('slam')
-        if (car.phase !== 'crashed' && !covered(car) && Math.abs(car.z - going.spot.z) < 60 && Math.hypot(car.x - going.spot.x, car.y - going.spot.y) < grab.radius) seize()
-        else if (!covered(car) && justMissed(car, going.spot, grab.radius, 60)) closeCall(car, moment)
-      }
-      if (stage === 'after' && going.t > grab.warns + grab.lies) { going = undefined; rests = ease ? grab.eased : grab.rests }
-    } else if ((rests -= fixedStep) <= 0 && !hidden && car.phase !== 'crashed' && off < reaches(car.z)) {
-      const spot = ahead(Math.hypot(car.vx, car.vy) * grab.warns * grab.leads)
-      if (!covered(spot) && Math.hypot(spot.x - x, spot.y - y) < reaches(spot.z) + 40) {
-        const side = -(spot.x - x) * Math.sin(heading) + (spot.y - y) * Math.cos(heading)
-        going = { spot, t: 0, hand: side > 0 ? 1 : 0, done: false }
-        moment('warn')
-        told = true
-      }
+      if (!going.done && going.t >= grab.warns) { going.done = true; moment('slam'); seize() }
+    } else if (Math.hypot(car.x - x, car.y - y) < reaches(car.z) - 40 || time - up > giantRules.comes) {
+      const side = -(car.x - x) * Math.sin(heading) + (car.y - y) * Math.cos(heading)
+      going = { spot: { x: car.x, y: car.y, z: car.z }, t: 0, hand: side > 0 ? 1 : 0, done: false }
+      moment('warn')
     }
-    walk(!!going && going.t > .25)
+    if (stage !== 'coming') return
+    walk(!!going)
     bend(going?.spot ?? car)
     reach()
     body = stand()
   }
   return {
     step,
-    /** The car waits while they wake, and once they have it. */
-    get scene() { return stage !== 'after' },
+    /** The car waits from the moment they wake. */
+    scene: true,
     /** 0 while they lie there, and 1 once they are out from under the duvet. */
     get risen() { return smooth(time / .8) },
-    get seconds() { return seconds },
     get stage() { return stage },
     get body() { return body },
     /** Where the picture looks instead of at the car. */
     look: (): Spot | undefined => stage === 'waking' ? { x: sleeper.x - 40, y: -900, z: bed.z } : stage === 'caught' ? { x: car.x, y: car.y, z: car.z } : undefined,
     outcome: () => over,
-    threat: (): Spot | undefined => stage === 'after' && time > up ? { x, y, z: 0 } : undefined,
-    marks: (): Mark[] => going && !going.done && stage === 'after' ? [{ ...going.spot, z: going.spot.z + 1.5, radius: grab.radius + 6, tone: going.t > grab.warns * .55 ? 'hot' : 'warn' }] : [],
+    /** Where they are, once they are on their feet. */
+    threat: (): Spot | undefined => stage === 'coming' && time > up ? { x, y, z: 0 } : undefined,
+    marks: (): Mark[] => [],
     /** Where the hand is about to come down. */
-    spot: (): Spot | undefined => going && !going.done && stage === 'after' ? going.spot : undefined,
-    /** What a driver who knows the rules would do: stop short of the hand, or be past it. */
-    advice(): { brake: boolean; boost: boolean } | undefined {
-      if (!going || going.done) return
-      const { spot, t } = going, dx = spot.x - car.x, dy = spot.y - car.y, on = dx * Math.cos(car.heading) + dy * Math.sin(car.heading), gets = Math.hypot(car.vx, car.vy) * (grab.warns - t), safe = grab.radius + 30
-      return { brake: on > 0 && on - gets < safe && gets - on < safe, boost: on <= 0 || gets - on > safe - 25 }
-    },
+    spot: (): Spot | undefined => going && !going.done && stage === 'coming' ? going.spot : undefined,
   }
 }
 export type Giant = ReturnType<typeof giant>
