@@ -32,6 +32,7 @@ import { officeUnstick } from '../office/unstick.ts'
 import { nurseryHazards } from '../nursery/hazards.ts'
 import { nursery } from '../nursery/nursery-course.ts'
 import { nurseryRescue } from '../nursery/rescue.ts'
+import { bubbleDrift, carriedAlong } from './layouts/nursery.ts'
 import { awakeBaby } from './awake-baby.ts'
 import { babyBoss, goneFromCrib } from './baby-boss.ts'
 import type { BabyBoss } from './baby-boss.ts'
@@ -74,7 +75,7 @@ export const rules = {
   /** How near a car's middle has to come to a thing to collect it, in units, and what that gives the boost meter. */
   reach: 34, charge: .25,
   /** Bubble trouble: s to pop them in, how many there are, and how many earn one, two and three stars. */
-  bubbles: { what: 'bubble', clock: 40, count: 16, stars: [10, 13, 16], offs: [-56, 50, -24, 56, -50] } as Collect,
+  bubbles: { what: 'bubble', clock: 63, count: 30, stars: [20, 25, 30], offs: [-40, 36, -20, 40, -36] } as Collect,
   /** The paper round: the pieces of a photo of last summer (torn-photo.ts). They ride the paper to the shredder (paper-feed.ts), so `clock` is only the longest it can last. */
   photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [] } as Collect,
   /** The shopping list: twelve things in the order of the list, each where the shop keeps it (layouts/supermarket.ts), and one clock for the lot. Only the next two can be had; one that is driven past is crossed off (shopping.ts). */
@@ -242,6 +243,9 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     /** What has happened since they were last read, for the sounds, and what each car has run into. */
     moments: [] as Moment[], heard: [] as NonNullable<ReturnType<typeof race.garageState>['hits']>,
   }
+  // Bubble trouble on its own road (layouts/nursery.ts): the bubbles drift, and what carries a car lets it go the way that road goes.
+  const afloat = routed && room === 'nursery' ? { drift: bubbleDrift(pickups, race.course.pose, sample => routed.edges[sample % n]), face: carriedAlong(race.course) } : undefined
+  afloat?.drift(0)
   const tell = (name: Moment) => { if (name === 'close') run.close++; run.moments.push(name) }
   // How far the player has come by the road, in units, however the lap is counted. Going back counts backwards.
   const per = race.course.length / n, from = me.sample
@@ -364,6 +368,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     // Ones nobody has read yet are kept, but not for ever.
     if (hits) run.heard = [...run.heard, ...hits].slice(-12)
     if (by === 'hand' && by !== riding) { run.grabs++; run.moments.push('grab') }
+    if (afloat && (by || riding)) afloat.face(car)
+    afloat?.drift(run.time)
     riding = by
     if (boss === 'sleeper' && !awake) listen(car, hits?.find(([slot]) => slot === 0))
     rule?.step((hits ?? []) as unknown as Hit[])
