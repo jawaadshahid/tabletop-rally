@@ -78,8 +78,8 @@ export const rules = {
   photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [] } as Collect,
   /** The shopping list. */
   shopping: { what: 'item', clock: 60, count: 14, stars: [8, 11, 14], offs: [46, -44, 26, -52, 0] } as Collect,
-  /** Shells along the beach, a few seconds for each. */
-  shells: { what: 'shell', clock: 13, each: 4.4, count: 13, stars: [7, 10, 13], offs: [44, -40, 30, -46], ordered: true } as Collect,
+  /** Shells all the way round the beach, a couple of seconds for each. Where each lies is the trail's own business (layouts/beach.ts). */
+  shells: { what: 'shell', clock: 13, each: 2.1, count: 24, stars: [8, 16, 24], offs: [54, -54, 50, -52, 48, -50], ordered: true } as Collect,
   /** The baby on the first lap: this many hits by a toy or a hand and no more, or `eased` once it has won three times running. The rest of it is in baby-boss.ts. */
   baby: { grabs: 2, eased: 4 },
   /** The sleeping giant: they wake when the noise reaches 1. Driving into something at `loudest` units/s is worth all of it, and on the
@@ -220,7 +220,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       // Said once: it is the one thing here that cannot be seen happening.
       if (!warned) { warned = true; run.said = { text: 'The shredder took a piece back.', seconds: 2.6 } }
     } })
-  const pickups = event !== 'task' || !collects[room] ? [] : paper ? paper.pickups : lay(race.course.pose, n, finishSample, task.count, task.offs)
+  // A road of a room's own may say where its things lie (layouts/beach.ts).
+  const pickups = event !== 'task' || !collects[room] ? [] : paper ? paper.pickups : (routed as { pickups?: Pickup[] } | undefined)?.pickups ?? lay(race.course.pose, n, finishSample, task.count, task.offs)
   // One of the nine pieces of the holiday ticket is at the edge of the road in every room of the house, until it is found: the road of its race, so not where an event has one of its own.
   const hidden = ticket && !layout ? hidesTicket[room] : undefined, piece = hidden && lay(race.course.pose, n, hidden[0], 1, [hidden[1]])[0]
   const run = {

@@ -27,6 +27,7 @@ import { poolBoss } from './pool-boss.ts'
 import { hockeyAfter } from './hockey.ts'
 import { chaser, chaseTuning } from './chase.ts'
 import { beeLine } from './honey.ts'
+import { tideDecks } from './layouts/beach.ts'
 import type { Jar } from './honey.ts'
 import { gymWorkout } from './workout.ts'
 import type { Weight } from './workout.ts'
@@ -49,6 +50,8 @@ export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower
   | 'stapler' | 'rubber' | 'hazard' | 'shred' | 'strip'
   /** The edge of a road that an event has laid for itself (layouts.ts), and the line it starts from. */
   | 'lane' | 'grid' | 'bed' | 'bedPale' | 'bedSand' | 'kerbRed' | 'kerbWhite'
+  /** The Beach's own roads (layouts/beach.ts): a board of a duckboard walk and what it lies on, and a boulder. */
+  | 'deck' | 'bearer' | 'boulder'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number] }
 /** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from
@@ -230,21 +233,49 @@ function dropper(table: Table, { every, from }: { every: number; from: number },
 }
 
 // ---------------------------------------------------------------- the tide
-type CallSpec = { laps: number; every: number; warns: number; lasts: number; high: number; wide: number; apart: number; soaks: number; shout: string; pad: string; what: string; lost: string; won: string; clean: string; unit: string }
-/** Every so often the floor is not to be touched. Off the floor, or on one of the pads along it, is safe. */
+type Deck = { x: number; y: number; halfX: number; halfY: number }
+type CallSpec = { laps: number; every: number; warns: number; lasts: number; high: number; wide: number; apart: number; soaks: number; shout: string; pad: string; what: string; lost: string; won: string; clean: string; unit: string
+  /** Boards that stand clear of the floor, as good as high ground. */ decks?: Deck[]
+  /** Where there are no pads, however far it is: a run to be made between one wave and the next. */ bare?: (at: Spot) => boolean }
+/** Every so often the floor is not to be touched. Off the floor is safe: on high ground, on a deck, or on one of the pads. The pads are
+ *  only where there is nothing else: each stretch of low road is cut into equal lengths of no more than `apart`, with a pad at each cut. */
 function called(table: Table, spec: CallSpec): Rule {
-  const { race, per } = table, { course } = race, me = race.driver(0), life = lives(table.ease, spec.soaks), first = course.pose(0)
-  const step = Math.round(spec.apart / per), pads: (Mark & { sample: number; off: number })[] = []
-  for (let k = 0; k + step / 2 < course.n; k += step) {
-    const at = course.pose(k), off = 0
-    if (at.z < spec.high - 12) pads.push({ ...beside(at, off), radius: spec.wide, tone: 'safe', sample: k, off })
+  const { race, per } = table, { course } = race, { n } = course, me = race.driver(0), life = lives(table.ease, spec.soaks), decks = spec.decks ?? []
+  const decked = ({ x, y, z }: Spot) => z > 8 && decks.some(deck => Math.abs(x - deck.x) < deck.halfX && Math.abs(y - deck.y) < deck.halfY)
+  const poses = Array.from({ length: n }, (_, k) => course.pose(k)), dry = poses.map(at => at.z > spec.high + 2 || decked(at)), pads: (Mark & { sample: number; off: number })[] = []
+  const firstDry = dry.indexOf(true)
+  for (let k = 0; firstDry >= 0 && k < n;) {
+    const from = (firstDry + k) % n
+    if (dry[from]) { k++; continue }
+    let long = 1
+    while (!dry[(from + long) % n]) long++
+    const cuts = Math.ceil((long + 1) * per / spec.apart)
+    for (let cut = 1; cut < cuts && !spec.bare?.(poses[from]); cut++) { const sample = (from - 1 + Math.round((long + 1) * cut / cuts) + n) % n; pads.push({ ...poses[sample], radius: spec.wide, tone: 'safe', sample, off: 0 }) }
+    k += long
   }
+  /** Somewhere to be when it comes: a point of the road that is dry, or in the middle of a pad. */
+  const refuge = dry.map((is, k) => is || pads.some(pad => Math.abs(signed(pad.sample - k, n)) * per < pad.radius - 50))
+  /** Points of the road from here to the next that is a refuge, or that is not. */
+  const until = (from: number, want: boolean) => { let k = 0; while (k < n && refuge[((Math.round(from) + k) % n + n) % n] !== want) k++; return k }
   let time = 0, burnt = false, safe = false, beeped = 0
   const justInTime = lastMoment()
   const cycle = () => time % spec.every, calm = spec.every - spec.warns - spec.lasts
   const warning = () => cycle() >= calm && cycle() < calm + spec.warns, hot = () => cycle() >= calm + spec.warns
   const standsOn = () => pads.find(pad => Math.hypot(me.car.x - pad.x, me.car.y - pad.y) < pad.radius && Math.abs(me.car.z - pad.z) < 30)
-  const next = (from = me.sample) => pads.reduce((a, b) => { const far = (pad: typeof a) => ((pad.sample - from) % course.n + course.n) % course.n; return far(b) < far(a) ? b : a }, pads[0] ?? { ...first, radius: 0, tone: 'safe', sample: 0, off: 0 })
+  const clear = () => me.car.z > spec.high || decked(me.car)
+  const next = (from = me.sample) => pads.reduce((a, b) => { const far = (pad: typeof a) => ((pad.sample - from) % n + n) % n; return far(b) < far(a) ? b : a }, pads[0] ?? { ...poses[0], radius: 0, tone: 'safe', sample: 0, off: 0 })
+  /** For a driver who is somewhere safe with the wave on its way: is there no getting to the next safe place, so that this is where to stop? */
+  function stay() {
+    if (!(standsOn() || clear())) return undefined
+    const edge = until(me.sample, false), gap = until(me.sample + edge, true), speed = Math.hypot(me.car.vx, me.car.vy), left = calm + spec.warns - cycle()
+    // Still safe for as far as it could get before the wave has gone.
+    if (edge * per > Math.max(150, speed * .5)) return undefined
+    if (hot()) return edge * per
+    // As soon as a wave has gone is as good a time to set out as there will ever be. Otherwise only if there is time: at a good speed,
+    // and a little longer from a standing start.
+    if (cycle() < .6) return undefined
+    return ((edge + gap) * per + 60) / 400 + (speed < 200 ? .8 : 0) > left - .3 ? edge * per : undefined
+  }
   return {
     step() {
       const was = cycle()
@@ -254,11 +285,11 @@ function called(table: Table, spec: CallSpec): Rule {
       if (was < calm && cycle() >= calm) { if (time < spec.every) table.say(spec.shout, spec.warns); table.moment('warn'); beeped = 3 }
       else if (warning() && Math.ceil(left) < Math.ceil(before) && beeped-- > 0) table.moment('warn')
       // Up on one, or on high ground, with no time to spare.
-      if (justInTime(calm + spec.warns - cycle(), down(me.car) && (!!standsOn() || me.car.z > spec.high), burnt)) closeCall(me.car, table.moment)
+      if (justInTime(calm + spec.warns - cycle(), down(me.car) && (!!standsOn() || clear()), burnt)) closeCall(me.car, table.moment)
       if (!hot()) { burnt = safe = false; return }
       // Whoever has made it on to one is safe until it is over, wherever the sea takes them.
       safe ||= !!standsOn()
-      if (burnt || safe || !down(me.car) || me.car.z > spec.high) return
+      if (burnt || safe || !down(me.car) || clear()) return
       burnt = true
       life.lost++
       thrown(me.car)
@@ -266,24 +297,29 @@ function called(table: Table, spec: CallSpec): Rule {
     },
     outcome: () => life.over() ? { stars: 0, line: spec.lost } : table.lap() >= spec.laps ? { stars: life.stars(), line: life.lost ? `${spec.won} ${count(life.lost, spec.unit)}.` : spec.clean } : undefined,
     done: () => clamp(table.along() / (spec.laps * course.length), 0, 1),
-    hud: () => (warning() ? spec.pad + ': ' + Math.ceil(calm + spec.warns - cycle()) : hot() ? 'Stay there!' : `Lap ${Math.min(spec.laps, table.lap() + 1)} of ${spec.laps}`) + ' · ' + count(life.left(), 'life').replace('lifes', 'lives'),
+    hud: () => (warning() ? spec.pad + ': ' + Math.ceil(calm + spec.warns - cycle()) : hot() ? 'Stay there!' : spec.laps > 1 ? `Lap ${Math.min(spec.laps, table.lap() + 1)} of ${spec.laps}` : Math.round(100 * clamp(table.along() / course.length, 0, 1)) + '%') + ' · ' + count(life.left(), 'life').replace('lifes', 'lives'),
     water(): Water | undefined {
       // The last one is still draining away as the clock starts again.
       const since = cycle() - calm - spec.warns, age = since < -spec.every / 2 && time > spec.every ? since + spec.every : since, near = (pad: Spot) => Math.hypot(pad.x - me.car.x, pad.y - me.car.y)
-      return { kind: 'tide', at: { x: me.car.x, y: me.car.y, z: me.car.z }, age, lasts: spec.lasts, high: spec.high, dry: [...pads].sort((a, b) => near(a) - near(b)).slice(0, 6) }
+      // It leaves the pads alone, and the decks: a row of rounds along each.
+      const boards = decks.flatMap(deck => { const rounds = Math.ceil(deck.halfX / deck.halfY); return Array.from({ length: rounds }, (_, k) => ({ x: deck.x - deck.halfX + (k + .5) * 2 * deck.halfX / rounds, y: deck.y, z: 0, radius: deck.halfY * 1.25 })) })
+      return { kind: 'tide', at: { x: me.car.x, y: me.car.y, z: me.car.z }, age, lasts: spec.lasts, high: spec.high, dry: [...pads, ...boards].sort((a, b) => near(a) - near(b)).slice(0, 6) }
     },
-    marks: () => pads.filter(pad => Math.abs(signed(pad.sample - me.sample, course.n)) * per < 1500),
+    marks: () => pads.filter(pad => Math.abs(signed(pad.sample - me.sample, n)) * per < 1500),
     advice: {
-      off: sample => pads.find(pad => Math.abs(signed(pad.sample - sample, course.n)) < 9)?.off ?? 0,
-      // Stops on the cushion it is on, or the first it can get to, once there is no time for another.
+      off: sample => pads.find(pad => Math.abs(signed(pad.sample - sample, n)) < 9)?.off ?? 0,
+      // Stops where it is safe, once there is no time to get to the next such place.
       drive() {
-        if (hot() && standsOn() || warning() && standsOn() && ((signed(next(me.sample + 4).sample - me.sample, course.n)) * per / 190 > calm + spec.warns - cycle())) return { left: false, right: false, gas: false, brake: (me.car.vx * Math.cos(me.car.heading) + me.car.vy * Math.sin(me.car.heading)) > 20 }
-        return undefined
+        const room = stay()
+        if (room === undefined || room > 70 && !standsOn()) return undefined
+        return { left: false, right: false, gas: false, brake: (me.car.vx * Math.cos(me.car.heading) + me.car.vy * Math.sin(me.car.heading)) > 20 }
       },
       most() {
-        if (!warning() && !hot() || me.car.z > spec.high) return Infinity
+        const room = stay()
+        if (room !== undefined) return Math.max(60, room * 1.4)
+        if (clear() || !warning() && !hot()) return Infinity
         const pad = standsOn() ?? next(), far = Math.hypot(me.car.x - pad.x, me.car.y - pad.y)
-        return Math.max(90, far * 1.5)
+        return until(me.sample, true) * per > far + 150 ? Infinity : Math.max(90, far * 1.5)
       },
     },
   }
@@ -682,5 +718,5 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * 1.6, soaks: 3, tuning: { cruise: 1, slowest: .7 }, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',
     // Its shopping flies out over the driver's head.
     also(own, _hunt, hit) { const tins = dropper(own, { every: 5.4, from: 5 }, hit); return { step: () => tins.step(), things: tins.things, marks: tins.marks, off: tins.off } } }),
-  'beach/boss': table => called(table, { laps: 2, every: 10, warns: 3.6, lasts: 1.6, high: 38, wide: 98, apart: 800, soaks: 3, shout: 'Big wave! Get to high ground!', pad: 'Get on a mound', what: 'Washed off your wheels!', lost: 'Out with the tide.', won: 'The tide has turned.', unit: 'dunking', clean: 'High and dry!' }),
+  'beach/boss': table => called(table, { laps: 1, every: 10, warns: 3.4, lasts: 1.6, high: 38, wide: 98, apart: 1300, soaks: 3, decks: tideDecks, bare: at => at.y > 100 && at.x > -300 && at.x < 2000, shout: 'Big wave! Get to high ground!', pad: 'Get on a mound', what: 'Washed off your wheels!', lost: 'Out with the tide.', won: 'The tide has turned.', unit: 'dunking', clean: 'High and dry!' }),
 }

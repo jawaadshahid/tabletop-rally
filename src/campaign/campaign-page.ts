@@ -118,8 +118,8 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   beach: {
     race: { name: 'Wish you were here', what: raceWords('beach'), tip: 'Beat Sandy. Ace is quicker still.' },
-    task: { name: 'Shell trail', what: `Follow the shells before your time runs out. Each one gives you ${rules.shells.each} more seconds. Reach ${rules.shells.stars[0]} of ${rules.shells.count}.`, tip: 'Follow the shells!' },
-    boss: { name: 'The tide', what: 'When the big wave comes, be on a mound or up on high ground. Two laps. You can be washed off three times.', tip: 'Watch the sea.' },
+    task: { name: 'Shell trail', what: `Follow the shells round the whole beach before your time runs out. Each one gives you ${rules.shells.each} more seconds. Reach ${rules.shells.stars[0]} of ${rules.shells.count}.`, tip: 'The ring that beats is the next shell.' },
+    boss: { name: 'The tide', what: 'When the big wave comes, be up on something: the rocks, the sandcastle, the boards, the groyne, or a mound. Once round the beach. You can be washed off three times.', tip: 'No mound between the castle and the rocks: go as the wave goes.' },
   },
 }
 const caughtOnce = 'you can be caught once more'
@@ -255,7 +255,7 @@ async function build() {
     const drawCrockery = here === 'kitchen' ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => view.world.support(x, y, z)?.height) : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' ? 'bubble' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre) }
+    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'beach' ? 'shell' : here === 'supermarket' ? 'bubble' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre) }
   }
   const quiet = campaignEvent(here!, 'task')
   // The renderer keeps hold of its world and hazards, so these stand for whichever try is on. `tell` gives them the hazards of a step
