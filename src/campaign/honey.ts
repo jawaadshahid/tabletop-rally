@@ -49,8 +49,7 @@ export function beeLine(table: Table): Rule & { jars(): readonly Jar[]; swarm():
           spilt++
           table.moment('smash')
           table.moment('take')
-          table.say(['Honey! That’ll hold them.', 'Sticky!', 'They love it!'][spilt % 3], 1.5)
-        } else if (at > jar.units + 90) { jar.missed = true; table.moment('dud'); table.say('Missed the honey. Go, go, go!', 1.8) }
+        } else if (at > jar.units + 90) { jar.missed = true; table.moment('dud') }
       }
       // ---- The swarm.
       since = car.phase === 'crashed' ? 0 : since + fixedStep
@@ -75,7 +74,6 @@ export function beeLine(table: Table): Rule & { jars(): readonly Jar[]; swarm():
       since = 0
       life.lost++
       table.moment('grab')
-      table.say(life.over() ? '' : life.left() ? 'Stung! One more and it’s over.' : 'Last chance. Get the honey!', 2.3)
       sweep(table, 330)
     },
     outcome: () => life.over() ? { stars: 0, line: 'Stung once too often. Spill the honey!' } : ended > 1.1 ? { stars: life.stars(), line: life.lost ? `The bees have gone home. ${count(life.lost, 'sting')}.` : 'Not one sting!' } : undefined,

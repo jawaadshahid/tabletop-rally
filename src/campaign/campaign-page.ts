@@ -534,12 +534,11 @@ async function play(event: EventId, again = false) {
 
     for (const moment of run.moments.splice(0)) {
       if (moment === 'beep' || moment === 'go') countdownAudio(moment === 'go')
-      if (moment === 'take') { blip(620, 1240, .12); if (collect && !game.own && run.taken === collect.stars[0]) { told = 'That’s enough! Get the rest for more stars.'; toldFor = 3 } }
+      if (moment === 'take') blip(620, 1240, .12)
       if (moment === 'grab') {
         blip(300, 90, .4)
-        // Where an event has the floor to itself, whatever gets the car is felt.
-        if (game.own && !calm) shake = Math.max(shake, 7)
-        if (game.boss === 'baby') { const left = run.allowed - run.grabs; told = left > 0 ? 'Got you! ' + left + (left === 1 ? ' hit' : ' hits') + ' left.' : left === 0 ? 'Last chance. Not one more!' : ''; toldFor = 2.5 }
+        // Whatever gets the car is felt.
+        if (!calm) shake = Math.max(shake, 7)
       }
       if (moment === 'good') { blip(520, 1040, .16); blip(780, 1560, .22) }
       if (moment === 'warn') blip(880, 880, .1)
@@ -547,7 +546,7 @@ async function play(event: EventId, again = false) {
       if (moment === 'close') {
         blip(980, 1960, .09)
         setTimeout(() => blip(1320, 2640, .12), 70)
-        if (!taughtClose) { taughtClose = true; told = 'Near miss! That fills your boost.'; toldFor = 3 } else if (toldFor <= 0) { told = 'Close! Boost up.'; toldFor = .9 }
+        if (!taughtClose) { taughtClose = true; told = 'Near miss! That fills your boost.'; toldFor = 3 }
       }
       if (moment === 'giggle') [0, 1, 2, 3].forEach(i => setTimeout(() => blip(720 - i * 40, 1050 - i * 60, .11), i * 135))
       if (moment === 'clunk') { blip(150, 55, .22); setTimeout(() => blip(210, 90, .12), 90) }
@@ -555,7 +554,7 @@ async function play(event: EventId, again = false) {
       if (moment.includes(':')) { const [by, pitch] = moment.split(':'); playNote(by as keyof typeof instruments, +pitch) }
       if (moment === 'yawn') blip(620, 190, .9)
       if (moment === 'bang') blip(190, 60, .16)
-      if (moment === 'smash') { smash(); if (game.own && !calm) shake = Math.max(shake, 10) }
+      if (moment === 'smash') { smash(); if (!calm) shake = Math.max(shake, 10) }
       if (moment === 'ticket') {
         blip(660, 1980, .35)
         progress.seen.push('ticket/' + room)
@@ -566,7 +565,7 @@ async function play(event: EventId, again = false) {
       if (moment === 'awake') { blip(240, 90, .7); told = 'They’re awake!'; toldFor = 3 }
       if (moment === 'stomp') { const { hips } = game.giant!.body, near = Math.max(0, 1 - Math.hypot(hips.x - me.car.x, hips.y - me.car.y) / 1500); if (near > .05) blip(74, 38, .05 + .13 * near); if (!calm) shake = Math.max(shake, 5 * near) }
       if (moment === 'slam') { blip(120, 42, .22); if (!calm) shake = 11 }
-      if (moment === 'stir') { blip(160, 120, .5); told = 'They’re stirring…'; toldFor = 2 }
+      if (moment === 'stir') blip(160, 120, .5)
       if (moment === 'alarm') { told = 'The alarm! Get to the phone by the pillow!'; toldFor = 4 }
       if (moment === 'snooze') { blip(520, 260, .3); told = 'Snoozed. Now tiptoe out.'; toldFor = 3 }
       if (moment === 'lap' && run.phase === 'running' && (event === 'race' || !game.rule && event === 'boss')) { told = 'Last lap!'; toldFor = 2 }
@@ -582,7 +581,7 @@ async function play(event: EventId, again = false) {
     write(find('#lap-time'), clock((game.giant?.seconds || undefined) ?? game.rule?.clock?.() ?? (collect && !game.paper ? run.clock : run.time)))
     write(find('#best-lap'), rate)
     const skipped = me.route.told.missed
-    write(status, run.phase === 'countdown' ? String(Math.ceil(run.left)) + ' · ' + words.tip : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : me.car.phase === 'crashed' && !game.own ? 'Back on the road in a moment…' : toldFor > 0 ? told : '')
+    write(status, run.phase === 'countdown' ? String(Math.ceil(run.left)) + ' · ' + words.tip : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : toldFor > 0 ? told : '')
     status.classList.toggle('counting', run.phase === 'countdown')
     // A breath to see how it ended, then the result.
     if (run.phase === 'done' && (ended += delta) > 900) results(event, run.result!, torn ? soFar() : undefined, game.done(), run.close)

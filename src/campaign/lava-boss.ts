@@ -124,7 +124,6 @@ export function lavaBoss(table: Table, pads: Pad[], triangles: Triangles): Rule 
       clearDrift(car)
       hop(car, .4, 260)
       table.moment('grab')
-      table.say(life.over() ? '' : left() > 1 ? `Ouch! Hot! ${still()} left.` : 'Ouch! Last life.', 2)
     },
     outcome: () => life.over() ? { stars: 0, line: 'Toast.' } : home() ? { stars: life.stars(), line: life.lost ? `You made it to the table. ${count(life.lost, 'burn')}.` : 'You never touched the lava!' } : undefined,
     done: () => Math.max(0, Math.min(1, table.along() / total)),

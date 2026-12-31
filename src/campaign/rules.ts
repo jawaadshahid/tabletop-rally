@@ -11,7 +11,7 @@ import type { RogueRobot } from '../garage/gym.ts'
 import { jetOn } from '../garage/garage-physics.ts'
 import type { GarageCar, GarageWater, GarageWorld } from '../garage/garage-physics.ts'
 import { games } from '../games/games-course.ts'
-import { catSpots } from '../office/cat.ts'
+import { catSpots, swat } from '../office/cat.ts'
 import type { CatNow } from '../office/office-motion.ts'
 import type { CourseId } from '../route.ts'
 import type { trackRace } from '../../server/garage-race.ts'
@@ -132,6 +132,10 @@ export function hop(car: GarageCar, keeps: number, up: number) {
   clearDrift(car)
   Object.assign(car, { vx: car.vx * keeps, vy: car.vy * keeps, phase: 'jump', vz: up, pitchAtTakeoff: car.pitch, airborneFor: 0, launchKind: 'floor', peak: car.z })
 }
+/** Knocked right over by whatever has hit it, the way that was going: it tumbles, lies there, and is put back on its wheels like any crash. */
+export function thrown(car: GarageCar, way = car.heading) {
+  if (down(car)) swat(car, way)
+}
 /** Swept on down the road by whatever has caught it. */
 export function sweep(table: Table, speed: number) {
   const { car } = table.race.driver(0), { heading } = table.place(table.along() + 60)
@@ -169,7 +173,6 @@ function chased(table: Table, spec: ChaseSpec): Rule {
       if (caught) {
         life.lost++
         table.moment('grab')
-        table.say(life.over() ? '' : life.left() ? `${spec.caught} ${count(life.left(), 'more')} and it’s over.`.replace('1 mores', 'One more').replace(/(\d) mores/, '$1 more') : 'Last chance. Not one more!', 2.5)
         sweep(table, spec.throws ?? 460)
       }
       if (escaped(chase.gap, caught || me.car.phase === 'crashed', fixedStep)) closeCall(me.car, table.moment)
@@ -208,7 +211,7 @@ function dropper(table: Table, { every, from }: { every: number; from: number },
         drop.age += fixedStep
         if (before < drop.due && drop.age >= drop.due) {
           table.moment('bang')
-          if (me.car.phase !== 'crashed' && Math.abs(me.car.z - drop.at.z) < 40 && Math.hypot(me.car.x - drop.at.x, me.car.y - drop.at.y) < reach) { hop(me.car, .3, 170); struck() }
+          if (me.car.phase !== 'crashed' && Math.abs(me.car.z - drop.at.z) < 40 && Math.hypot(me.car.x - drop.at.x, me.car.y - drop.at.y) < reach) { thrown(me.car); struck() }
           else if (justMissed(me.car, drop.at, reach)) closeCall(me.car, table.moment)
         }
       }
@@ -255,9 +258,8 @@ function called(table: Table, spec: CallSpec): Rule {
       if (burnt || safe || !down(me.car) || me.car.z > spec.high) return
       burnt = true
       life.lost++
-      hop(me.car, .35, 230)
+      thrown(me.car)
       table.moment('grab')
-      table.say(life.over() ? '' : life.left() ? `${spec.what} ${count(life.left(), 'life').replace('lifes', 'lives')} left.` : 'Last chance. Not one more!', 2)
     },
     outcome: () => life.over() ? { stars: 0, line: spec.lost } : table.lap() >= spec.laps ? { stars: life.stars(), line: life.lost ? `${spec.won} ${count(life.lost, spec.unit)}.` : spec.clean } : undefined,
     done: () => clamp(table.along() / (spec.laps * course.length), 0, 1),
@@ -303,7 +305,6 @@ function dryRun(table: Table, { laps, clock, most }: { laps: number; clock: numb
       if (wet && !soaked && dried > 1) {
         splashes++
         table.moment('grab')
-        table.say(splashes > most.at(-1)! ? '' : `Splash! That was ${wet}. ${splashes === most.at(-1) ? 'Not one more.' : ''}`, 2)
       }
       dried = wet ? 0 : dried + fixedStep
       soaked = !!wet
@@ -359,7 +360,6 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
     spared = 1.6
     hop(me.car, speed, 190)
     table.moment('grab')
-    table.say(life.over() ? '' : life.left() ? `Bitten! ${count(life.left(), 'life').replace('lifes', 'lives')} left.` : 'Last chance. Not one more!', 2)
   }
   const body = (): ReturnType<typeof snakeAt> => {
     const coil = poised(), strike = lunge(), neck = long * .36, tip = trail.at(-1)!, to = ring ?? tip
@@ -419,7 +419,6 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
         if (since - fixedStep < .13 && since >= .13 && ring) {
           table.moment('bang')
           if (car.phase !== 'crashed' && Math.abs(car.z - ring.z) < 40 && Math.hypot(car.x - ring.x, car.y - ring.y) < reach) bitten(.3)
-          else table.say('Missed! After it!', 1.2)
         }
         if (since > .75) { ring = undefined; back = 0; spared = 1; turn('bolts') }
       } else if (mood === 'spent') {
@@ -506,7 +505,6 @@ function egg(table: Table, { laps, clock }: { laps: number; clock: number }): Ru
       since = 0
       cracks++
       table.moment('grab')
-      table.say(cracks > 2 ? '' : cracks === 2 ? 'Crack! One more and it’s scrambled.' : 'Crack! Careful.', 2)
     },
     outcome: () => cracks > 2 ? { stars: 0, line: 'Scrambled.' } : table.lap() >= laps ? { stars: 3 - cracks, line: cracks ? `Delivered, with ${count(cracks, 'crack')}.` : 'Not a crack in it!' } : left ? undefined : { stars: 0, line: 'The egg has gone cold.' },
     done: () => clamp(table.along() / (laps * table.race.course.length), 0, 1),
@@ -525,7 +523,7 @@ function vacuumHunt(table: Table, { quick, soakings, laps, soaks }: { quick: num
       last += fixedStep
       if (wet >= soakings) { over += fixedStep; chase.stopped = true; return }
       const caught = hunt.step(table.along(), me.car.phase === 'crashed')
-      if (caught) { life.lost++; sweep(table, 440); table.moment('grab'); table.say(life.over() ? '' : life.left() ? 'Sucked in! ' + count(life.left(), 'life').replace('lifes', 'lives') + ' left.' : 'Last chance. Not one more!', 2.2) }
+      if (caught) { life.lost++; sweep(table, 440); table.moment('grab') }
       if (escaped(chase.gap, caught || me.car.phase === 'crashed', fixedStep)) closeCall(me.car, table.moment)
       // The treadmill holds a car back, and would make a present of it.
       if (me.surface === 'treadmill') chase.front -= 170 * fixedStep
@@ -577,7 +575,7 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
       if (!end || Math.hypot(end.x - car.x, end.y - car.y) > 6) { trail.push({ x: car.x, y: car.y, z: car.z, heading: car.heading }); if (trail.length > 90) trail.shift() }
       clock += fixedStep
       if (away >= 0) { away += fixedStep; return }
-      const caught = () => { life.lost++; table.moment('grab'); table.say(life.over() ? '' : 'Into the grass box, and out again. ' + (life.left() ? count(life.left(), 'life').replace('lifes', 'lives') + ' left.' : 'Last chance!'), 2.4) }
+      const caught = () => { life.lost++; table.moment('grab') }
       if (stage === 'tow') {
         if (step(at, car.phase === 'crashed')) { caught(); sweep(table, 430) }
         if (!asked) { asked = 1; table.say('Nine’s hooked on. No boost while you tow!', 4) }

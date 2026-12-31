@@ -46,7 +46,7 @@ export function carBand(table: Table): Rule {
   function answer(hit: boolean) {
     const note = notes[next++]
     note.played = hit
-    if (hit) { hits++; row++; flash = time; table.moment(`${note.by}:${note.pitch}`); if (row > 1 && row % 8 === 0) table.say(row + ' in a row!', 1.2) }
+    if (hit) { hits++; row++; flash = time; table.moment(`${note.by}:${note.pitch}`) }
     else { row = 0; table.moment('dud') }
     const after = notes[next]?.by
     if (after && after !== last) { last = after; table.say(after === 'record' ? 'Lovely! Now over the record!' : 'Guitar solo! Steer for the notes on the strings.', 2.6) }

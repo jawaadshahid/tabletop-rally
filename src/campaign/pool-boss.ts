@@ -5,7 +5,7 @@ import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { clearDrift, fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import { games } from '../games/games-course.ts'
-import { count, down, hop, random } from './rules.ts'
+import { count, down, random, thrown } from './rules.ts'
 import type { Mark, Rule, Spot, Table, Thing } from './rules.ts'
 import { closeCall, nearMiss } from './near-miss.ts'
 
@@ -123,7 +123,7 @@ export function poolBoss(table: Table): Rule {
         ball.gone = true
         ball.bound = undefined
         ball.vx = ball.vy = 0
-        if (i) { potted++; thisShot++; table.moment('take'); const more = poolRules.balls - potted; table.say(more ? `${thisShot > 1 ? 'Two in one!' : 'Potted!'} ${more} to go.` : 'That’s the lot!', 1.8) }
+        if (i) { potted++; thisShot++; table.moment('take') }
         return
       }
       if (ball.bound !== undefined) return
@@ -151,11 +151,10 @@ export function poolBoss(table: Table): Rule {
       const [vx, vy] = [ball.vx, ball.vy], into = Math.min(0, vx * nx + vy * ny)
       ball.vx = (vx - 1.7 * into * nx) * .5
       ball.vy = (vy - 1.7 * into * ny) * .5
-      hop(car, 0, 190)
       car.vx = vx * .22
       car.vy = vy * .22
+      thrown(car, Math.atan2(vy, vx))
       table.moment('grab')
-      table.say(over() ? '' : most - hits > 1 ? `Hit! ${most - hits} lives left.` : 'Hit! Last life.', 2)
     } else if (!struck && !counted && !ball.gone && fast > 140 && down(car)) {
       // Past the car within a whisker, and on its way.
       if (gap < r + nearMiss.within) near = true
@@ -219,7 +218,7 @@ export function poolBoss(table: Table): Rule {
           const off = lean(Math.atan2(car.y - cue().y, car.x - cue().x)) - shot.heading
           shot.heading += Math.atan2(Math.sin(off), Math.cos(off)) * (shot.since < 0 ? 1 : Math.min(1, 14 * fixedStep))
           plan = foresee(balls, shot.heading)
-          if (shot.since >= timed(poolRules.aims) && down(car)) { turn('lock'); table.moment('warn'); table.say(plan.pocket !== undefined ? 'Dodge! That’ll go in!' : 'Dodge!', .9) }
+          if (shot.since >= timed(poolRules.aims) && down(car)) { turn('lock'); table.moment('warn') }
         } else if (shot.since >= timed(poolRules.locks)) {
           from = { x: cue().x, y: cue().y }
           Object.assign(cue(), { vx: Math.cos(shot.heading) * poolRules.shot, vy: Math.sin(shot.heading) * poolRules.shot })

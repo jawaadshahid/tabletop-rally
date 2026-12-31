@@ -197,7 +197,6 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     if (away < 210 && !playing && clock - warned > 1.6) { warned = clock; moment('warn') }
     if (!busy && clock > holdOff && Math.hypot(car.x - hands.x, car.y - hands.y) < chase.grabs) {
       moment('grab'); moment('giggle')
-      say('Got you!', 2)
       baby!.start('sit', clock, { ...now })
       to('caught')
       return
@@ -230,7 +229,6 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       car.vy *= .35
       strike()
       const left = allowed - strikes()
-      if (left >= 0) say(left ? `Bonk! ${left} ${left === 1 ? 'hit' : 'hits'} left.` : 'Bonk! Last chance. Not one more!', 2.5)
     }
     while (flying.length && clock > flying[0].lands + 1.2) flying.shift()
   }

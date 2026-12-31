@@ -260,7 +260,7 @@ export function giant({ car, ease, support, ahead, left, home, moment, say }: Ta
         const side = -(spot.x - x) * Math.sin(heading) + (spot.y - y) * Math.cos(heading)
         going = { spot, t: 0, hand: side > 0 ? 1 : 0, done: false }
         moment('warn')
-        if (!told) { told = true; say('Mind the hand!', 1.8) }
+        told = true
       }
     }
     walk(!!going && going.t > .25)

@@ -158,12 +158,10 @@ async function start() {
       jumpDown = false
       if (run.hits > before.hits) {
         engine.note(110, 38, .22, 'sine', .8)
-        if (phase === 'running') say('Ouch! It’s closer.', 1.2)
       }
       if (run.shaves > before.shaves) {
         engine.note(880, 1320, .09, 'sine', .3)
         if (!tipped.has(shaveTip)) tip(shaveTip, 3)
-        else say(run.streak > 1 ? 'Close ×' + run.streak + '!' : 'Close!', .8)
       }
       if (phase === 'running' && game.danger() > .4 && run.turn === undefined) tip('It’s gaining! Boost to pull away.', 3)
       if (run.jets > before.jets) {

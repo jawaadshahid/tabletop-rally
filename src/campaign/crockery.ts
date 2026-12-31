@@ -1,7 +1,7 @@
 // The Kitchen's boss: dinner rush. Plates, bowls and mugs come down on the road where the car is about to be, more of them as the courses
 // go on, and smash there. The rules know where each one is and when it lands; crockery-view.ts draws them, and has the pieces fly.
 import { fixedStep } from '../driving.ts'
-import { count, down, hop, lives, random, signed } from './rules.ts'
+import { count, down, lives, thrown, random, signed } from './rules.ts'
 import type { Mark, Rule, Spot, Table } from './rules.ts'
 import { closeCall, justMissed } from './near-miss.ts'
 
@@ -58,10 +58,9 @@ export function dinnerRush(table: Table): Rule & { crockery(): Crockery } {
         table.moment('smash')
         if (justMissed(car, dish, rush.reach[dish.kind] * dish.scale)) closeCall(car, table.moment)
         if (car.phase === 'crashed' || Math.abs(car.z - dish.z) > 40 || Math.hypot(car.x - dish.x, car.y - dish.y) > rush.reach[dish.kind] * dish.scale) continue
-        hop(car, .3, 170)
+        thrown(car)
         life.lost++
         table.moment('grab')
-        table.say(life.over() ? '' : life.left() ? `Smash! ${count(life.left(), 'life').replace('lifes', 'lives')} left.` : 'Last chance. Not one more!', 2.2)
       }
       while (dishes[0]?.age > dishes[0]?.due + rush.lies) dishes.shift()
     },

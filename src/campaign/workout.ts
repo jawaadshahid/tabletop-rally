@@ -46,7 +46,7 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
     const { ahead, aside } = on()
     // Off the back, or somehow off the side: back on, and one rep fewer.
     if (ahead < 6 || Math.abs(aside) > belt.half + 18 || car.phase === 'crashed') {
-      if (car.phase !== 'crashed') { mount(); reps = Math.max(0, reps - 1); spare = 1.4; table.moment('grab'); table.say('Off the back! Try to keep up.', 1.8) }
+      if (car.phase !== 'crashed') { mount(); reps = Math.max(0, reps - 1); spare = 1.4; table.moment('grab') }
       return
     }
     if (down(car)) {
@@ -96,17 +96,17 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
     }
     const { bell: swing, jump } = workout
     if (!swung) {
-      if (told === workout.programme.length + 1 && past(swing.from - 22) > 0 && past(swing.from) < 60) { told++; table.say('Mind the kettlebell!', 1.8) }
-      if (past(swing.to) > 0 && past(swing.to) < 100) { swung = true; if (!knocked) { rep(swing.reps); table.say('Clean!', 1.2) } }
+      if (told === workout.programme.length + 1 && past(swing.from - 22) > 0 && past(swing.from) < 60) told++
+      if (past(swing.to) > 0 && past(swing.to) < 100) { swung = true; if (!knocked) rep(swing.reps) }
     } else if (told === workout.programme.length + 2 && past(jump.from - 34) > 0) { told++; table.say('Boost! Clear the plates!', 2) }
     if (past(jump.from) > 0 && past(jump.from) < 60) { flown ||= !down(car) && car.phase !== 'crashed'; clipped ||= me.surface === 'plates' && down(car) }
-    if (past(jump.to) > 0 && past(jump.to) < 60 && over < 0) { over = 0; if (flown && !clipped) { rep(jump.reps); table.say('What a leap!', 1.5) } }
+    if (past(jump.to) > 0 && past(jump.to) < 60 && over < 0) { over = 0; if (flown && !clipped) rep(jump.reps) }
   }
   /** Did it just run into the kettlebell? */
   function struck(hit: boolean) {
     if (!hit || Math.hypot(car.x - bell.x, car.y - bell.y) > bell.reach + 150) return
     const { x, y } = kettlebellAt(bell, race.garageState().gym)
-    if (Math.hypot(car.x - x, car.y - y) < bell.radius + 50 && !knocked) { knocked = true; table.say('Oof!', 1.2) }
+    if (Math.hypot(car.x - x, car.y - y) < bell.radius + 50 && !knocked) knocked = true
   }
   return {
     before: controls => controls,
