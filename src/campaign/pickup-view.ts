@@ -103,6 +103,8 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
   const lean = Math.cos(cameraPitch) * Math.SQRT1_2, rise = Math.sin(cameraPitch), level = Math.hypot(lean, lean), across = [-lean / level, 0, lean / level], upward = [-rise * lean / level, level, -rise * lean / level], toward = [lean, rise, lean]
   const facing = (a: number, d: number) => [0, 1, 2].map(k => d * (Math.cos(a) * across[k] + Math.sin(a) * upward[k]))
   const sparkAt = (a: number, d: number, out: number) => facing(a, d).map((at, k) => at + toward[k] * out) as [number, number, number]
+  // Inside each, a small yellow star that glows: it is what there is to steer for, in place of a mark on the floor.
+  const gold = skin(new Color(1, .86, .2), 1), glow = skin(new Color(1, .9, .35), .22), stars: Entity[] = [], bubble = kind === 'bubble'
   function hoop(inner: number, outer: number) {
     const made = new Mesh(app.graphicsDevice), spots: number[] = [], indices: number[] = []
     for (let i = 0; i <= 32; i++) { const a = i * Math.PI / 16; spots.push(...facing(a, inner), ...facing(a, outer)); if (i) indices.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1) }
@@ -132,7 +134,7 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
       else if (star) ball.addComponent('render', { meshInstances: [new MeshInstance(mesh, film)], castShadows: false, receiveShadows: false })
       else if (shop) for (const { shape, colour, size, at, turn } of groceries[nodes.length % groceries.length].parts) { const made = part(ball, shape, paint(colour), size, at); if (turn) made.setLocalEulerAngles(...turn) }
       else if (torn) ball.addComponent('render', { meshInstances: [new MeshInstance(sheet(pieces[nodes.length % pieces.length], 9, -.012), card), new MeshInstance(sheet(pieces[nodes.length % pieces.length], 0, .012), print)], castShadows: false, receiveShadows: false })
-      else { part(ball, 'sphere', soap, [1, 1, 1]); ball.addComponent('render', { meshInstances: [new MeshInstance(hoop(.478, .5), edge), new MeshInstance(hoop(.448, .478), pink), new MeshInstance(hoop(.413, .448), teal)], castShadows: false, receiveShadows: false }); part(ball, 'sphere', shine, [.13, .075, .075], sparkAt(2.2, .3, .27)); part(ball, 'sphere', shine, [.05, .05, .05], sparkAt(5.4, .31, .25)) }
+      else { part(ball, 'sphere', soap, [1, 1, 1]); ball.addComponent('render', { meshInstances: [new MeshInstance(hoop(.478, .5), edge), new MeshInstance(hoop(.448, .478), pink), new MeshInstance(hoop(.413, .448), teal)], castShadows: false, receiveShadows: false }); part(ball, 'sphere', shine, [.13, .075, .075], sparkAt(2.2, .3, .27)); part(ball, 'sphere', shine, [.05, .05, .05], sparkAt(5.4, .31, .25)); part(ball, 'sphere', glow, [.52, .52, .52]); const inside = new Entity('Pickup star', app); inside.addComponent('render', { meshInstances: [new MeshInstance(mesh, gold)], castShadows: false, receiveShadows: false }); inside.setLocalScale(.62, .62, .62); inside.setLocalEulerAngles(-70, 45, 0); ball.addChild(inside); stars.push(inside) }
       nodes.push({ root: own, ball, ring: part(own, 'cylinder', shop ? nextMark : mark, [size * 1.1 * metres, .002, size * 1.1 * metres], [0, 1.5 * metres, 0]), gone: -1,
         // The one to go for next has a brighter ring round it that beats.
         next: shell ? part(own, 'cylinder', halo, [1, .002, 1], [0, 1.8 * metres, 0]) : undefined })
@@ -172,7 +174,8 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
       if (star) node.ball.setLocalEulerAngles(-72, 45 + 16 * Math.sin(seconds * 2.4 + i), 0)
       // Standing up, facing whoever looks down on it, and nodding.
       if (shell) node.ball.setLocalEulerAngles(-58 + 5 * Math.sin(seconds * 2.1 + i), 45 + 12 * Math.sin(seconds * 1.7 + i * 2), 0)
-      node.ring.enabled = !burst
+      node.ring.enabled = !burst && !bubble
+      if (bubble && stars[i]) { const beat = .62 * (1 + .12 * Math.sin(seconds * 5 + i)); stars[i].setLocalScale(beat, beat, beat); stars[i].setLocalEulerAngles(-70, 45 + 14 * Math.sin(seconds * 2.2 + i), 0) }
     })
   }
 }
