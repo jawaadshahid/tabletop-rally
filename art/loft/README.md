@@ -197,6 +197,11 @@ The existing offline pilot policy is reused without changing race physics.
 The HUD says **Autopilot** and manual controls are hidden. The host starts
 another match with Rematch, preserving the private practice seed. Invited
 rooms ignore the auto flag, and ordinary offline `?auto` still works as before.
+Choose **Hide stats** to collapse both the stream and network metrics panels
+without interrupting their recording, and **Show stats** whenever you want
+to inspect them. They reopen automatically on match completion. No boundary
+warning, elimination rule or track artwork is modified by this visibility control.
+
 This probes transport, snapshot playback, streaming and memory, not subjective
 human driving responsiveness: the controller reacts to the newest received
 snapshot rather than the delayed displayed car. Auto steering direction changes
@@ -204,3 +209,16 @@ exercise the network steering probes; touch-to-send timing is not measured.
 Real Wi-Fi conditions can still vary between runs. No production assets,
 snapshot traffic, dependencies or services are added; any extra traffic is
 limited to a deliberately opened development practice room.
+
+
+First automated physical-phone baseline (31 December 2026, seed 4 / Rafter
+Climb / 0 ms artificial RTT, real Wi-Fi): 53 streamed section arrivals, zero
+forced builds or forced cleanup, frame interval p95 17.1 ms, three live
+sections and 19.2 MiB engine-tracked buffers/textures at match end (the same
+allocation estimate as the six-arrival manual run). Streaming peak 5.1 ms,
+worst frame after streaming 23.9 ms, estimated RTT 16 ms average / 81 ms max,
+playback target 60 ms, average auto steering probe delay 173 ms, won with all
+three lives. The maintainer reported boundary messages were hard to interpret
+with both panels covering the track; collapse them for the next observations.
+This remains one device and one real-link run, not proof of whole-device memory
+stability or a deterministic network benchmark.

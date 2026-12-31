@@ -11,7 +11,7 @@ canvas{visibility:hidden;display:block;touch-action:none}
 #loftBoundary{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;border:1px solid #fff9;pointer-events:none}
 header,footer,.controls,#banner{position:fixed;display:flex;align-items:center;gap:12px}
 header,footer,#banner{background:#151720ea;padding:9px 15px;border-radius:10px}
-header{top:10px;left:12px} strong{color:var(--amber)}
+header{top:10px;left:12px;z-index:2} strong{color:var(--amber)}
 button{font:inherit;color:inherit;cursor:pointer;background:#ffffff18;border:0;border-radius:6px;padding:6px 10px}
 footer,#banner{left:50%;transform:translateX(-50%);white-space:nowrap}
 footer{bottom:14px;font-size:12px}#banner{top:25%;font-size:18px}#banner:empty{display:none}
@@ -26,6 +26,7 @@ header{max-width:calc(100vw - 54px);flex-wrap:wrap;gap:6px}
 #sections,#bots{font:inherit;padding:5px;border-radius:5px}
 .metrics-dock{position:fixed;top:65px;right:6px;background:#101321cf;padding:6px;font:10px monospace;max-height:45vh;overflow:auto}
 .metrics-dock pre{margin:0}.metrics-reset{padding:2px}
+.loft-diagnostics-collapsed :is(#streamStats,.metrics-dock){display:none}
 @media(pointer:fine) and (max-width:760px){footer{bottom:74px;max-width:90vw;white-space:normal}}
 @media(max-width:700px){#banner{font-size:13px;max-width:90vw;white-space:normal}}
 </style>
@@ -37,7 +38,7 @@ header{max-width:calc(100vw - 54px);flex-wrap:wrap;gap:6px}
 <header><strong>THE INFINITE LOFT</strong><span id="info"></span><span id="lives"></span><button id="reset">Replay</button><button id="new">New loft</button><button id="host">Multiplayer</button>
 <select id="sections" aria-label="Try a section"><option value="" disabled selected>Try section</option><option value="box">Box canyon</option><option value="luggage">Old luggage</option><option value="joists">Joists</option><option value="chicane">Chicane</option><option value="lamps">Lamps</option><option value="tapes">VHS tapes</option><option value="insulation">Insulation</option><option value="rafters">Rafters</option><option value="jump">Jump</option><option value="boards">Boards</option></select>
 <select id="bots" hidden aria-label="Computer drivers"><option value="0">0 AI</option><option value="1">1 AI</option><option value="2">2 AI</option><option value="3">3 AI</option></select>
-<button id="invite" hidden>Copy link</button><button id="action" hidden>Start</button><button id="exit">Exit</button></header>
+<button id="invite" hidden>Copy link</button><button id="action" hidden>Start</button><button id="exit">Exit</button><button id="diagnosticsToggle" type="button" aria-expanded="true" hidden>Hide stats</button></header>
 <aside id="banner"></aside>
 <footer>Steer ← → · Gas ↑ · Brake ↓ · Boost Shift · New loft R</footer>
 <div class="controls">

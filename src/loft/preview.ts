@@ -3,6 +3,7 @@ import { daylight } from './daylight.ts'
 import { SceneryWindow } from './stream.ts'
 import { Primitives } from './primitives.ts'
 import { monitor } from './monitor.ts'
+import { loftDiagnostics } from './diagnostics.ts'
 import { drawEverything } from '../garage/warm-up.ts'
 import { watchRenderer, forgetPictures } from '../release-renderer.ts'
 import { loftCamera, loftPitch } from './camera.ts'
@@ -244,6 +245,7 @@ const supplied = params.get('seed')
 let race = createRace(supplied && /^-?\d+$/.test(supplied) ? Number(supplied) | 0 : randomSeed())
 const scenery = new SceneryWindow(scene,{synchronous:params.get('streaming')==='sync'})
 const stats = params.get('stream')==='1' ? monitor(app.graphicsDevice) : undefined
+let diagnostics:ReturnType<typeof loftDiagnostics>|undefined
 const edge = document.querySelector<HTMLElement>('#loftBoundary')!
 let network:ReturnType<typeof connectLoft>
 let boundary:SharedView|undefined
@@ -272,6 +274,7 @@ const keys = new Set<string>()
 function reset(seed: number) {
   scenery.clear()
   stats?.reset()
+  diagnostics?.matchFinished(false)
   started = false
   race = createRace(seed)
   info.setAttribute('title', 'Seed ' + seed)
@@ -352,6 +355,7 @@ app.on('update', (dt:number) => {
     const frame = network.room.frame(dt*1000)
     if (!frame?.loft) return
     const {state,race:result}=frame.loft
+    diagnostics?.matchFinished(result.phase==='finished')
     const newMatch=result.phase==='countdown' && (previousNetworkPhase==='practice'||previousNetworkPhase==='finished')
     if (state.seed!==race.road.seed || newMatch || (previousNetworkTime!==undefined && state.time<previousNetworkTime)) reset(state.seed)
     previousNetworkTime=state.time
@@ -360,6 +364,7 @@ app.on('update', (dt:number) => {
     if (view?.width!==boundary?.width || view?.height!==boundary?.height) { boundary=view;fitCamera() }
 
   }
+  if(!network) diagnostics?.matchFinished(race.winner!==undefined)
   const before=scenery.arrivals
   const busy=scenery.busy
   const start=stats ? performance.now() : 0
@@ -431,6 +436,7 @@ async function boot() {
     await Promise.all(field.map(({slot,model})=>selectModel(models[slot].car,model??0,colours[slot])))
     if(!destroyed && shouldWarm()) { drawEverything(app,camera.camera!,sun.light!);forgetPictures(app) }
   })
+  diagnostics=loftDiagnostics(document)
   app.start()
   canvas.style.visibility='visible'
   fitCamera()
