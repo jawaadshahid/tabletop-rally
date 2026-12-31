@@ -110,6 +110,7 @@ export function roadView(app: AppBase, metres: number) {
   function buildTaped(paving: Paving, look: (typeof looks)[string]) {
     const node = new Entity('Road', app)
     const add = (made: Mesh, material: StandardMaterial) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: false, receiveShadows: false }); node.addChild(part) }
+    boards(paving, node)
     // The edges: short strips, none quite in line, lapped round a bend. Each is a straight piece from one point of the edge to another.
     const quads: Record<string, { spots: number[]; uvs: number[] }> = {}
     let count = 0
@@ -160,6 +161,66 @@ export function roadView(app: AppBase, metres: number) {
     return node
   }
 
+  // ---------------------------------------------------------------- boards over something, and their rails
+  const deckLooks: Record<string, { every: number; paint: (pen: CanvasRenderingContext2D, wide: number, high: number) => void; side: string; rail: [string, string] }> = {
+    // Planks laid across the way, one every `every` units, and rails like pencils.
+    plain: { every: 24, side: '#7a5632', rail: ['#e0523f', '#c9432f'], paint: (pen, wide, high) => {
+      pen.fillStyle = '#bd8e58'
+      pen.fillRect(0, 0, wide, high)
+      for (let i = 0; i < 70; i++) { pen.fillStyle = i % 3 ? 'rgba(96,60,24,.2)' : 'rgba(255,232,190,.2)'; pen.fillRect(chance(i) * wide, chance(i + .5) * high, 1, 14 + 40 * chance(i + .2)) }
+      pen.fillStyle = 'rgba(52,30,10,.7)'
+      pen.fillRect(0, 0, 2, high)
+      pen.fillStyle = 'rgba(52,30,10,.3)'
+      pen.fillRect(2, 0, 2, high)
+      pen.fillRect(wide - 2, 0, 2, high)
+    } },
+    // The Nursery's race goes over bricks with studs on, between blue and cream rails: so do its boards.
+    nursery: { every: 21, side: '#c96f66', rail: ['#6f9fd4', '#f6efe0'], paint: (pen, wide, high) => {
+      pen.fillStyle = '#ee8f84'
+      pen.fillRect(0, 0, wide, high)
+      for (let k = 0; k < 6; k++) {
+        const y = (k + .5) * high / 6
+        pen.fillStyle = 'rgba(150,60,52,.35)'
+        pen.beginPath(); pen.arc(wide / 2 + 1.5, y + 1.5, wide * .3, 0, 7); pen.fill()
+        pen.fillStyle = '#f6a399'
+        pen.beginPath(); pen.arc(wide / 2, y, wide * .3, 0, 7); pen.fill()
+      }
+    } },
+  }
+  const deckSkin = (room: string) => skin('deck' + room, material => {
+    const { paint } = deckLooks[room], canvas = [32, 192], texture = picture(app, 'Deck ' + room, canvas[0], canvas[1], true, pen => paint(pen, canvas[0], canvas[1]))
+    Object.assign(material, { diffuseMap: texture, emissiveMap: texture, emissive: new Color(.35, .35, .35), gloss: .3 })
+  })
+  const plainSkin = (tint: string) => skin('plain' + tint, material => { const c = new Color().fromString(tint); Object.assign(material, { diffuse: c, emissive: new Color(c.r * .3, c.g * .3, c.b * .3), gloss: .4 }) })
+  const railSkin = (room: string) => skin('rail' + room, material => {
+    const [one, other] = deckLooks[room].rail
+    material.diffuseMap = picture(app, 'Rail ' + room, 64, 16, true, pen => { pen.fillStyle = one; pen.fillRect(0, 0, 32, 16); pen.fillStyle = other; pen.fillRect(32, 0, 32, 16); pen.fillStyle = 'rgba(0,0,0,.18)'; pen.fillRect(0, 13, 64, 3) })
+    material.gloss = .5
+    material.emissiveMap = material.diffuseMap
+    material.emissive = new Color(.3, .3, .3)
+  })
+  /** The side of a deck: down from one of its edges. */
+  function skirt(line: number[][], along: number[], deep: number) {
+    const spots: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+    line.forEach((top, i) => {
+      put(spots, top); put(spots, [top[0], top[1], top[2] - deep])
+      normals.push(0, 1, 0, 0, 1, 0)
+      uvs.push(along[i] / 40, 0, along[i] / 40, 1)
+      if (i) { const k = i * 2; indices.push(k - 2, k, k - 1, k - 1, k, k + 1, k - 2, k - 1, k, k - 1, k + 1, k) }
+    })
+    return mesh(spots, normals, uvs, indices)
+  }
+  /** The boards and rails of a road, in a room's own make if it has one. */
+  function boards(paving: Paving, node: Entity) {
+    const room = paving.room && deckLooks[paving.room] ? paving.room : 'plain', look = deckLooks[room]
+    const add = (made: Mesh, material: StandardMaterial, cast: boolean) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: cast, receiveShadows: true }); node.addChild(part) }
+    for (const deck of paving.decks) {
+      add(flat(deck, look.every), deckSkin(room), true)
+      for (const line of [deck.a, deck.b]) add(skirt(line, deck.along, 5), plainSkin(look.side), false)
+    }
+    for (const rail of paving.rails) add(kerb(rail), railSkin(room), true)
+  }
+
   /** Unit positions to the scene's: along, up and across. */
   const put = (spots: number[], [x, y, z]: number[]) => spots.push(x * metres, z * metres, y * metres)
   function mesh(spots: number[], normals: number[], uvs: number[], indices: number[]) {
@@ -208,6 +269,7 @@ export function roadView(app: AppBase, metres: number) {
       part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: cast, receiveShadows: shadows })
       node.addChild(part)
     }
+    boards(paving, node)
     for (const bed of paving.beds) add(flat(bed, 260), bedSkin(bed.kind), true)
     for (const wash of paving.washes) add(flat(wash, 260), washSkin(), false)
     for (const line of paving.lines) add(flat(line, 100, .12), lineSkin(), false)

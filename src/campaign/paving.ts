@@ -17,10 +17,13 @@ export type Paving = {
   washes: Strip[]
   /** `a` is the foot of the kerb on the road's side and `b` its foot on the far side; `high` is how far it stands up. */
   kerbs: (Strip & { high: number })[]
+  /** Boards that the road goes over something on: the top of them, edge to edge. And the rails down their sides, as kerbs are. */
+  decks: Strip[]
+  rails: (Strip & { high: number })[]
   arrows: { x: number; y: number; z: number; heading: number; climb: number; wide: number }[]
   starts: { x: number; y: number; z: number; heading: number; wide: number }[]
 }
-const roadKinds = new Set(['bed', 'bedPale', 'bedSand', 'lane', 'kerbRed', 'kerbWhite'])
+const roadKinds = new Set(['bed', 'bedPale', 'bedSand', 'lane', 'kerbRed', 'kerbWhite', 'plank', 'pencil'])
 type Edge = { off: number; lift: number; thick: number; high: number }
 
 /** The things of a layout with its road taken out of them, and the road. */
@@ -30,7 +33,8 @@ export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[
   const along: number[] = [0]
   for (let i = 1; i <= n; i++) { const a = points[i - 1], b = points[i % n]; along.push(along[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])) }
   const bed: ({ kind: 'bed' | 'bedPale' | 'bedSand'; half: number; lift: number } | undefined)[] = Array(n).fill(undefined)
-  const line: [(Edge | undefined)[], (Edge | undefined)[]] = [Array(n).fill(undefined), Array(n).fill(undefined)], kerb: typeof line = [Array(n).fill(undefined), Array(n).fill(undefined)]
+  const line: [(Edge | undefined)[], (Edge | undefined)[]] = [Array(n).fill(undefined), Array(n).fill(undefined)], kerb: typeof line = [Array(n).fill(undefined), Array(n).fill(undefined)], rail: typeof line = [Array(n).fill(undefined), Array(n).fill(undefined)]
+  const deck: ({ half: number; lift: number } | undefined)[] = Array(n).fill(undefined)
   const arrowAt = new Map<number, { x: number; y: number; z: number; count: number; reach: number }>(), starts: Paving['starts'] = [], rest: Thing[] = []
   // A coarse grid of the road's points, to find those near a box.
   const cell = 120, grid = new Map<string, number[]>()
@@ -53,7 +57,8 @@ export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[
         continue
       }
     }
-    if (!roadKinds.has(kind) || !size) { rest.push(thing); continue }
+    // A plank that stands on end is a post, and stays a box.
+    if (!roadKinds.has(kind) || !size || kind === 'plank' && size[2] > 6.5) { rest.push(thing); continue }
     const cos = Math.cos(heading), sin = Math.sin(heading), slope = Math.tan(-tilt), half = size[0] / 2
     let placed = false
     for (const i of near(x, y, half + 150)) {
@@ -67,12 +72,16 @@ export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[
       if (kind === 'bed' || kind === 'bedPale' || kind === 'bedSand') {
         if (Math.abs(across) > size[1] / 2) continue
         bed[i] = { kind, half: size[1] / 2, lift: Math.min(8, Math.max(.3, top - pz)) }
+      } else if (kind === 'plank') {
+        if (Math.abs(across) > size[1] / 2) continue
+        deck[i] = { half: size[1] / 2, lift: Math.min(deck[i]?.lift ?? 9, top - pz) }
       } else {
         // The box is to one side of the road: how far, measured square to the road at this point.
         const off = dx * ty - dy * tx + far * (sin * tx - cos * ty), side = off > 0 ? 0 : 1
         if (Math.abs(off) < 20 || Math.abs(off) > 125) continue
         const edge = { off, lift: Math.max(.3, top - pz), thick: size[1] / 2, high: size[2] }
         if (kind === 'lane') line[side][i] = edge
+        else if (kind === 'pencil') rail[side][i] = { ...edge, lift: zAt - size[2] / 2 - pz }
         else { kerb[side][i] = { ...edge, lift: zAt - size[2] / 2 - pz }; line[side][i] = undefined }
       }
       placed = true
@@ -91,17 +100,18 @@ export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[
     return found
   }
   const far = (run: number[]) => { let d = along[run[0]]; return run.map((i, k) => { if (k) { const a = points[run[k - 1]], b = points[i]; d += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) } return d }) }
-  const paving: Paving = { room, beds: [], lines: [], washes: [], kerbs: [], arrows: [], starts }
+  const paving: Paving = { room, beds: [], lines: [], washes: [], kerbs: [], decks: [], rails: [], arrows: [], starts }
+  for (const run of runs(i => !!deck[i])) paving.decks.push({ a: run.map(i => edge(i, deck[i]!.half, deck[i]!.lift + .25)), b: run.map(i => edge(i, -deck[i]!.half, deck[i]!.lift + .25)), along: far(run) })
   for (const kind of ['bed', 'bedPale', 'bedSand'] as const) for (const run of runs(i => bed[i]?.kind === kind))
     paving.beds.push({ kind, a: run.map(i => edge(i, bed[i]!.half, bed[i]!.lift)), b: run.map(i => edge(i, -bed[i]!.half, bed[i]!.lift)), along: far(run) })
-  const sideOf = (i: number, side: 0 | 1) => line[side][i] ?? kerb[side][i], washed = (i: number) => !bed[i] && !!sideOf(i, 0) && !!sideOf(i, 1)
+  const sideOf = (i: number, side: 0 | 1) => line[side][i] ?? kerb[side][i], washed = (i: number) => !bed[i] && !deck[i] && !!sideOf(i, 0) && !!sideOf(i, 1)
   for (const run of runs(washed)) paving.washes.push({ a: run.map(i => edge(i, sideOf(i, 0)!.off, .45)), b: run.map(i => edge(i, sideOf(i, 1)!.off, .45)), along: far(run) })
   for (const side of [0, 1] as const) {
     for (const run of runs(i => !!line[side][i])) paving.lines.push({ a: run.map(i => edge(i, line[side][i]!.off + 2.6, line[side][i]!.lift)), b: run.map(i => edge(i, line[side][i]!.off - 2.6, line[side][i]!.lift)), along: far(run) })
-    for (const run of runs(i => !!kerb[side][i])) {
-      const sign = side ? -1 : 1
-      paving.kerbs.push({ high: Math.max(...run.map(i => kerb[side][i]!.high)), along: far(run),
-        a: run.map(i => edge(i, kerb[side][i]!.off - sign * kerb[side][i]!.thick, Math.max(0, kerb[side][i]!.lift))), b: run.map(i => edge(i, kerb[side][i]!.off + sign * kerb[side][i]!.thick, Math.max(0, kerb[side][i]!.lift))) })
+    for (const [from, into] of [[kerb, paving.kerbs], [rail, paving.rails]] as const) for (const run of runs(i => !!from[side][i])) {
+      const sign = side ? -1 : 1, kerb = from
+      into.push({ high: Math.max(...run.map(i => kerb[side][i]!.high)), along: far(run),
+        a: run.map(i => edge(i, kerb[side][i]!.off - sign * kerb[side][i]!.thick, into === paving.kerbs ? Math.max(0, kerb[side][i]!.lift) : kerb[side][i]!.lift)), b: run.map(i => edge(i, kerb[side][i]!.off + sign * kerb[side][i]!.thick, into === paving.kerbs ? Math.max(0, kerb[side][i]!.lift) : kerb[side][i]!.lift)) })
     }
   }
   for (const { x, y, z, count, reach } of arrowAt.values()) {
