@@ -81,15 +81,15 @@ test('the game\'s driver gets its honey on the bee line, and one that never move
     assert.equal(careful.me.recovery, 0)
     assert.ok(careless.run.result.stars <= careful.run.result.stars, 'seed ' + seed)
     const spilt = game => game.rule.jars().filter(jar => jar.since >= 0).length
-    assert.equal(spilt(careful), honey.jars)
+    assert.equal(spilt(careful), honey.few)
     assert.ok(spilt(careless) < spilt(careful), 'seed ' + seed)
   }
 })
 
-test('the first jar and the fifth stand in the lay-bys, out of reach of whoever drives straight on', () => {
+test('the first jar and the third stand in the lay-bys, out of reach of whoever drives straight on', () => {
   for (const seed of [1, 2, 5, 8]) {
     const jars = campaignEvent('garden', 'task', { seed }).rule.jars()
-    for (const [which, { from, to, out, name }] of [[0, layBys[0]], [4, layBys[1]]]) {
+    for (const [which, { from, to, out, name }] of [[0, layBys[0]], [2, layBys[1]]]) {
       const jar = jars[which], long = Math.hypot(to[0] - from[0], to[1] - from[1])
       // Between the two ends of the bow that the road makes, and how far from the line between them.
       assert.ok(jar.x > out[0][0] && jar.x < out[1][0], `seed ${seed}: jar ${which} is at ${jar.x.toFixed(0)}, ${jar.y.toFixed(0)}, not ${name}`)

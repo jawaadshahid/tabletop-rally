@@ -7,7 +7,7 @@ import type { Mark, Rule, Spot, Table, Thing } from './rules.ts'
 /** `since` is s since it went over, less than nothing while it stands, and `way` which way it fell, in radians. `eaten` is how much of the honey is gone. */
 export type Jar = Spot & { id: number; since: number; way: number; hard: number; eaten: number }
 export const honey = {
-  jars: 9, first: 1250, off: 46, reach: 42, soaks: 2,
+  jars: 9, few: 5, short: 12000, first: 1250, off: 46, reach: 42, soaks: 2,
   /** units behind the car they start, s before they move, and units/s they gain on it, however fast it goes. */
   headStart: 900, wake: 1, gains: 84,
   /** Their speed: this much of it is the car's own, and the rest what a quick driver averages here. */
@@ -18,8 +18,9 @@ export const honey = {
 }
 export function beeLine(table: Table): Rule & { jars(): readonly Jar[]; swarm(): { front: number; gap: number; eating: boolean } } {
   const { race, per } = table, me = race.driver(0), { car } = me, { course } = race, life = lives(table.ease, honey.soaks), rng = random(table.seed)
-  const apart = (course.length - honey.first - 700) / (honey.jars - 1), begins = me.sample
-  const jars = Array.from({ length: honey.jars }, (_, id) => {
+  // On a short road of its own (layouts/garden.ts) there are fewer, so that they are still further apart than the bees stop for.
+  const many = course.length < honey.short ? honey.few : honey.jars, apart = (course.length - honey.first - 700) / (many - 1), begins = me.sample
+  const jars = Array.from({ length: many }, (_, id) => {
     // As near as can be to its turn, where the road is level and does not bend much.
     const wish = honey.first + id * apart, side = (id + Math.floor(rng() * 2)) % 2 ? 1 : -1
     const units = [0, 90, -90, 180, -180, 270, -270, 360, -360, 450, -450, 540, -540].map(more => wish + more).find(units => {
