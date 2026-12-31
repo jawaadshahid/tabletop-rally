@@ -26,6 +26,43 @@ export type Paving = {
 const roadKinds = new Set(['bed', 'bedPale', 'bedSand', 'lane', 'kerbRed', 'kerbWhite', 'plank', 'pencil'])
 type Edge = { off: number; lift: number; thick: number; high: number }
 
+/** Where two pieces of an edge cross, seen from above. */
+function crossing(a: Spot3, b: Spot3, c: Spot3, d: Spot3): [number, number] | undefined {
+  const ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - c[0], vy = d[1] - c[1], over = ux * vy - uy * vx
+  if (Math.abs(over) < 1e-9) return
+  const t = ((c[0] - a[0]) * vy - (c[1] - a[1]) * vx) / over, u = ((c[0] - a[0]) * uy - (c[1] - a[1]) * ux) / over
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + ux * t, a[1] + uy * t] : undefined
+}
+/** How many points of an edge are looked through, either side of where it runs backwards, for the crossing of its loop. */
+const loop = 16
+/** An edge without the loop it makes on the inside of a bend tighter than the edge is far from the road's middle. There it would pass
+ *  the bend's centre, run backwards and cross itself: all the points of the loop go to where it crosses, and the road fans out from that
+ *  corner. `ways` is which way the road goes at each point. Every point keeps its height, and an edge with no loop is as it was. */
+export function unfold(line: readonly Spot3[], ways: readonly number[][]): Spot3[] {
+  const out = line.map(at => [...at] as Spot3)
+  const backwards = (i: number) => (out[i][0] - out[i - 1][0]) * (ways[i][0] + ways[i - 1][0]) + (out[i][1] - out[i - 1][1]) * (ways[i][1] + ways[i - 1][1]) < -1e-6
+  const pin = (from: number, to: number, [x, y]: readonly number[]) => { for (let k = from; k <= to; k++) { out[k][0] = x; out[k][1] = y } }
+  // Each turn takes one loop out. A turn can leave a smaller one beside it, so there are more turns than an edge has points.
+  for (let turn = 0, i = 1; i < out.length && turn < out.length * 4;) {
+    if (!backwards(i)) { i++; continue }
+    turn++
+    let last = i
+    while (last + 1 < out.length && backwards(last + 1)) last++
+    let found = false
+    // The smallest loop round the backward stretch: from a piece before it to a piece after it.
+    for (let size = 2; size <= loop * 2 && !found; size++) for (let before = Math.max(1, size - loop); before <= Math.min(loop, size - 1) && !found; before++) {
+      const p = i - before, q = last + size - before
+      if (p < 1 || q >= out.length) continue
+      const at = crossing(out[p - 1], out[p], out[q - 1], out[q])
+      if (at) { pin(p, q - 1, at); found = true }
+    }
+    // A strip that starts or ends inside the bend has no crossing: it waits at the furthest point it has been to, or sets out from there.
+    if (!found) { if (i - 1 < out.length - 1 - last) pin(i - 1, last - 1, out[last]); else pin(i, last, out[i - 1]) }
+    i = Math.max(1, i - loop)
+  }
+  return out
+}
+
 /** The things of a layout with its road taken out of them, and the road. */
 export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[], room?: string): { rest: Thing[]; paving: Paving } {
   const points = track.points as Spot3[], n = points.length
@@ -100,18 +137,24 @@ export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[
     return found
   }
   const far = (run: number[]) => { let d = along[run[0]]; return run.map((i, k) => { if (k) { const a = points[run[k - 1]], b = points[i]; d += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) } return d }) }
+  /** One edge of a strip along a run of points, `off` to the side of the road's middle and `up` above it, with no loop in a tight bend. */
+  const side = (run: number[], off: (i: number) => number, up: (i: number) => number) => unfold(run.map(i => edge(i, off(i), up(i))), run.map(i => tangent[i]))
+  /** Both edges of a narrow line: its middle is taken round the bend, so that it is as wide in the corner as it is elsewhere. */
+  const stripe = (run: number[], off: (i: number) => number, up: (i: number) => number, half: number) => {
+    const middle = side(run, off, up), beside = (by: number) => middle.map(([x, y, z], k): Spot3 => { const [tx, ty] = tangent[run[k]]; return [x - ty * by, y + tx * by, z] })
+    return { a: beside(half), b: beside(-half) }
+  }
   const paving: Paving = { room, beds: [], lines: [], washes: [], kerbs: [], decks: [], rails: [], arrows: [], starts }
-  for (const run of runs(i => !!deck[i])) paving.decks.push({ a: run.map(i => edge(i, deck[i]!.half, deck[i]!.lift + .25)), b: run.map(i => edge(i, -deck[i]!.half, deck[i]!.lift + .25)), along: far(run) })
+  for (const run of runs(i => !!deck[i])) paving.decks.push({ a: side(run, i => deck[i]!.half, i => deck[i]!.lift + .25), b: side(run, i => -deck[i]!.half, i => deck[i]!.lift + .25), along: far(run) })
   for (const kind of ['bed', 'bedPale', 'bedSand'] as const) for (const run of runs(i => bed[i]?.kind === kind))
-    paving.beds.push({ kind, a: run.map(i => edge(i, bed[i]!.half, bed[i]!.lift)), b: run.map(i => edge(i, -bed[i]!.half, bed[i]!.lift)), along: far(run) })
-  const sideOf = (i: number, side: 0 | 1) => line[side][i] ?? kerb[side][i], washed = (i: number) => !bed[i] && !deck[i] && !!sideOf(i, 0) && !!sideOf(i, 1)
-  for (const run of runs(washed)) paving.washes.push({ a: run.map(i => edge(i, sideOf(i, 0)!.off, .45)), b: run.map(i => edge(i, sideOf(i, 1)!.off, .45)), along: far(run) })
-  for (const side of [0, 1] as const) {
-    for (const run of runs(i => !!line[side][i])) paving.lines.push({ a: run.map(i => edge(i, line[side][i]!.off + 2.6, line[side][i]!.lift)), b: run.map(i => edge(i, line[side][i]!.off - 2.6, line[side][i]!.lift)), along: far(run) })
-    for (const [from, into] of [[kerb, paving.kerbs], [rail, paving.rails]] as const) for (const run of runs(i => !!from[side][i])) {
-      const sign = side ? -1 : 1, kerb = from
-      into.push({ high: Math.max(...run.map(i => kerb[side][i]!.high)), along: far(run),
-        a: run.map(i => edge(i, kerb[side][i]!.off - sign * kerb[side][i]!.thick, into === paving.kerbs ? Math.max(0, kerb[side][i]!.lift) : kerb[side][i]!.lift)), b: run.map(i => edge(i, kerb[side][i]!.off + sign * kerb[side][i]!.thick, into === paving.kerbs ? Math.max(0, kerb[side][i]!.lift) : kerb[side][i]!.lift)) })
+    paving.beds.push({ kind, a: side(run, i => bed[i]!.half, i => bed[i]!.lift), b: side(run, i => -bed[i]!.half, i => bed[i]!.lift), along: far(run) })
+  const sideOf = (i: number, left: 0 | 1) => line[left][i] ?? kerb[left][i], washed = (i: number) => !bed[i] && !deck[i] && !!sideOf(i, 0) && !!sideOf(i, 1)
+  for (const run of runs(washed)) paving.washes.push({ a: side(run, i => sideOf(i, 0)!.off, () => .45), b: side(run, i => sideOf(i, 1)!.off, () => .45), along: far(run) })
+  for (const hand of [0, 1] as const) {
+    for (const run of runs(i => !!line[hand][i])) paving.lines.push({ ...stripe(run, i => line[hand][i]!.off, i => line[hand][i]!.lift, 2.6), along: far(run) })
+    for (const [from, into] of [[kerb, paving.kerbs], [rail, paving.rails]] as const) for (const run of runs(i => !!from[hand][i])) {
+      const sign = hand ? -1 : 1, at = (i: number) => from[hand][i]!, foot = (i: number) => into === paving.kerbs ? Math.max(0, at(i).lift) : at(i).lift
+      into.push({ high: Math.max(...run.map(i => at(i).high)), along: far(run), a: side(run, i => at(i).off - sign * at(i).thick, foot), b: side(run, i => at(i).off + sign * at(i).thick, foot) })
     }
   }
   for (const { x, y, z, count, reach } of arrowAt.values()) {

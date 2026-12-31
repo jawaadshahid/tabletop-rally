@@ -137,7 +137,7 @@ export function roadView(app: AppBase, metres: number) {
     const quads: Record<string, { spots: number[]; uvs: number[] }> = {}
     let count = 0
     for (const { a, b } of paving.lines) {
-      const mid = a.map((left, i) => [(left[0] + b[i][0]) / 2, (left[1] + b[i][1]) / 2, (left[2] + b[i][2]) / 2])
+      const mid = a.map((left, i) => [(left[0] + b[i][0]) / 2, (left[1] + b[i][1]) / 2, (left[2] + b[i][2]) / 2]).filter((at, i, all) => !i || Math.hypot(at[0] - all[i - 1][0], at[1] - all[i - 1][1]) > .01)
       for (let i = 0; i < mid.length - 1;) {
         const way = (k: number) => Math.atan2(mid[k + 1][1] - mid[k][1], mid[k + 1][0] - mid[k][0])
         let j = i + 1
@@ -164,10 +164,13 @@ export function roadView(app: AppBase, metres: number) {
     // Where a car cannot cross: that room's things in a row, as along the race's road, no two neighbours alike (row-things.ts).
     const row: Parameters<typeof rowMesh>[2] = []
     for (const { a, b, along } of paving.kerbs) {
-      let next = along[0] + 10
+      let next = along[0] + 10, was: number[] | undefined
       for (let i = 1; i < a.length; i++) {
         while (next <= along[i]) {
           const toy = row.length, k = (next - along[i - 1]) / Math.max(1e-6, along[i] - along[i - 1]), at = [0, 1, 2].map(axis => ((a[i - 1][axis] + b[i - 1][axis]) * (1 - k) + (a[i][axis] + b[i][axis]) * k) / 2)
+          // On the inside of a tight bend the edge stands still while the road goes round it: one thing on the corner is enough.
+          if (was && Math.hypot(at[0] - was[0], at[1] - was[1]) < 14) { next += 6; continue }
+          was = at
           const kind = look.row[(toy + Math.floor(chance(toy) * 2)) % look.row.length], first = (toy * 3 + Math.floor(chance(toy + .9) * 3)) % look.toys.length
           row.push({ kind, at: [at[0] * metres, at[2] * metres, at[1] * metres], turn: Math.atan2(a[i][1] - a[i - 1][1], a[i][0] - a[i - 1][0]) + (chance(toy + .4) - .5) * (rowThings[kind][0].size[0] > rowThings[kind][0].size[2] * 1.3 ? .5 : 3), colours: look.toys.map((_, n) => look.toys[(first + n * 2) % look.toys.length]) })
           next += 27 + 7 * chance(toy + 1.6)
