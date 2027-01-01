@@ -29,9 +29,16 @@ All of it is in `src/beach/hazards.ts`, runs off one 24 second clock, and gives 
   `libraries` has each room's titles), so adding or moving one needs no light baked: run `node art/beach/build-beach.mjs`.
 - **The sea.** A wave every 8 seconds, each of three reaching a different distance. It carries a car up the beach as it runs and drags it
   back as it drains. The sand it leaves is slippery until it dries.
+  It leaves alone a car that stands higher than the water, such as on the slab up to the rocks.
 - **Spray** over the foot of the groyne as each wave strikes it, which shoves cars across the boards.
 - **Razor clams.** Fourteen keyholes in the wet sand; every 4 seconds one opens and squirts, and tosses a car that is over it. It picks
   the hole a passing car is heading for, if there is one.
+- **The jellyfish** (`src/beach/beach-jelly.ts` draws it) washes in on every wave and lies on the seaward half of the road. Its tentacles rise, and just under
+  2 seconds into the wave they grab everyone within reach, as many as four cars at once, and pull them out to sea as it drains, where they are
+  lost and put back. It crawls along the beach after whoever it has not caught yet. About a third of a second of boost tears a car free, though not
+  with an empty meter; so does using oil, jets or a horn in a room (`fends` in `src/power-ups.ts`), and anything that throws it into the air. There are
+  3 to 4 seconds to do it in if it grabs at once. It goes for where most cars driving along the water will be. The very top of the road is out of its reach.
+  Computer drivers boost out of it after most of a second. On `/beach.html`, `?at=.6&clock=1.8&jelly=3` starts in its grip.
 - **The herring gull** pecks at the towel every 3 seconds. It goes for where a car will be if it carries on as it is; a dark shadow closes
   in on that spot first. Its beak throws a car up and round, so brake, speed up or change sides.
 - **The shore crab** comes out of a rock pool every 4 seconds, stands in the middle of the road with its claws up, and goes on to

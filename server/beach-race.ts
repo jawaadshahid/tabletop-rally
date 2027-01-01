@@ -35,6 +35,6 @@ export const beachRace = (seed?: number, laid?: Laid) => trackRace(laid?.track ?
       return spot.score < beach.edges[Math.floor(spot.sample)] - 12 && hazardFree(beach.hazards, car)
     },
     get moving() { return left > 0 },
-    state: () => ({ beach: packBeach(hazards.clock) }),
+    state: drivers => ({ beach: packBeach({ ...hazards.clock, held: [...drivers].reduce((bits, [slot, { car }]) => car.caught ? bits | 1 << slot : bits, 0) }) }),
   }
 }, sample => (laid?.edges ?? beach.edges)[sample])

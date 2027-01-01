@@ -28,6 +28,7 @@ export function beachSession(calm = false, random = Math.random) {
     const fraction = session.tick(controls)
     shove([car])
     if (!calm) hazards.step([car])
+    hazards.clock.held = car.caught ? 1 : 0
     unstick.step(controls)
     skips.step()
     if (inCastle(car)) session.state.lost = false

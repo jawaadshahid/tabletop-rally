@@ -1,5 +1,5 @@
 // What gets in the way on the Beach, and how its different grounds feel. art/beach/build-beach.mjs places it all. The sea, the spray
-// over the groyne, the razor clams, the gull, the crab and the wind run off one clock that repeats every `beachCycle` seconds.
+// over the groyne, the razor clams, the jellyfish, the gull, the crab and the wind run off one clock that repeats every `beachCycle` seconds.
 // What cars change (the ball's place) and where chance sends the clam and the gull stand in the same `clock`, a few plain numbers,
 // so that a room's server can decide it for everyone.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
@@ -15,6 +15,9 @@ export type BeachHazards = {
   sea: { low: number; high: number; from: number; to: number; spray: GarageZone }
   /** Everywhere on the wet sand that a razor clam may squirt. */
   squirts: Spot[]
+  /** Where a wave may leave the jellyfish, how big its bell is, how far from a car's side a tentacle takes hold, and how far out to
+   *  sea (y on the plan) it is when it comes and when it has gone. */
+  jelly: { spots: Spot[]; radius: number; reach: number; out: number }
   /** Where the gull stands, how big its beak is, and the spots on the towel it pecks at. */
   gull: Spot & { radius: number; spots: Spot[] }
   crab: { from: Spot; to: Spot; radius: number }
@@ -35,6 +38,11 @@ export type BeachClock = {
   squirts: [now: number, was: number]
   /** Which of its spots the gull pecks at in this turn, and where it did before. */
   gull: [now: number, was: number]
+  /** Which of its spots this wave brings the jellyfish to, and whom it has hold of: a bit for each driver's place, the first being 1. */
+  jelly: number
+  held: number
+  /** How far along the beach it has gone from that spot after somebody. */
+  creep: number
 }
 export const beachCycle = 24
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
@@ -105,6 +113,38 @@ export function nextSquirt({ squirts }: BeachHazards, now: number, random = Math
   const from = squirts[now], far = squirts.flatMap((s, i) => Math.hypot(s.x - from.x, s.y - from.y) < squirtApart ? [] : [i])
   return far[Math.floor(random() * far.length)]
 }
+/** The jellyfish: a wave brings it up the sand, it lies on the road with its tentacles up, and the sea takes it out again. Seconds into
+ *  the wave: when it has come to rest, when its tentacles begin to rise, from when to when they take hold, and when it sets off back
+ *  and is gone. */
+const jellyRests = 1.35, jellyRises = 1
+export const jellyFrom = 1.7, jellyTo = 4.1
+const jellyLeaves = 2.9, jellyGone = 5.7
+const jellySees = 160                            // units along the beach either side of where it lies that it means to grab over
+const waveMeets = .4                              // s for a wave to reach the road
+/** Where it is, how fast it goes up or down the beach, how high its tentacles are up (0 to 1) and how much of it is out of the water.
+ *  `grabs` while they take hold of whoever comes near, and `holds` until it is out at sea. */
+export function jellyAt({ jelly: { spots, out } }: Pick<BeachHazards, 'jelly'>, time: number, now: number, creep = 0) {
+  const { x, y: rest, z } = spots[now] ?? spots[0], t = (time % waveEvery + waveEvery) % waveEvery
+  const from = (t: number) => rest + (out - rest) * (t < jellyRests ? (1 - t / jellyRests) ** 2.2 : smooth((t - jellyLeaves) / (jellyGone - jellyLeaves)))
+  return { x: x + creep, y: from(t), z, vy: (from(t + fixedStep) - from(t)) / fixedStep, up: smooth((t - jellyRises) / (jellyFrom - jellyRises)) * (1 - smooth((t - jellyTo) / .5)),
+    out: smooth(t / .5) * (1 - smooth((t - jellyGone + .5) / .5)), grabs: t >= jellyFrom && t < jellyTo, holds: t >= jellyFrom && t < jellyGone, t }
+}
+/** Where the next wave leaves it: in the way of as many as it can of those driving along the water's edge, where the wave will have slowed them to by then, so braking,
+ *  boosting or keeping to the top of the road saves them. With nobody coming, anywhere but where it just was. */
+export function nextJelly({ jelly: { spots } }: BeachHazards, now: number, random = Math.random, cars: readonly { x: number; y: number; z: number; vx: number; vy: number; phase: string }[] = []) {
+  const chased = cars.flatMap(car => {
+    // At its own pace until the wave is round its wheels, and at a wade from then on.
+    const x = car.x + car.vx * waveMeets + (Math.abs(car.vx) < 40 ? 0 : Math.sign(car.vx) * wadesAt * (jellyFrom + .1 - waveMeets)), far = spots.map(s => Math.abs(s.x - x))
+    return car.phase === 'crashed' || car.z > 40 || Math.abs(car.y - spots[0].y) > 220 || Math.min(...far) > 130 ? [] : [far]
+  })
+  if (chased.length) {
+    // The most cars, and of the spots that catch as many, the one that lies nearest to them all.
+    const worth = spots.map((_, i) => chased.reduce((sum, far) => sum + (far[i] < jellySees ? 10 - far[i] / jellySees : 0), 0))
+    return worth.indexOf(Math.max(...worth))
+  }
+  const other = spots.flatMap((_, i) => i === now ? [] : [i])
+  return other[Math.floor(random() * other.length)]
+}
 export const gullEvery = 3
 export const gullAims = .85, gullWarns = .95, gullHolds = .6
 /** The gull's turn: `aim` goes from 0 to 1 as it draws its head back over the spot, `down` is how far its beak has come down
@@ -161,7 +201,7 @@ export function ballAt({ ball: { from, to, radius } }: BeachHazards, { time, bal
   const hop = Math.abs(Math.sin(p * 3 * Math.PI)) * (26 + 22 * gustAt(time).blows) * Math.sin(Math.PI * p)
   return { x: from.x + dx * p + ball.x, y: from.y + dy * p + ball.y, z: radius + hop, vx: dx * rate + ball.vx, vy: dy * rate + ball.vy }
 }
-export const newClock = (): BeachClock => ({ time: 0, ball: { x: 0, y: 0, vx: 0, vy: 0 }, squirts: [0, -1], gull: [0, -1] })
+export const newClock = (): BeachClock => ({ time: 0, ball: { x: 0, y: 0, vx: 0, vy: 0 }, squirts: [0, -1], gull: [0, -1], jelly: 0, held: 0, creep: 0 })
 
 /** Which board a car here is on, counted along the road, with how far over it the car is as the fraction. Nothing where there are none. */
 export function boardAt({ boards }: BeachHazards, { x, y, z }: Spot) {
@@ -174,11 +214,18 @@ export function boardAt({ boards }: BeachHazards, { x, y, z }: Spot) {
 export const grounds: Record<string, number> = { damp: .9, bank: .9, weed: .36, wrack: .6, rock: .92, castle: .9 }
 const wetGrip = .5, awashGrip = .32
 const awashAt = 26                                // units behind the water's edge at which it is over the wheels
+const washHigh = 7                                // how high a wave stands on the sand (beach-sea.ts draws it so): what is higher is out of it
 const carries = 3.4, carriesUp = .82, carriesBack = .66   // how fast a car takes up the water's speed, and how much of that speed
 const wades = 1.5, wadesAt = 185                  // 1/s of speed lost in the water, down to this speed
 const sprayPush = 2100, sprayTop = 235, sprayGrip = .3
 const squirtRadius = 44, squirtHop = 205
 const beakKnock = 150, peckHop = 215, peckTurn = 1.1, peckWide = 1.7
+const jellyBreaks = .35                           // s of boost, all told, that tear a car free
+const jellyFling = 380                            // units/s it then goes at, the way it points
+const jellyClose = 50, jellyReels = 60            // it draws a car in to this many units from its middle, this many units/s
+const jellyPull = 12, jellyTaut = 6               // 1/s: how fast a held car takes up its pace, and how hard the tentacles pull it in
+const jellySlows = 150
+const jellyChases = 190, jellyStrays = 220, jellyScents = 380   // units/s along the beach, how far from where it lay, and after whom
 const crabKnock = 135, crabTurn = 1.25
 const windPush = 520, windTop = 150
 const rattlesFrom = 70, rattleSlows = .006, rattleTurns = .011, rattleShoves = 5   // over each slat: share of its speed lost, radians, units/s
@@ -216,7 +263,7 @@ export function hazardFree(spec: BeachHazards, { x, y, z }: Spot) {
 
 /** `world` is the track's own, for what cars stand on. `random` decides where the clam and the gull strike next. */
 export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Math.random) {
-  const clock = newClock(), { sea, squirts, gull, crab, wind, ball } = spec
+  const clock = newClock(), { sea, squirts, jelly, gull, crab, wind, ball } = spec
   const had = new WeakMap<GarageCar, Map<string, number>>()
   const last = new WeakMap<GarageCar, { vx: number; vy: number }>(), slats = new WeakMap<GarageCar, number>()
   /** Has this car not had this within the last while? Notes it down if so. */
@@ -255,6 +302,69 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
     car.heading += gives * rattleTurns * share
     car.vx -= Math.sin(car.heading) * gives * rattleShoves * share
     car.vy += Math.cos(car.heading) * gives * rattleShoves * share
+  }
+
+  /** Whom the jellyfish has hold of: how long a tentacle is, how much boost they had a step ago, and how long they have boosted. */
+  const caught = new Map<GarageCar, { leash: number; charge: number; extra: number; fought: number }>()
+  function letGo(car: GarageCar) {
+    caught.delete(car)
+    car.caught = car.fends = undefined
+  }
+  /** It goes along the beach after the nearest car it has not had yet, whoever it is holding. Gives back how fast. */
+  function chase(cars: GarageCar[]) {
+    const it = jellyAt(spec, clock.time, clock.jelly, clock.creep)
+    if (it.t < jellyRises || it.t >= jellyTo) return 0
+    const prey = cars.filter(car => onGround(car) && !car.caught && car.z < 30 && !((had.get(car)?.get('jelly') ?? 0) > 0) && Math.hypot(car.x - it.x, car.y - it.y) < jellyScents)
+      .sort((a, b) => Math.abs(a.x - it.x) - Math.abs(b.x - it.x))[0]
+    if (!prey) return 0
+    const most = jellyChases * fixedStep, lay = jelly.spots[clock.jelly].x, xs = jelly.spots.map(s => s.x), was = clock.creep
+    // Never up on to the slabs at either end.
+    const to = Math.max(Math.min(...xs), Math.min(Math.max(...xs), it.x + Math.max(-most, Math.min(most, prey.x - it.x)))) - lay
+    clock.creep = Math.max(-jellyStrays, Math.min(jellyStrays, to))
+    return (clock.creep - was) / fixedStep
+  }
+  /** It takes hold of a car that is near, draws it in and takes it out to sea, where the bed drops away and the car is lost like any
+   *  other that goes in. Boost tears it loose, and so does using oil or a horn (power-ups.ts), or anything that throws it into the air. */
+  function sting(car: GarageCar, it: ReturnType<typeof jellyAt>, vx: number) {
+    const charge = car.charge ?? 1, extra = car.supercharge ?? 0
+    let dx = car.x - it.x, dy = car.y - it.y, far = Math.hypot(dx, dy) || 1
+    const held = caught.get(car), fends = car.fends
+    car.fends = undefined
+    if (!held) {
+      if (it.grabs && car.z < 30 && !car.leaping && apart(car, it.x, it.y) < jelly.reach && once(car, 'jelly', jellyGone)) {
+        caught.set(car, { leash: far, charge, extra, fought: 0 })
+        car.caught = true
+        clearDrift(car)
+        noteHit(world, 'Jellyfish', 190, car)
+        return
+      }
+      const hit = it.out > .5 && car.z < 30 && knockOff(car, { x: it.x, y: it.y, vx: 0, vy: it.vy, radius: jelly.radius })
+      if (!hit) return
+      // Its bell is soft: a car that gets past the tentacles pushes round it, slowly.
+      car.x += hit.nx * hit.depth
+      car.y += hit.ny * hit.depth
+      noteHit(world, 'Jellyfish', hit.knock * .6, car)
+      drag(car, 8, jellySlows)
+      return
+    }
+    // Only a car that is boosting uses any up. Put back on the road, or gone past the sea's edge with it, a car is out of its reach.
+    if (charge < held.charge || extra < held.extra) held.fought += fixedStep
+    Object.assign(held, { charge, extra })
+    if (!it.holds || car.leaping || far > held.leash + 120) return letGo(car)
+    if (fends || held.fought >= jellyBreaks) {
+      letGo(car)
+      clearDrift(car)
+      const pace = Math.max(jellyFling, Math.hypot(car.vx, car.vy))
+      Object.assign(car, { vx: Math.cos(car.heading) * pace, vy: Math.sin(car.heading) * pace })
+      noteHit(world, 'Jellyfish', 120, car)
+      return
+    }
+    held.leash = Math.max(Math.min(held.leash, jellyClose), held.leash - jellyReels * fixedStep)
+    const over = (held.leash - far) * jellyTaut, share = 1 - Math.exp(-jellyPull * fixedStep)
+    dx /= far
+    dy /= far
+    car.vx += (vx + dx * over - car.vx) * share
+    car.vy += (it.vy + dy * over - car.vy) * share
   }
 
   function stepBall(cars: GarageCar[], before: ReturnType<typeof ballAt>) {
@@ -296,22 +406,28 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
 
   function step(cars: GarageCar[]) {
     const ballWas = ballAt(spec, clock), turnOf = (every: number) => Math.floor(clock.time / every)
-    const clam = turnOf(squirtEvery), bird = turnOf(gullEvery)
+    const clam = turnOf(squirtEvery), bird = turnOf(gullEvery), swell = turnOf(waveEvery)
     // On the exact step each time: sums that fall a hair short would show a turn's end as the next one's start.
     clock.time = Math.round((clock.time + fixedStep) / fixedStep) * fixedStep % beachCycle
     if (turnOf(squirtEvery) !== clam) clock.squirts = [nextSquirt(spec, clock.squirts[0], random, cars), clock.squirts[0]]
     if (turnOf(gullEvery) !== bird) clock.gull = [nextPeck(spec, clock.gull[0], random, cars), clock.gull[0]]
-    const { time } = clock, wave = waveAt(time), spray = sprayAt(time), hole = squirts[clock.squirts[0]], jet = squirtAt(time), peck = gullAt(time), chip = gull.spots[clock.gull[0]]
+    if (turnOf(waveEvery) !== swell) Object.assign(clock, { jelly: nextJelly(spec, clock.jelly, random, cars), creep: 0 })
+    // A car that is out of the race is let go of where it stands.
+    for (const car of [...caught.keys()]) if (!cars.includes(car)) letGo(car)
+    const crawl = chase(cars)
+    const { time } = clock, adrift = jellyAt(spec, time, clock.jelly, clock.creep), wave = waveAt(time), spray = sprayAt(time), hole = squirts[clock.squirts[0]], jet = squirtAt(time), peck = gullAt(time), chip = gull.spots[clock.gull[0]]
     const nipper = crabAt(crab, time), gust = gustAt(time), flow = (sea.high - sea.low) * wave.rate
     for (const car of cars) {
       const mine = had.get(car)
       if (mine) for (const [what, left] of mine) mine.set(what, left - fixedStep)
+      if (car.caught && !onGround(car)) letGo(car)
       if (car.phase === 'crashed') { last.delete(car); continue }
       if (onGround(car)) {
-        const under = world.support(car.x, car.y, car.z), low = car.z < 30
+        const under = world.support(car.x, car.y, car.z), low = clamp(1 - car.z / washHigh)
         rattle(car)
         // The sea: a wave carries whoever it catches up the sand with it, and takes them back down as it drains.
-        const deep = low ? waterAt(spec, time, car.x, car.y) : 0, awash = clamp(deep / awashAt), wet = low ? Math.max(awash, wetAt(spec, time, car.x, car.y) * .999) : 0
+        // It runs round whatever stands higher than it, and leaves a car up there alone: on the slab up to the rocks, say.
+        const deep = low ? waterAt(spec, time, car.x, car.y) : 0, awash = clamp(deep / awashAt) * low, wet = low ? Math.max(awash, wetAt(spec, time, car.x, car.y) * .999 * low) : 0
         slide(car, Math.min(grounds[under?.kind ?? ''] ?? 1, awash > 0 ? wetGrip - (wetGrip - awashGrip) * awash : 1 - (1 - wetGrip) * wet))
         if (awash > 0) {
           const taken = flow * (wave.rate < 0 ? carriesBack : carriesUp), share = 1 - Math.exp(-carries * awash * fixedStep)
@@ -329,6 +445,7 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
           hop(car, squirtHop, 'squirt')
           noteHit(world, 'Squirt', 120, car)
         }
+        if (onGround(car)) sting(car, adrift, crawl)
         // The gull's beak: it throws whoever it comes down on, and is in the way while it is down.
         if (chip && peck.down > .5 && Math.abs(car.z - chip.z) < 20) {
           if (peck.struck && apart(car, chip.x, chip.y) < gull.radius * peckWide && once(car, 'peck', 1.5)) {
@@ -374,6 +491,7 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
   /** As everyone finds it when a round starts. The clock runs on: it is only what cars have changed that is put right. */
   function settle() {
     clock.ball = newClock().ball
+    for (const car of [...caught.keys()]) letGo(car)
   }
   return { clock, step, settle }
 }

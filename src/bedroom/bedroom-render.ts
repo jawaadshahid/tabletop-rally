@@ -539,7 +539,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     teen.node.enabled = !up
     duvet.draw(lying, time, poses, arm)
 
-    const at = headOf(sleeper, pose)
+    const at = headOf(sleeper, pose, arm.leans)
     teen.draw(pose, arm, Math.sin(time * 1.9), pose.stir)
     const asleep = !up && !arm.ringing && arm.reach < .05 && !pose.stir
     snores.forEach((node, i) => {

@@ -438,7 +438,7 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
     // On the exact step each time, so that everyone who counts from the same start has the same duvet under them.
     clock.time = Math.round((clock.time + fixedStep) / fixedStep) * fixedStep
     lies()
-    const { time } = clock, arm = armAt(spec, clock.seed, time, duvet.pose.side), head = headOf(sleeper, duvet.pose), fan = fansAt(time), jet = sprayAt(time), { tank } = spec.snake
+    const { time } = clock, arm = armAt(spec, clock.seed, time, duvet.pose.side), head = headOf(sleeper, duvet.pose, arm.leans), fan = fansAt(time), jet = sprayAt(time), { tank } = spec.snake
     stepSnake(cars)
     stepGun(cars)
     const shooter = blasterAt(blaster, clock.gun, time), viper = snakeAt(spec.snake, clock.snake, time)
