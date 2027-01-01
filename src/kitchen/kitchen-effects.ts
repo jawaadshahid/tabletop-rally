@@ -5,6 +5,7 @@ import type { AppBase } from 'playcanvas'
 import { cameraPitch } from '../isometric.ts'
 import { burnerAt, carrotAt, hoodAt, iceAt, kettleAt, kitchenCycle, knifeAt, toastAt } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
+import { facing, scattered, toastSmoke } from './burnt.ts'
 import { hobFire, soft } from './fire.ts'
 import { soapPool } from './soap.ts'
 import { kitchen } from './kitchen-course.ts'
@@ -16,10 +17,7 @@ type Place = (entity: Entity, x: number, y: number, z: number, heading?: number,
 /** Shapes in the track file that shake, so they are drawn here and not with the rest. */
 export const movingShapes = ['Kettle', 'Shopping bag']
 const metres = 1 / kitchen.track.unitsPerMetre
-/** Turns what lies flat to face the camera. */
-const facing = new Quat().setFromDirections(Vec3.UP, new Vec3(Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.SQRT1_2))
-
-/** The same, with its far end up the screen: what stands upright, and leans by turning about its own middle. */
+/** `facing` turns what lies flat to face the camera. This is the same, with its far end up the screen: what stands upright, and leans by turning about its own middle. */
 const towards = new Vec3(Math.cos(cameraPitch) * Math.SQRT1_2, Math.sin(cameraPitch), Math.cos(cameraPitch) * Math.SQRT1_2)
 const upScreen = new Vec3().copy(Vec3.UP).sub(towards.clone().mulScalar(towards.y)).normalize(), acrossScreen = new Vec3().cross(towards, upScreen)
 const upright = new Quat().setFromMat4(new Mat4().set([acrossScreen.x, acrossScreen.y, acrossScreen.z, 0, towards.x, towards.y, towards.z, 0, upScreen.x, upScreen.y, upScreen.z, 0, 0, 0, 0, 1]))
@@ -79,7 +77,6 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
   // tumble up into it, and steam off the pan and the worktop is drawn out into wisps, faster and thinner the higher it gets.
   const { material: lampGlow, make: glowing } = soft(app, 'glow', '#ffcf80', metres), lamp = glowing('Hood lamp', 250, 90)
   const { make: wisp } = soft(app, 'wisp', '#e6edef', metres), wisps = Array.from({ length: 16 }, (_, i) => wisp('Drawn steam ' + i, 38, 66))
-  const scattered = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v) }
   /** Under the middle of the hood, at its filter. */
   const mouth = { x: hood.x - 25, y: hood.y - 45, high: 460 }
   /** How far over the worktop things lie there: on the board's slope, and past it in the roasting tin. */
@@ -138,7 +135,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     return node
   }
   const [, middle] = spec.burners, hobLight = lightOf('Fire light', [1, .30, .1], middle.x, middle.y + 60, middle.z + 130, 420)
-  const { make: smoky } = soft(app, 'puff', '#aaa39b', metres), smoke = Array.from({ length: 14 }, (_, i) => smoky('Smoke ' + i, 17, 17))
+  const smoke = toastSmoke(app, metres)
   const { material: chill, make: cool } = soft(app, 'puff', '#d6ecf7', metres), mist = Array.from({ length: 9 }, (_, i) => cool('Cold air ' + i, 26, 26))
   chill.opacity = .26
   chill.update()
@@ -159,18 +156,7 @@ export function kitchenEffects(app: AppBase, spec: KitchenHazards, shapes: Kitch
     hobLight.light!.intensity = near(middle.x, middle.y, 900) ? 1.6 * fire : 0
     cold.light!.intensity = near(fridge.x, fridge.y, 900) ? .45 : 0
 
-    // Smoke, as off burnt toast, curls up off each car that is toasted, thicker the blacker it gets.
-    for (const [i, node] of smoke.entries()) {
-      const car = cooked.length ? cooked[i % cooked.length] : undefined, on = (time * .95 + i / smoke.length) % 1
-      node.enabled = !!car && car.done > .12
-      if (!car || !node.enabled) continue
-      const a = i * 2.4, out = 9 * scattered(i, 3)
-      node.setPosition((car.x + out * Math.cos(a) + 16 * on * Math.sin(4 * on + time * 1.3 + i * .4)) * metres, (car.z + 14 + 130 * on) * metres, (car.y + out * Math.sin(a)) * metres)
-      node.setRotation(facing)
-      node.rotateLocal(0, i * 71 + 90 * on, 0)
-      grow(node, .3 + 1.2 * on)
-      node.render!.meshInstances[0].setParameter('material_opacity', .34 * Math.min(1, 1.6 * car.done) * Math.min(1, 6 * on, 1.5 * (1 - on)))
-    }
+    smoke(time, cooked)
 
     const pull = hoodAt(time)
     fade(lampGlow, .05 + .9 * Math.max(pull, time % 8 > 2 && time % 8 < 3.6 && time * 5 % 1 < .5 ? .6 : 0))

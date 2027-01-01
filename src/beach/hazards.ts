@@ -170,17 +170,18 @@ export function nextPeck({ gull }: BeachHazards, now: number, random = Math.rand
   return other[Math.floor(random() * other.length)]
 }
 export const crabEvery = 4
-const crabWaits = .55, crabWarns = .55, crabCrosses = 2.75, crabStands = 1.25
-/** The crab: at one pool, claws up, out to the middle of the road, where it stands its ground, on to the other pool,
- *  and back the next time. `out` is how much of it shows, `claws` how high it holds them, `part` how far across it is. */
+const crabRests = .6, crabWalks = crabEvery - crabRests, crabStarts = .35, crabSwivels = .2
+/** The crab: always there, walking from one pool over the road to the other and back again for ever, at one steady pace, with a short rest
+ *  at each end. `part` is how far over it is from `from` to `to`, `crossing` says that it is walking, and `claws` how high it holds them.
+ *  It walks sideways, so it need not turn round: it keeps its face to whoever comes up on to the rocks in a race, a little towards where
+ *  it is going. What it hits (below) and what is drawn and heard are all worked out from this. */
 export function crabAt({ from, to }: BeachHazards['crab'], time: number) {
-  const shifted = time + crabEvery / 2, way = Math.floor(shifted / crabEvery) % 2, t = shifted % crabEvery
-  const a = way ? to : from, b = way ? from : to, since = t - crabWaits - crabWarns, walks = (crabCrosses - crabStands) / 2
-  const part = since < walks ? .5 * smooth(since / walks) : since < walks + crabStands ? .5 : .5 + .5 * smooth((since - walks - crabStands) / walks)
-  const stands = since >= walks && since < walks + crabStands
-  const crossing = t >= crabWaits + crabWarns && t < crabWaits + crabWarns + crabCrosses
-  return { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part, z: a.z, part, crossing, claws: t < crabWaits ? 0 : stands ? 1 : crossing ? .6 : t < crabWaits + crabWarns ? smooth((t - crabWaits) / .3) : 0,
-    out: t < crabWaits ? smooth(t / .4) : part < 1 ? 1 : clamp(1 - (t - crabWaits - crabWarns - crabCrosses) / .15), heading: Math.atan2(b.y - a.y, b.x - a.x) }
+  const shifted = time + crabEvery / 2, back = Math.floor(shifted / crabEvery) % 2 === 1, t = shifted % crabEvery, walked = t - crabRests
+  const pace = 1 / (crabWalks - crabStarts), left = crabWalks - walked
+  const done = walked <= 0 ? 0 : walked < crabStarts ? pace * walked ** 2 / (2 * crabStarts) : left < crabStarts ? 1 - pace * left ** 2 / (2 * crabStarts) : pace * (walked - crabStarts / 2)
+  const part = back ? 1 - done : done, swivel = crabSwivels * (2 * smooth(t / crabRests) - 1) * (back ? 1 : -1)
+  return { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part, z: from.z, part, crossing: walked > 0,
+    claws: .6 + (walked < 0 ? .4 * Math.sin(Math.PI * t / crabRests) : 0), heading: Math.atan2(from.y - to.y, from.x - to.x) - Math.PI / 2 + swivel }
 }
 export const gustEvery = 12
 const gustFrom = 4, gustFor = 3.4, gustWarns = 1.3
@@ -464,7 +465,7 @@ export function beachHazards(spec: BeachHazards, world: GarageWorld, random = Ma
           }
         }
         // The crab nips: it turns whoever runs into it half round, and gives no ground.
-        if (nipper.out > .6 && Math.abs(car.z - nipper.z) < 20) {
+        if (Math.abs(car.z - nipper.z) < 20) {
           const hit = knockOff(car, { x: nipper.x, y: nipper.y, vx: 0, vy: 0, radius: crab.radius })
           if (hit) {
             car.x += hit.nx * hit.depth

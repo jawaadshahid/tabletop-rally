@@ -320,13 +320,37 @@ function blend(a: Pose, b: Pose, k: number, floor: number): Pose {
 }
 
 // ---------------------------------------------------------------- what it does, moment by moment
+/** s from one look ahead at the sides of the crib to the next, and how many of them it takes to ease into giving way to them. */
+const tick = .05, ticks = 5
+/** Of what the sides of the crib ask for at each tick, the most they do for `ticks` either side of the n-th. */
+function most(need: (n: number) => V, n: number): V {
+  let [x0, x1, y0, y1] = [0, 0, 0, 0]
+  for (let i = n - ticks; i <= n + ticks; i++) { const [x, y] = need(i); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
+  return [x0 + x1, y0 + y1, 0]
+}
+/** How far it gives way to them at this moment. What they ask for comes and goes from one moment to the next, which would have its body jerk; so it
+ *  starts to give way a little before it has to and comes back a little after. Every one of the looks this is the mean of reaches as far as now, so it is never less than is asked for. */
+function eased(most: (n: number) => V, time: number): V {
+  const mid = time / tick
+  let x = 0, y = 0, all = 0
+  for (let n = Math.ceil(mid - ticks); n <= mid + ticks; n++) { const much = Math.cos((n - mid) / ticks * Math.PI / 2) ** 2, by = most(n); all += much; x += by[0] * much; y += by[1] * much }
+  return [x / all, y / all, 0]
+}
+/** Keeps what was worked out for each of the last few acts. */
+function kept<T>(make: (act: BabyAct) => T) {
+  const all = new Map<BabyAct, T>()
+  return (act: BabyAct): T => { let it = all.get(act); if (!it) { if (all.size > 3) all.delete(all.keys().next().value!); all.set(act, it = make(act)) } return it }
+}
+
 /** Its way across: where it is at any moment, how far it has gone, and whether it is on the move, 0 to 1. It bows its way towards the
  *  middle of the crib, so that it has room to turn, and keeps its ends off the bars. */
 function onItsWay(act: BabyAct, spec: BabySpec) {
   const { a, b } = act, { far, first, last, setOff, arrive, over, all } = crossing(a, b), { pen } = spec, dx = b.x - a.x, dy = b.y - a.y, off = { x: (pen.x0 + pen.x1) / 2 - (a.x + b.x) / 2, y: (pen.y0 + pen.y1) / 2 - (a.y + b.y) / 2 }
   const bow = Math.min(1, (Math.abs(first) + Math.abs(last)) / 2) * .45
   const spun = (s: number) => [setOff ? smooth(s / setOff) : 1, arrive ? smooth((s - all + arrive) / arrive) : 1], run = (s: number) => { const u = Math.max(0, Math.min(1, (s - setOff / 2) / over)); return smooth(u) * .5 + u * .5 }
-  const there = (s: number): BabyPlace => { const [f, l] = spun(s), r = run(s), out = Math.sin(Math.PI * r) ** 2 * bow; return keptIn({ x: a.x + dx * r + off.x * out, y: a.y + dy * r + off.y * out, heading: a.heading + first * f + last * l }, spec, 110, 215, 50, 80) }
+  const wanted = (s: number): BabyPlace => { const [f, l] = spun(s), r = run(s), out = Math.sin(Math.PI * r) ** 2 * bow; return { x: a.x + dx * r + off.x * out, y: a.y + dy * r + off.y * out, heading: a.heading + first * f + last * l } }
+  const pushes = new Map<number, V>(), push = (n: number): V => { const p = wanted(Math.max(0, Math.min(all, n * tick))), q = keptIn(p, spec, 110, 215, 50, 80); return [q.x - p.x, q.y - p.y, 0] }, pushed = (n: number) => { let by = pushes.get(n); if (!by) pushes.set(n, by = most(push, n)); return by }
+  const there = (s: number): BabyPlace => { const p = wanted(s), [x, y] = eased(pushed, s); return { ...p, x: p.x + x, y: p.y + y } }
   const goneBy = (s: number) => { const [f, l] = spun(s); return far * run(s) / metre + (Math.abs(first) * f + Math.abs(last) * l) * .14 }
   /** The other way about: where it is once it has gone this far. */
   const where = (gone: number) => { let lo = 0, hi = all; if (gone <= 0) return there(0); for (let i = 0; i < 14; i++) { const s = (lo + hi) / 2; if (goneBy(s) < gone) lo = s; else hi = s } return there(hi) }
@@ -343,7 +367,7 @@ function keptIn(place: BabyPlace, { pen }: BabySpec, before: number, behind: num
 const thick: [string, V, V][] = [['hips', [.005, 0, -.006], [.105, .118, .072]], ['spine', [.014, 0, .035], [.097, .122, .055]], ['chest', [.018, 0, .032], [.091, .128, .093]], ['head', [.012, 0, .117], [.106, .094, .111]]]
 /** How far its body, its legs, its head and the elbows it leans on are into the sides of the crib, and so which way it has to move. `swing`, 0 to 1, is how much
  *  its feet and its elbows count, which is while they come round from one thing it does to the next; `free` is as for a pose. */
-function crowded({ at, turn }: Joints, crib: Crib, swing: number, free?: [number, number]): V {
+function crowded({ at, turn }: Joints, crib: Crib, swing: number, free?: [number, number], trunk = false): V {
   const most = [0, 0], least = [0, 0]
   for (const [name, middle, half] of thick) {
     const i = index.get(name)!, q = turn[i], c = add(at[i], turned(q, middle)), rail = name === 'head' ? .008 : 0
@@ -354,6 +378,7 @@ function crowded({ at, turn }: Joints, crib: Crib, swing: number, free?: [number
       least[k] = Math.max(least[k], c[k] + r - crib.hi[k])
     }
   }
+  if (trunk) return [most[0] - least[0], most[1] - least[1], 0]
   // For a leg it gives way only so far: the rest is for the leg to fold.
   const some = (v: number) => v > 0 ? v / (1 + v / .08) : v
   limbs.forEach(({ side }, i) => {
@@ -385,17 +410,14 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
   const crib: Crib | undefined = spots.some(({ out, rail }) => out[1] < 0 && rail[1] === pen.y0) ? { lo: [(end ? end.rail[0] - 3 : pen.x0 + 11) / metre, -(pen.y1 - 11) / metre], hi: [(pen.x1 - 11) / metre, -(pen.y0 + 11) / metre], low: floor + .065 } : undefined
   /** As far as it has the mattress to itself: up to the bolster. */
   const own = crib ? { ...spec, pen: { ...pen, x0: crib.lo[0] * metre } } : spec
-  let onNow: { act: BabyAct; across: Crossing } | undefined
+  const ways = kept(act => onItsWay(act, own))
   /** The pose for this act alone, `t` seconds into it. */
   function alone(act: BabyAct, t: number, time: number): Pose {
     const id = Math.round(act.from * 10)
     if (act.kind === 'sit') return sitting(keptIn(act.a, own, 60, 130, 46, 150), floor, t, id, act.jolt)
     if (act.kind === 'nap') return napping(keptIn(act.a, own, 130, 130), floor, t, id)
     if (act.kind === 'crawl' && act.path) return crawling(act.path, floor, t)
-    if (act.kind === 'crawl') {
-      if (onNow?.act !== act) onNow = { act, across: onItsWay(act, own) }
-      return crawling(onNow.across, floor, t)
-    }
+    if (act.kind === 'crawl') return crawling(ways(act), floor, t)
     const last = act.spots.length - 1, k = Math.max(0, Math.min(last, Math.floor((t - lieDown) / eachGo))), s = t - lieDown - k * eachGo, on = k < last ? smooth((s - go.in) / (eachGo - go.in)) : 0
     const { place } = act.spots[k], next = act.spots[Math.min(last, k + 1)].place, here = { x: place.x + (next.x - place.x) * on, y: place.y + (next.y - place.y) * on, heading: place.heading + turnBy(place.heading, next.heading) * on }
     const pose = stretched(here, floor, time, act.arm), hand = handAt(spec, life, act.from + Math.max(lieDown + 1e-6, Math.min(t, act.long - getUp - 1e-4)))!
@@ -421,11 +443,11 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
   }
   /** How far its head and its eyes are turned to what it watches. A head takes a moment to come round; eyes are quicker. */
   const turnedTo = { yaw: 0, tip: 0, eyeYaw: 0, eyeTip: 0, at: -9 }, headBone = boneNames.indexOf('head')
-  function at(time: number, watching?: Holding, holding?: Holding) {
-    const { act, before, t } = life.actAt(time), turnInto = act.kind === 'crawl' ? (before?.kind === 'sit' ? 1.4 : 1) : act.kind === 'reach' ? lieDown : 1      // from sitting on to all fours takes a baby longer
+  /** Its pose at a moment before the sides of the crib have their say, and how much its feet and elbows count as it comes round to it (see `crowded`). */
+  function wished(act: BabyAct, before: BabyAct | undefined, t: number, time: number, holding?: Holding): { pose: Pose; swing: number } {
+    const turnInto = act.kind === 'crawl' ? (before?.kind === 'sit' ? 1.4 : 1) : act.kind === 'reach' ? lieDown : 1      // from sitting on to all fours takes a baby longer
     let pose = alone(act, t, time)
     if (before && t < turnInto) pose = blend(alone(before, before.long - 1e-4, time), pose, smooth(t / turnInto), floor)
-    const { x0, x1, y0, y1 } = pen
     if (holding && act.kind === 'reach') {
       const { spot } = act.spots[Math.max(0, Math.min(act.spots.length - 1, Math.floor((t - lieDown) / eachGo)))]; const grip = holding.grip ?? 1, has = reaching(pose, act.arm, point(holding), .88 + (gripped - .88) * grip, [spot.out[0], -spot.out[1], 0], smooth((holding.z - 17 - spot.grab.z) / 40)), out = (i: 0 | 1) => Math.max(pose.free?.[i] ?? 0, (act.arm === 1) === (i === 1) ? grip : 0)
       // While it has hold of a car its hand is out with that, whatever it would be doing by now.
@@ -437,7 +459,33 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
       const { ahead } = act.spots[0].spot, along: V = [ahead[0], -ahead[1], 0], shoulder = add(pose.hips, turned(pose.chest, [0, arm ? -.082 : .082, .231]))
       pose = { ...pose, hips: add(pose.hips, along, dot(sub(pose.arms[arm].wrist, shoulder), along) * .5 * freed) }
     }
-    const into = before ? Math.min(1, t / turnInto) : 1, swing = smooth(4 * into * (1 - into)), squeeze = () => { if (crib) pose = shifted(pose, crowded(jointsOf(pose, [0, 0], floor), crib, swing, pose.free)) }
+    const into = before ? Math.min(1, t / turnInto) : 1
+    return { pose, swing: smooth(4 * into * (1 - into)) }
+  }
+  /** How far the sides of the crib would have it move at the n-th tick if it were at this act then, even where that is over by then. Kept for the last few acts: it follows from them alone. */
+  const asked = kept(() => new Map<number, V>())
+  function needAt(act: BabyAct, before: BabyAct | undefined, n: number): V {
+    const known = asked(act), had = known.get(n)
+    if (had) return had
+    // Giving way lets its legs out further, which may ask for a little more.
+    const { pose, swing } = wished(act, before, n * tick - act.from, n * tick), ask = (pose: Pose) => crowded(jointsOf(pose, [0, 0], floor), crib!, swing, pose.free), first = ask(pose), need = add(first, ask(shifted(pose, first)))
+    known.set(n, need)
+    return need
+  }
+  /** How far it moves in from the sides of the crib. Nobody knows yet what comes after this act (the campaign's baby makes up its mind by
+   *  the car), so as far as this is concerned it goes on with it; and eases from that into what it does next. */
+  function givesWay({ act, before, t }: ReturnType<BabyLife['actAt']>, time: number): V {
+    const past = (n: number): V => { const was = life.actAt(Math.max(0, n * tick)); return needAt(was.act, was.before, Math.max(0, n)) }
+    const now = eased(n => most(n => n * tick < act.from ? past(n) : needAt(act, before, n), n), time), known = smooth(t / (2 * ticks * tick))
+    if (!before || known >= 1) return now
+    const from = life.actAt(before.from).before
+    return lerp(eased(n => most(n => n * tick < before.from ? past(n) : needAt(before, from, n), n), time), now, known)
+  }
+  function at(time: number, watching?: Holding, holding?: Holding) {
+    const doing = life.actAt(time), { act, before, t } = doing, { x0, x1, y0, y1 } = pen, wish = wished(act, before, t, time, holding), { swing } = wish
+    let pose = crib ? shifted(wish.pose, givesWay(doing, time)) : wish.pose
+    // What is left is for the turn of its head and for a car it has hold of.
+    const squeeze = () => { if (crib) pose = shifted(pose, crowded(jointsOf(pose, [0, 0], floor), crib, swing, pose.free, true)) }
     squeeze()
     // It looks at what goes by: first with its eyes, then with its head, no further round than a neck goes.
     let gaze: [number, number] = [.10 * wave(time, 5.3) * wave(time, 1.7), .04 * wave(time, 4.1)]

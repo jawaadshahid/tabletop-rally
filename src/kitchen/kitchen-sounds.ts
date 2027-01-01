@@ -1,5 +1,6 @@
 // What the Kitchen's hazards sound like, off the same clock that draws them, so that each warning is heard as well as seen.
 import type { hazardSounds, hazardVoices } from '../audio.ts'
+import { toastSounds } from './burnt.ts'
 import { burnerAt, carrotAt, hoodAt, iceAt, kettleAt, knifeAt, toastAt, toasted } from './hazards.ts'
 import type { KitchenClock, KitchenHazards } from './hazards.ts'
 import { feels, feelUnder, tilesUnder } from './surfaces.ts'
@@ -24,12 +25,7 @@ export function kitchenSounds(spec: KitchenHazards, sound: Sound, support: Param
       sound('gas' + i, gas > .3, view, burner, 420, 900, .5, true)
       sound('fire' + i, flame > .3, view, burner, 1100, 260, 1.5, true)
     }
-    // A car that is toasted goes up with a whoof, and then sizzles for as long as it stands there.
-    cars.forEach((car, i) => {
-      const cooked = !!car && toasted(spec, car)
-      sound('burnt' + i, cooked, view, car ?? view, 620, 90, .55, true)
-      sound('sizzle' + i, cooked && every(.18), view, car ?? view, 6800, 4300, .15, true)
-    })
+    cars.forEach((car, i) => toastSounds(sound, i, !!car && toasted(spec, car), time, view, car))
 
     // What the wheels make of the road goes by how far they roll, so it quickens with the car and stops when it stops. The two racks are the
     // loudest: bright steel over the sink, and duller, hollow coated wire in the dishwasher.

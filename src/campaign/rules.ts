@@ -22,6 +22,7 @@ import type { SharedView, Shot } from '../track-camera.ts'
 import { carBand } from './car-band.ts'
 import { dinnerRush } from './crockery.ts'
 import { eggDelivery } from './egg.ts'
+import type { EggNow } from './egg.ts'
 import type { Crockery } from './crockery.ts'
 import { lavaBoss } from './lava-boss.ts'
 import type { Lava, Pad } from './lava-boss.ts'
@@ -57,8 +58,6 @@ export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower
   | 'lane' | 'grid' | 'bed' | 'bedPale' | 'bedSand' | 'kerbRed' | 'kerbWhite' | 'road'
   /** The Beach's own roads (layouts/beach.ts): a board of a duckboard walk and what it lies on, and a boulder. */
   | 'deck' | 'bearer' | 'boulder'
-  /** The Kitchen's egg (egg.ts): on the car's roof, whole and with one crack and two, and broken on the road or fried in the pan. */
-  | 'egg' | 'eggCracked' | 'eggCracked2' | 'yolk'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number]; /** With kind 'road': an event's own road, drawn in one piece (road-view.ts). */ road?: Paving }
 /** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from
@@ -70,7 +69,7 @@ export type Water = { kind: 'surge'; front: number; spine: Spot[]; step: number;
 /** `ending` is which way the finale went, where that changes the comic after it: `left` is Ace left for somebody else to fetch. */
 export type Outcome = { stars: number; line: string; from?: Score; ending?: 'left' }
 /** What a driver who knows the rules would do: where across the road to be, and whether to lift, brake, boost or do something else altogether. */
-export type Advice = { off?: (sample: number) => number; most?: () => number; push?: () => boolean; drive?: () => Controls | undefined }
+export type Advice = { off?: (sample: number) => number; most?: () => number; push?: () => boolean; /** `pace` is how good a driver it is to be, 1 at best. */ drive?: (pace?: number) => Controls | undefined }
 export type Rule = {
   /** Before the car is moved: what the rules leave of what the driver asked for. */
   before?(controls: Controls): Controls
@@ -95,6 +94,8 @@ export type Rule = {
   lava?(): Lava
   /** What the Kitchen drops on the road (crockery-view.ts). */
   crockery?(): Crockery
+  /** The Kitchen's egg, on the car's roof and off it (egg-view.ts). */
+  egg?(): EggNow
   /** The weights of the Garage's gym circuit (props-view.ts), and how much faster than usual its treadmill runs, units/s. */
   weights?(): readonly Weight[]
   belt?(): number
@@ -108,8 +109,9 @@ export type Rule = {
   cat?: CatNow
   /** What is after the car: the picture leans back towards it, so that it is seen coming. */
   threat?(): Spot | undefined
-  /** Where the picture stands still, and how much of the room it takes in. Otherwise it follows the car. `upright` is a screen taller than it is wide. */
-  camera?(upright: boolean): Spot & { boundary: (SharedView & { television?: undefined }) | Watching } | undefined
+  /** Where the picture stands still, and how much of the room it takes in. Otherwise it follows the car. `upright` is a screen taller than it is wide.
+   *  One that `follows` goes along with the car after all, so the map and the boost stay on the screen. */
+  camera?(upright: boolean): Spot & { boundary: (SharedView & { television?: undefined }) | Watching; follows?: boolean } | undefined
   /** How fast the car is to be heard going, units/s, when that is not how fast it is moving. */
   speed?(): number
   /** The Bedroom's snake, when it is out of its tank. */
@@ -541,14 +543,18 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
  *  there is to do it in, and need not be whole. `tuning` is how it chases (chase.ts). */
 function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { quick: number; soakings: number; laps: number; soaks: number; tuning: Partial<ChaseTuning> }): Rule {
   const { race } = table, me = race.driver(0), hunt = chaser(quick, { ease: table.ease, tuning }), { chase } = hunt, life = lives(table.ease, soaks), { jet, trigger } = shed.washer!, escaped = narrowEscapes(tuning.bite ?? chaseTuning.bite)
-  let wet = 0, last = -9, over = 0
+  let wet = 0, last = -9, over = 0, putBack = me.recovery
   return {
     step() {
       last += fixedStep
       if (wet >= soakings) { over += fixedStep; chase.stopped = true; return }
-      const caught = hunt.step(table.along(), me.car.phase === 'crashed')
+      // While a car that has come off the boards lies on the floor the vacuum comes on as ever, and can have it there. But it is not put back
+      // on them (on-boards.ts) under the vacuum's nose: then it gets the moment that a car gets after a crash, and no more than that.
+      const helpless = me.car.phase === 'crashed' || putBack !== me.recovery
+      if (putBack !== me.recovery) { putBack = me.recovery; chase.front = Math.min(chase.front, table.along() - 90) }
+      const caught = hunt.step(table.along(), helpless)
       if (caught) { life.lost++; sweep(table, 440); table.moment('grab') }
-      if (escaped(chase.gap, caught || me.car.phase === 'crashed', fixedStep)) closeCall(me.car, table.moment)
+      if (escaped(chase.gap, caught || helpless, fixedStep)) closeCall(me.car, table.moment)
       // The treadmill holds a car back, and would make a present of it.
       if (me.surface === 'treadmill') chase.front -= 170 * fixedStep
       const at = table.place(chase.front - 80)

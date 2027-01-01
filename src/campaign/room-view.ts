@@ -1,6 +1,6 @@
 // Draws the rooms from the Bathroom on. Each is drawn as it is online: from what its race says of itself, by the renderer that online rooms use.
 import { Application, INDEXFORMAT_UINT32, SEMANTIC_POSITION, SEMANTIC_TEXCOORD1, Vec3 } from 'playcanvas'
-import type { RenderComponent, StandardMaterial, Texture } from 'playcanvas'
+import type { Entity, RenderComponent, StandardMaterial, Texture } from 'playcanvas'
 import type { roomModels } from '../driver-models.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { garageCars } from '../garage/cars.ts'
@@ -151,13 +151,29 @@ export function showRaceRoad(app: { root: { findComponents(kind: string): unknow
   for (const render of app.root.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) if (marks.includes(instance.material?.name ?? '')) instance.visible = shown
 }
 
+/** The Living Room's own camera only ever looks across the room one way. This brings it round to stand on any side of what it looks at, as far off and as
+ *  high up as it was: `angle` as in a SharedView, or nothing for the race's own view. */
+function turning(app: { root: { findByName(name: string): unknown } }) {
+  const camera = app.root.findByName('Camera') as Entity, usual = camera.lookAt.bind(camera)
+  let angle: number | undefined
+  camera.lookAt = ((...args: Parameters<typeof usual>) => {
+    const [at] = args as unknown[]
+    if (angle !== undefined && at instanceof Vec3) {
+      const from = camera.getPosition(), level = Math.hypot(from.x - at.x, from.z - at.z)
+      camera.setPosition(at.x + Math.cos(angle) * level, from.y, at.z + Math.sin(angle) * level)
+    }
+    usual(...args)
+  }) as typeof camera.lookAt
+  return (to?: number) => { angle = to }
+}
+
 export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, first: GarageCarModel[]) {
   // The renderer reads this again whenever a car changes.
   const colours = first.map(car => car.tint), models = first.map(car => garageCars.findIndex(({ id }) => id === car.id)), painted = [...models]
   const create = await renderers[room]()
   canvas.id ||= 'campaign-room'
   const draw = await create(canvas, colours), app = Application.getApplication(canvas.id)!
-  const lean = leaning()
+  const lean = leaning(), turn = room === 'living' ? turning(app) : undefined
   let round = 0, state: CampaignEvent['run']['state'], props: Frame['desk'] extends infer D ? D extends { props: infer P } ? P : never : never
   /** Everything as it was one step ago. */
   function note(game: CampaignEvent) {
@@ -182,7 +198,8 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
     },
     /** `part` is how far this picture is from the last step but one to the last. `jolt` is how far the picture is knocked aside this
      *  instant, in units, when something has hit the car. */
-    draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }, still?: { x: number; y: number; z: number }, jolt = 0) {
+    draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }, still?: { x: number; y: number; z: number; boundary?: { width: number; angle?: number } }, jolt = 0) {
+      turn?.(still?.boundary?.angle)
       const me = poses[0]!, [x, y] = lean(me, threat, delta)
       // The picture follows this instead of the car itself.
       poses = [...poses, { ...me, x: me.x + x + jolt, y: me.y + y + jolt }]

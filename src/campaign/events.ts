@@ -102,6 +102,8 @@ export type Pickup = { sample: number; off: number; x: number; y: number; z: num
 export type Result = Outcome
 export type Moment = Played | 'shot' | `chain${number}` | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'knock' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam' | 'close'
 
+/** Nothing more to drive on, but there being something is what takes the Living Room's loose books off its floor (living-race.ts): they lie under the strings. */
+const noBooks = [{ kind: 'wood', grip: 1, noRecover: false, tris: [] }]
 const wrap = (value: number, n: number) => ((value % n) + n) % n
 const plural = (count: number, one: string) => count + ' ' + one + (count === 1 ? '' : 's')
 type Pose = (sample: number) => { x: number; y: number; z: number; heading: number }
@@ -207,9 +209,10 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     : routed && room === 'kitchen' ? kitchenRace(routed) : routed && room === 'garden' ? gardenRace(routed, seed) : routed && room === 'supermarket' ? supermarketRace(seed, routed) : routed && room === 'beach' ? beachRace(seed, routed)
     : room === 'garage' && routed && !boss ? trackRace({ ...routed.track, gym: robotless.gym }, () => ({
       // Knocked off the boards of the gym circuit, a car is put back on them (on-boards.ts).
-      step() {}, clear: () => true, moving: true, state: () => ({}), driver: session => onBoards(session, circuit.beam.bells.map(([x, y]) => ({ x, y, z: circuit.beam.high }))),
+      step() {}, clear: () => true, moving: true, state: () => ({}), driver: session => onBoards(session, { clear: circuit.beam.bells.map(([x, y]) => ({ x, y, z: circuit.beam.high })) }),
     }), sample => routed.edges[sample])
-    : room === 'garage' && boss ? trackRace(routed ? { ...routed.track, gym: robotless.gym } : robotless, undefined, routed && (sample => routed.edges[sample])) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
+    // So is one that comes off the boards of the vacuum's road. What the vacuum makes of that is in rules.ts.
+    : room === 'garage' && boss ? trackRace(routed ? { ...routed.track, gym: robotless.gym } : robotless, () => ({ step() {}, clear: () => true, moving: true, state: () => ({}), driver: session => onBoards(session, { chased: true }) }), routed && (sample => routed.edges[sample])) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true, noBooks) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
   const { n, finishSample } = race.course
   const sides = room !== 'nursery' ? [] : [...new Set(nursery.hazards.baby.spots.map(spot => spot.side))].map(side => {
     const here = nursery.hazards.baby.spots.filter(spot => spot.side === side), { grab } = here[Math.floor(here.length / 2)]

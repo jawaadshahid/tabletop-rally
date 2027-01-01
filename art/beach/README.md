@@ -41,8 +41,8 @@ All of it is in `src/beach/hazards.ts`, runs off one 24 second clock, and gives 
   Computer drivers boost out of it after most of a second. On `/beach.html`, `?at=.6&clock=1.8&jelly=3` starts in its grip.
 - **The herring gull** pecks at the towel every 3 seconds. It goes for where a car will be if it carries on as it is; a dark shadow closes
   in on that spot first. Its beak throws a car up and round, so brake, speed up or change sides.
-- **The shore crab** comes out of a rock pool every 4 seconds, stands in the middle of the road with its claws up, and goes on to
-  the other pool. It nips a car round: pass either side.
+- **The shore crab** walks sideways from one rock pool to the other over the road and back, 4 seconds each way, with a short rest
+  at each end. It is always there. It nips a car round: pass either side.
 - **The wind** gets up every 12 seconds, pushes cars across the dry sand.
 - **The beach ball** bounces to and fro over the road all the time, there and back in 4 seconds, higher in the wind. It shoves cars
   aside, and they can knock it away.

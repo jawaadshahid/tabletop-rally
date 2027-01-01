@@ -1,11 +1,15 @@
 // The Living Room's floor as lava, and the cushions, books and games boxes to stand on (lava-boss.ts). The lava is one flat sheet over the
 // whole floor that comes up through it, so whatever stands higher keeps its own outline: plates of dark crust that drift, crack and
-// open on what glows underneath, with blisters that swell and burst. Embers fly off it.
+// open on what glows underneath, with blisters that swell and burst. Embers fly off it. A car that it burns blackens and smokes as one does
+// on the Kitchen's hob (../kitchen/burnt.ts).
 import {
   ADDRESS_REPEAT, BLEND_PREMULTIPLIED, BoundingBox, BoxGeometry, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PIXELFORMAT_SRGBA8, SEMANTIC_POSITION,
   SEMANTIC_TEXCOORD0, ShaderMaterial, StandardMaterial, Texture, Vec3,
 } from 'playcanvas'
-import type { AppBase } from 'playcanvas'
+import type { AppBase, RenderComponent } from 'playcanvas'
+import { hazardSounds } from '../audio.ts'
+import { wreckFade } from '../garage/garage-physics.ts'
+import { burnsIn, toastPaint, toastSmoke, toastSounds } from '../kitchen/burnt.ts'
 import { padSize, plump } from './lava-boss.ts'
 import type { Lava, Pad } from './lava-boss.ts'
 
@@ -330,10 +334,40 @@ export function lavaView(app: AppBase, metres: number) {
     for (const skin of skins.values()) { const { r, g, b } = skin.diffuse; skin.emissive = new Color(r * (.5 + .4 * warm), g * (.5 + .1 * warm), b * (.5 - .06 * warm)); skin.update() }
   }
 
+  // ---- The driver's own car, as the room draws it. Its smoke comes after the lava and the embers.
+  const driven = app.root.findByName('Car 1') as Entity, smoke = toastSmoke(app, metres, 80), sound = hazardSounds()
+  // None yet, whichever event is first.
+  smoke(0, [])
+  let body: unknown, paints: StandardMaterial[] = [], colours: Color[] = [], done = 0, soot = 0, seen = 0
+  /** `done` is how burnt it is, and `soot` how much of that is left on it, each 0 to 1. */
+  function burn(burnt: boolean, seconds: number) {
+    const passed = Math.max(0, Math.min(.1, seconds - seen)), { x, y, z } = driven.getPosition(), at = { x: x / metres, y: z / metres, z: y / metres }
+    seen = seconds
+    toastSounds(sound, 0, burnt, seconds, at)
+    if (!burnt && !done) return smoke(seconds, [])
+    done = burnt ? Math.min(1, done + passed / burnsIn) : done
+    // The hob's car fades away at the end. This one is being driven, so it is the soot that goes, and as fast.
+    soot = burnt ? 1 : Math.max(0, soot - passed / wreckFade)
+    if (!soot) done = 0
+    // It may be another car since the last picture: that one is clean.
+    if (body !== driven.children.at(-1)) {
+      body = driven.children.at(-1)
+      paints = [...new Set((driven.findComponents('render') as RenderComponent[]).flatMap(({ meshInstances }) => meshInstances.map(({ material }) => material as StandardMaterial)))]
+      colours = paints.map(({ diffuse }) => diffuse.clone())
+    }
+    toastPaint(paints, colours, done, soot)
+    smoke(seconds, [{ ...at, done: done * soot }])
+  }
+  const clean = () => { if (done) { soot = 0; burn(false, seen) } }
+
   return (now: Lava | undefined, seconds: number) => {
     root.enabled = !!now
-    if (!now) return
+    if (!now) return clean()
     const { cover, level, pads, at } = now
+    if (laid !== pads) clean()
+    burn(now.burnt, seconds)
+    // So thin that it is not seen, in the first picture of all: a phone stops for a moment to get ready to draw it, and not as the car burns.
+    if (!laid) smoke(seconds, [{ ...at, done: .121 }])
     if (laid !== pads) {
       // Another go: those that are there already are put where they are wanted.
       const spare = things

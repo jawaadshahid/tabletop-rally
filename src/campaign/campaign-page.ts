@@ -49,6 +49,7 @@ import type { BuiltRoom, CampaignEvent, Result } from './events.ts'
 import { crew } from './more-strips.ts'
 import { leaning, roomView, showBubbleMachine, showRaceRoad } from './room-view.ts'
 import type { HostedRoom } from './room-view.ts'
+import { eggs } from './egg.ts'
 import { thingView } from './thing-view.ts'
 import { drivingHands } from './hands.ts'
 import { pickupView } from './pickup-view.ts'
@@ -104,12 +105,12 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   living: {
     race: { name: 'Pride of place', what: raceWords('living'), tip: 'Beat Teacup. Ace is quicker still.' },
-    task: { name: 'One-car band', what: 'Play a tune with your car. On the piano, roll forwards and back to be under each note as it lands. Then over the record, and steer for the notes on the guitar strings. You need half of them.', tip: 'Forwards and back on the keys!' },
+    task: { name: 'One-car band', what: 'Play a tune with your car. On the piano, roll forwards and back to be under each note as it lands: it gets quicker. Then over the record, and steer from string to string for the guitar solo. You need just over half of the notes.', tip: 'Forwards and back on the keys!' },
     boss: { name: 'The floor is lava', what: 'Cross the room and get up the toboggan to the coffee table. When somebody shouts, climb on to something, quick! Cushions sink after a while, so jump to the books or the box beyond. You have three lives.', tip: 'Cushions sink. Books don’t.' },
   },
   kitchen: {
     race: { name: 'Out of the frying pan', what: raceWords('kitchen'), tip: 'Beat Crumbs. Ace is quicker still.' },
-    task: { name: 'Special delivery', what: 'An egg rides on your roof from the egg box to the frying pan: round the floor between the kerbs, up the table, and over a plank to the hob. Three hard knocks and it’s scrambled, and if you dawdle it goes cold.', tip: 'Gently, but get on!' },
+    task: { name: 'Special delivery', what: `An egg rides on your roof from the egg box to the frying pan: round the floor between the kerbs, up the table, and over a plank to the hob. Three hard knocks and it’s scrambled, and in ${eggs.clock} seconds it’s cold.`, tip: 'Gently, but get on!' },
     boss: { name: 'Dinner rush', what: 'Three courses, served the wrong way round the kitchen: from the hob all the way round to the sink, with plates, bowls and mugs coming down as you go. Move out of the ring before one lands. You can be hit three times.', tip: 'Keep moving over.' },
   },
   garage: {
@@ -268,9 +269,10 @@ async function build() {
     const drawWater = toSun && (await import('./wave-view.ts')).waveView(view.app, 1 / nursery.track.unitsPerMetre, toSun, (x, y) => view.world.support(x, y, 30)?.height)
     const drawLava = here === 'living' ? (await import('./lava-view.ts')).lavaView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
     const drawCrockery = here === 'kitchen' ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => view.world.support(x, y, z)?.height) : undefined
+    const drawEgg = here === 'kitchen' ? (await import('./egg-view.ts')).eggView(view.app, 1 / nursery.track.unitsPerMetre, 'Car 1') : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'beach' ? 'shell' : here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
+    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'beach' ? 'shell' : here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
   }
   const quiet = campaignEvent(here!, 'task')
   // The renderer keeps hold of its world and hazards, so these stand for whichever try is on. `tell` gives them the hazards of a step
@@ -306,7 +308,7 @@ async function build() {
 }
 function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], setCar: (i: number, car: ReturnType<typeof savedCar>) => Promise<void>, kind: 'bubble' | 'star', more: T) {
   carMenu(savedCar(), car => setCar(0, car))
-  return { ...more, app, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawWeights: undefined, drawHoney: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
+  return { ...more, app, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawEgg: undefined, drawWeights: undefined, drawHoney: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
 }
 let built: ReturnType<typeof build> | undefined
 const stage = () => built ??= build().catch(error => { built = undefined; throw error })
@@ -482,7 +484,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   let ready: Awaited<ReturnType<typeof build>>
   try { ready = await stage(); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
-  const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
+  const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again, from }), { run, me } = game
   // The last event's count and rail go with it.
   for (const old of document.querySelectorAll('.tally, .pot-rail')) old.remove()
@@ -567,6 +569,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     drawWater?.(game.rule?.water?.(), now / 1000)
     drawLava?.(game.rule?.lava?.(), now / 1000)
     drawCrockery?.(game.rule?.crockery?.(), now / 1000)
+    drawEgg?.(game.rule?.egg?.(), poses[0]!, savedCar().id)
     drawWeights?.(game.rule?.weights?.())
     drawHoney?.(game.rule?.jars?.())
     drawPickups(game.pickups, now / 1000, run.alarm === 'ringing' && run.phase === 'running' ? bedroom.hazards.phone : undefined)
@@ -575,7 +578,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     turned = still && 'angle' in still.boundary ? still.boundary.angle : undefined
     watching = !!set
     // All of it is in the picture, and the map is of the room.
-    shell.classList.toggle('square-on', turned !== undefined || watching)
+    shell.classList.toggle('square-on', turned !== undefined && !seen?.follows || watching)
     shell.classList.toggle('steer-only', watching && set!.shown.game?.kind !== 'racer')
     if (ready.hosted) {
       ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.(), still, shake * Math.sin(now * .09))

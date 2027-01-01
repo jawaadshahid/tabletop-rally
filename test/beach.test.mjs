@@ -9,10 +9,11 @@ import { beach, beachSession, inCastle } from '../src/beach/beach-course.ts'
 import { beachDriver } from '../src/beach/beach-drivers.ts'
 import { beachBetween, packBeach } from '../src/beach/beach-motion.ts'
 import { beachSounds } from '../src/beach/beach-sounds.ts'
-import { presses, pressing } from '../src/beach/beach-press.ts'
+import { presses, pressedAfter, pressing } from '../src/beach/beach-press.ts'
+import { rooted, rootsReach } from '../src/beach/beach-roots.ts'
 import * as h from '../src/beach/hazards.ts'
 import { powerUpKinds } from '../src/power-ups.ts'
-import { carOverlap } from '../src/car-bounds.ts'
+import { carHalfLength, carHalfWidth, carOverlap } from '../src/car-bounds.ts'
 import { garageCar } from '../src/garage/garage-physics.ts'
 import { courses } from '../src/courses.ts'
 import { heldInRoom, idleControls } from '../src/room-protocol.ts'
@@ -135,13 +136,47 @@ test('seaweed is pressed down by a car on it, and has sprung back a while after'
   assert.equal(n, 0)
 })
 
+test('seaweed swings back past how it lay, less each time, and comes to rest', () => {
+  const after = Array.from({ length: 121 }, (_, k) => pressedAfter(k / 100)), low = Math.min(...after), again = Math.max(...after.slice(after.indexOf(low)))
+  assert.equal(after[0], 1)
+  assert.ok(low < -.15 && low > -.5, `${low}`)
+  assert.ok(again > .01 && again < -low, `${again}`)
+  assert.ok(Math.abs(after.at(-1)) < 1e-9)
+  for (let k = 1; k < after.length; k++) assert.ok(Math.abs(after[k] - after[k - 1]) < .13, `no jump at ${k / 100} s`)
+})
+
+test('a car that stops in the seaweed leaves it lying the way it went', () => {
+  const { step, ways } = pressing(() => true)
+  for (let k = 0; k < 20; k++) step([{ x: k * .012, y: 0, z: 0 }], 1 / 60)
+  for (let k = 0; k < 30; k++) { step([{ x: 19 * .012, y: 0, z: 0 }], 1 / 60); assert.ok(ways[0] > .99) }
+})
+
+test('a frond that forks is one plant, and bends about the foot of its first strap', () => {
+  // As beach_plants.py lays them: a strap three corners wide and four long, a bladder on it, and two more straps from the middle of its end.
+  const corners = [], triangles = [], strap = (x, z, dx, dz) => {
+    const n = corners.length / 3, long = Math.hypot(dx, dz)
+    for (let k = 0; k < 4; k++) for (const s of [-1, 0, 1]) corners.push(x + dx * k / 3 - dz / long * s * .005, .004, z + dz * k / 3 + dx / long * s * .005)
+    for (let k = 0; k < 3; k++) for (const a of [3 * k, 3 * k + 1]) triangles.push(n + a, n + a + 3, n + a + 4, n + a, n + a + 4, n + a + 1)
+  }
+  strap(1, 2, .03, 0)
+  const dome = corners.length / 3
+  corners.push(1.02, .007, 2)
+  for (let k = 0; k < 6; k++) { corners.push(1.02 + .002 * Math.cos(k * Math.PI / 3), .005, 2 + .002 * Math.sin(k * Math.PI / 3)); triangles.push(dome, dome + 1 + k, dome + 1 + (k + 1) % 6) }
+  strap(1.03, 2, .02, .01)
+  strap(1.03, 2, .02, -.01)
+  strap(1.2, 2, .03, 0)
+  const [feet] = rooted([{ corners: new Float32Array(corners), triangles }]), footOf = i => corners[i * 3] + feet[i * 4] / 32767 * rootsReach
+  for (let i = 0; i < corners.length / 3 - 12; i++) assert.ok(Math.abs(footOf(i) - 1) < .001, `corner ${i}: ${footOf(i)}`)
+  for (let i = corners.length / 3 - 12; i < corners.length / 3; i++) assert.ok(Math.abs(footOf(i) - 1.2) < .001, 'another frond has its own')
+})
+
 test('every hazard comes round again as the clock does, and none of them jumps', () => {
   assert.equal(h.beachCycle % h.waveEvery + h.beachCycle % h.squirtEvery + h.beachCycle % h.gullEvery + h.beachCycle % h.gustEvery + h.beachCycle % h.crabEvery, 0)
   const step = 1 / 120
   for (let t = 0; t < h.beachCycle; t += step) {
     assert.ok(Math.abs(h.waveAt(t + step).up - h.waveAt(t).up) < .03, `the sea at ${t}`)
     const a = h.crabAt(spec.crab, t), b = h.crabAt(spec.crab, t + step)
-    if (a.out > .05 && b.out > .05) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 6, `the crab at ${t}`)
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1 && Math.abs(Math.sin((a.heading - b.heading) / 2)) < .01 && Math.abs(a.claws - b.claws) < .05, `the crab at ${t}`)
     assert.ok(Math.abs(h.ballPart(t + step) - h.ballPart(t)) < .03, `the ball at ${t}`)
   }
 })
@@ -180,7 +215,6 @@ test('each hazard warns before it does anything', () => {
     if (h.jellyAt(spec, t, 0).grabs) assert.ok(h.jellyAt(spec, Math.floor(t / 8) * 8 + h.jellyFrom - .25, 0).up > .4 && h.jellyAt(spec, t, 0).out > .9)
     if (h.squirtAt(t).jet > 0) assert.ok(h.squirtAt(t - .7).warn > .5)
     if (h.gustAt(t).blows > .5) assert.ok(h.gustAt(t - .6).warn > .3)
-    if (h.crabAt(spec.crab, t).crossing) assert.ok(h.crabAt(spec.crab, t - .2).claws > .3)
   }
 })
 
@@ -309,23 +343,53 @@ test('the jellyfish crawls after a car that is nearly out of reach, and leaves t
   assert.ok(clock.creep > 100 && clock.creep <= 220, `${clock.creep}`)
 })
 
-test('the crab and the beach ball are on the road for a good part of the time, and there is room to pass the crab', () => {
-  const across = (x, y) => {
-    let best = Infinity, at = 0
-    for (const [i, p] of track.points.entries()) { const far = Math.hypot(p[0] - x, p[1] - y); if (far < best) { best = far; at = i } }
-    return best - edges[at]
-  }
+const across = (x, y) => {
+  let best = Infinity, at = 0
+  for (const [i, p] of track.points.entries()) { const far = Math.hypot(p[0] - x, p[1] - y); if (far < best) { best = far; at = i } }
+  return best - edges[at]
+}
+
+test('the crab and the beach ball are on the road for a good part of the time, and there is room to pass the crab wherever it is', () => {
   let crab = 0, ball = 0, all = 0
   for (let t = 0; t < h.beachCycle; t += .05, all++) {
-    const c = h.crabAt(spec.crab, t), b = h.ballAt(spec, { ...h.newClock(), time: t })
-    if (c.out > .6 && across(c.x, c.y) < 0) crab++
+    const c = h.crabAt(spec.crab, t), b = h.ballAt(spec, { ...h.newClock(), time: t }), inside = -across(c.x, c.y)
+    if (inside > 0) crab++
     if (across(b.x, b.y) < spec.ball.radius) ball++
+    // The road is as wide on one side of the crab as on the other in the middle, and wider on one side than that anywhere else.
+    const wide = edges[track.points.reduce((best, p, i) => Math.hypot(p[0] - c.x, p[1] - c.y) < Math.hypot(track.points[best][0] - c.x, track.points[best][1] - c.y) ? i : best, 0)]
+    assert.ok(2 * wide - inside - spec.crab.radius > 2 * carHalfWidth + 14, `a car fits beside it at ${t}`)
   }
   assert.ok(crab / all > .3, `the crab: ${(crab / all).toFixed(2)}`)
   assert.ok(ball / all > .4, `the ball: ${(ball / all).toFixed(2)}`)
-  const mid = h.crabAt(spec.crab, h.crabEvery / 2 + 2.2)
-  assert.equal(mid.part, .5)
-  assert.ok(-across(mid.x, mid.y) - spec.crab.radius > 14, 'a car fits beside it')
+})
+
+test('the crab walks to and fro for ever at a pace that can be read, resting only beside the road with its claws up', () => {
+  const at = t => h.crabAt(spec.crab, t % h.beachCycle), dt = 1 / 120, parts = []
+  for (let t = 0; t < h.beachCycle; t += dt) {
+    const c = at(t), next = at(t + dt), speed = Math.hypot(next.x - c.x, next.y - c.y) / dt
+    parts.push(c.part)
+    assert.ok(speed < 85, `${speed.toFixed(0)} units/s at ${t}`)
+    if (!c.crossing) assert.ok((c.part === 0 || c.part === 1) && across(c.x, c.y) > 0 && c.claws >= .6, `at rest at ${t}`)
+    const later = at(t + 2 * h.crabEvery)
+    assert.ok(Math.hypot(later.x - c.x, later.y - c.y) < .01, 'the same each time round')
+  }
+  assert.equal(Math.min(...parts), 0)
+  assert.equal(Math.max(...parts), 1)
+})
+
+test('what the crab bumps is where it is drawn, at every moment', () => {
+  for (let t = .05; t < 2 * h.crabEvery; t += .25) {
+    const c = h.crabAt(spec.crab, t), touched = far => {
+      const session = beachSession(false, () => .5), { car } = session.state
+      session.hazards.clock.time = t
+      Object.assign(car, garageCar(session.world, c.x - far, c.y, 0, c.z), { vx: 0, vy: 0 })
+      const x = car.x
+      session.hazards.step([car])
+      return Math.abs(car.x - x) > .5
+    }
+    assert.ok(touched(carHalfLength + spec.crab.radius - 4), `it is solid at ${t}`)
+    assert.ok(!touched(carHalfLength + spec.crab.radius + 4), `and no bigger than it looks at ${t}`)
+  }
 })
 
 test('what a room sends is what everyone sees, and is small', () => {

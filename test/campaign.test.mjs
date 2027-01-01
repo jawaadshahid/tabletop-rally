@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import { dishPose } from '../src/campaign/crockery.ts'
 import { lavaRules } from '../src/campaign/lava-boss.ts'
+import { burnerAt } from '../src/kitchen/hazards.ts'
+import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
@@ -21,7 +23,7 @@ import { pawNear, pounceReach, rounds } from '../src/campaign/cat-boss.ts'
 import { den, feed } from '../src/campaign/layouts.ts'
 import { onPaper, paper, paperLength, paperTurn } from '../src/campaign/paper-feed.ts'
 import { furGap } from '../src/office/cat.ts'
-import { tune } from '../src/campaign/car-band.ts'
+import { bandRules, tuneFor } from '../src/campaign/car-band.ts'
 import { hockeyRules, rink } from '../src/campaign/hockey.ts'
 import { invaderRules, invaders, waves } from '../src/campaign/arcade/invaders.ts'
 import { racer, racerRules } from '../src/campaign/arcade/racer.ts'
@@ -36,6 +38,8 @@ import { strip, toldAs } from '../src/campaign/strips.ts'
 import { handAt } from '../src/nursery/baby.ts'
 import { babyRig, boneNames } from '../src/nursery/baby-rig.ts'
 import { nursery } from '../src/nursery/nursery-course.ts'
+import { living } from '../src/living/living-course.ts'
+import { cameraPitch, groundScale } from '../src/isometric.ts'
 
 /** Half the mower's width over its wheels, as in real-mower.ts, which only a browser can load. */
 const mowerHalf = 165
@@ -798,19 +802,55 @@ test('the pool table: a break off the rack, the line keeps its promises, the car
   assert.ok(over > poolRules.lives * poolRules.flipped * 120 * .7, 'on its roof for a while each time')
 })
 
-test('the one-car band: the tune comes out in order, and every note of it is on the road', () => {
+test('the one-car band: the tune comes out in order, and nobody is asked for a note that cannot be reached', () => {
   const game = campaignEvent('living', 'task'), drive = campaignPilot(game), heard = []
   for (let k = 0; k < 90 * 120 && game.run.phase !== 'done'; k++) {
     game.step(drive())
     heard.push(...game.run.moments.splice(0).filter(moment => moment === 'dud' || moment.includes(':')))
   }
-  const score = Object.entries(tune).flatMap(([by, notes]) => notes.map(([pitch]) => by + ':' + pitch))
+  const score = Object.entries(tuneFor(1)).flatMap(([by, notes]) => notes.map(([pitch]) => by + ':' + pitch))
   assert.equal(heard.length, score.length)
   heard.forEach((note, i) => { if (note !== 'dud') assert.equal(note, score[i]) })
-  assert.equal(game.run.result.stars, 3)
-  // The vacuum is out of the way for it, and only for it.
+  // The vacuum is out of the way for it, and only for it, and so are the books that lie about on the floor.
   assert.equal(game.run.state.living.length, 7)
   assert.equal(campaignEvent('living', 'boss').run.state.living.length, 6)
+  assert.ok(game.race.propChanges().filter(row => row.length === 1).length >= 5)
+  // Whichever bars a seed brings, the car has the time to get from the near edge of one note to the near edge of the next, with some over.
+  const { roll, pull, under, beat, faster, late } = bandRules, { piano } = living.hazards, tunes = new Set()
+  for (let seed = 1; seed <= 200; seed++) {
+    const tune = tuneFor(seed)
+    tunes.add(JSON.stringify(tune))
+    tune.piano.slice(1).forEach(([pitch], i) => {
+      const [from, beats] = tune.piano[i], far = Math.abs(pitch - from) * bandRules.wider * piano.key - 2 * under
+      if (far > 0) assert.ok(far / roll + roll / pull / 2 < beats * (i < 15 ? beat : faster) + late, `seed ${seed}, note ${i + 2}: ${from} to ${pitch}`)
+    })
+  }
+  assert.ok(tunes.size > 20, tunes.size + ' tunes')
+})
+
+test('the one-car band: near enough perfect for three stars, two for somebody slower, and none for driving on through', () => {
+  const stars = driver => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(seed => play('living', 'task', driver, { seed }).stars)
+  const best = stars({}), slower = stars({ pace: .8 }), careless = stars({ careless: true })
+  assert.ok(best.every(won => won >= 2) && best.filter(won => won === 3).length >= 5 && best.includes(2), 'careful ' + best)
+  assert.ok(slower.every(won => won === 1 || won === 2) && slower.filter(won => won === 2).length >= 6, 'slower ' + slower)
+  assert.ok(careless.every(won => won === 0), 'careless ' + careless)
+})
+
+test('the one-car band: all five places on the keys are on the screen, clear of the clock and the pedals, and the car is at least half as big again as it was', () => {
+  const game = campaignEvent('living', 'task'), { piano } = living.hazards
+  // What the renderer does: src/track-camera.ts, and the camera 70 degrees up.
+  for (const [w, h, clock, pedals, was] of [[390, 664, 84, 496, 17], [390, 844, 84, 666, 17], [844, 390, 12, 274, 23]]) {
+    const { x, y, boundary: { width, height, angle } } = game.rule.camera(h > w), scale = h / Math.max(height, width * h / w)
+    const seen = (px, py) => { const along = (px - x) * Math.cos(angle) + (py - y) * Math.sin(angle), across = (px - x) * Math.sin(angle) - (py - y) * Math.cos(angle), near = 1200 / (1200 - along * Math.cos(cameraPitch)); return [w / 2 + across * near * scale, h / 2 + along * groundScale * near * scale] }
+    const places = game.rule.things().filter(({ kind }) => kind.startsWith('landing'))
+    assert.equal(places.length, 5)
+    for (const place of places) for (const end of [-1, 1]) {
+      const [px, py] = seen(place.x + end * place.size[0] / 2, place.y)
+      assert.ok(px > 0 && px < w && py > clock && py < pedals, `${w}x${h}: ${px | 0}, ${py | 0}`)
+    }
+    const [a, b] = [-19, 19].map(end => seen(piano.x + piano.key * 10 + end, places[0].y)), long = Math.hypot(a[0] - b[0], a[1] - b[1])
+    assert.ok(long > was * 1.5, `${w}x${h}: ${long.toFixed(1)}`)
+  }
 })
 
 test('the photo has a piece for every one there is to save, and one that is not there', () => {
@@ -861,8 +901,8 @@ test('the floor is lava: the loose books of a race are put away, and lie on the 
 })
 
 /** The finale to its end: what was said, the order its stages came in, and whether anything of it was ever nowhere. */
-function lastPart(driver = {}, drives = (game, drive) => drive()) {
-  const game = campaignEvent('garden', 'boss', { seed: 3 }), drive = campaignPilot(game, driver), stages = [], said = []
+function lastPart(driver = {}, drives = (game, drive) => drive(), seed = 3) {
+  const game = campaignEvent('garden', 'boss', { seed }), drive = campaignPilot(game, driver), stages = [], said = []
   let button = false
   for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) {
     game.step(drives(game, drive))
@@ -885,19 +925,21 @@ test('the finale: turning back for Ace or driving on is up to the driver. Both g
   assert.match(back.said, /You came back/)
   assert.match(back.line, /nobody was left behind/)
   for (const left of [on, careless]) {
-    // Not looking out can cost every life, and then there is no ending to tell: runs differ a little from one to the next.
-    if (left === careless && !left.stars && left.ending === undefined) continue
     assert.deepEqual([left.stages, left.ending, left.button], [['Tow', 'Way'], 'left', true])
     assert.match(left.line, /Nine is out.*Button/)
     assert.doesNotMatch(left.said, /You came back/)
   }
   // The choice costs no star, and going back is the longer way. But the road on is the harder one: the mower spits what it has run over
-  // down on it, and whoever does not look out for that pays with lives.
-  assert.ok(back.stars >= 2 && on.stars >= 2)
-  // Where a clod lands depends on where the car is by then, so one run can be lucky: over four, not looking out costs half the stars.
-  const total = driver => [1, 2, 3, 5].reduce((sum, seed) => sum + play('garden', 'boss', driver, { seed }).stars, 0)
-  const looking = total({ onward: true }), blind = total({ careless: true })
-  assert.ok(looking >= 10 && blind <= 6 && blind < looking - 3, `${blind} stars in four without looking, against ${looking}`)
+  // down on it, and whoever does not look out for that pays with lives. Where a clod lands depends on where the car is by then, so on some
+  // seeds (5 and 6) it takes them all, and then there is no ending to tell. A seed always runs the same way, so this is what each one gives.
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9], stars = driver => seeds.map(seed => lastPart(driver, undefined, seed)).map(({ stars, ending }) => stars + (ending ? ' ' + ending : ''))
+  const all = value => seeds.map(() => value)
+  assert.deepEqual(stars({}), all('3'))
+  assert.deepEqual(stars({ onward: true }), all('3 left'))
+  assert.deepEqual(stars({ careless: true }), ['1 left', '1 left', '1 left', '1 left', '0', '0', '1 left', '1 left', '1 left'])
+  // One who drives on at seven tenths of the pace does look out, and is still hit now and then. Going back is as safe at that pace as at any.
+  assert.deepEqual(stars({ pace: .7 }), all('3'))
+  assert.deepEqual(stars({ pace: .7, onward: true }), ['3 left', '3 left', '3 left', '3 left', '2 left', '3 left', '2 left', '3 left', '2 left'])
   assert.ok(back.time > on.time + 3, `${back.time} s against ${on.time}`)
   // The game never says which to do.
   for (const { said, stages } of [back, on]) assert.doesNotMatch(said + stages, /Go back|Turn round|Wrong way|Not without/)
@@ -1085,6 +1127,37 @@ test('the lava takes whoever is on the floor, and a cushion goes down under a ca
   assert.equal(cushion.sunk, 1)
   assert.match(game.rule.hud(), /2 lives/)
   assert.equal(solid.sunk, 0)
+})
+
+test('the lava leaves a car burnt as long as the hob does, or until it is out of it, and only one that it has taken a life from', () => {
+  const hob = lavaRules.black
+  /** Seconds that the car is burnt from the moment it loses a life, standing where `place` puts it before and after that. */
+  const burnt = (before, after) => {
+    const game = campaignEvent('living', 'boss', { seed: 2 }), { car } = game.me, solid = game.rule.lava().pads.find(({ kind }) => kind !== 'cushion')
+    const up = () => Object.assign(car, { x: solid.x, y: solid.y, z: solid.z + 18, vx: 0, vy: 0, vz: 0, phase: 'surface' })
+    let lost = false, steps = 0
+    for (let k = 0; k < 120 * 14; k++) {
+      if (lost ? after : before) up()
+      game.step(idle)
+      const taken = game.run.moments.splice(0).includes('grab')
+      assert.ok(!game.rule.lava().burnt || lost || taken, 'not before it loses a life')
+      lost ||= taken
+      steps += Number(game.rule.lava().burnt)
+    }
+    return { lost, seconds: steps / 120 }
+  }
+  const kept = burnt(true, true), climbed = burnt(false, true), stayed = burnt(false, false)
+  assert.deepEqual(kept, { lost: false, seconds: 0 })
+  assert.ok(climbed.lost && Math.abs(climbed.seconds - hob) < .03, climbed.seconds + ' s')
+  assert.ok(stayed.lost && stayed.seconds > hob + .5 && stayed.seconds < lavaRules.lasts[0] + lavaRules.drains, stayed.seconds + ' s in it')
+  // The hob's own time: a car on it is burnt until it begins to fade.
+  const session = kitchenSession(), { car } = session.state, [, burner] = kitchen.hazards.burners
+  session.hazards.clock.time = Array.from({ length: 120 }, (_, i) => i / 20).find(t => burnerAt(1, t).flame > .9)
+  Object.assign(car, { x: burner.x, y: burner.y + burner.reach - 12, z: burner.z })
+  let steps = 0
+  for (let k = 0; k < 20 && car.phase !== 'crashed'; k++) session.tick(idle)
+  for (; car.wreck?.fade === 1; steps++) session.tick(idle)
+  assert.ok(Math.abs(steps / 120 - hob) < .03, steps / 120 + ' s on the hob')
 })
 
 test('dinner rush sends down plates, bowls and mugs, each lands where its ring was, and only catches a car that is there', () => {

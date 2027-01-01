@@ -1,9 +1,11 @@
 // The Kitchen's task and boss on roads of their own (src/campaign/layouts/kitchen.ts), driven by the game's computer driver. Nobody plays it here.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { aiDriver } from '../server/ai-driver.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
 import { rush } from '../src/campaign/crockery.ts'
+import { eggRadius, eggSize, roofs } from '../src/campaign/egg-shape.ts'
 import { eggs } from '../src/campaign/egg.ts'
 import { campaignEvent } from '../src/campaign/events.ts'
 import { dinnerLap, eggFloor, eggHumps, eggPlank, hobSide, kitchenLayouts, kitchenRoads } from '../src/campaign/layouts/kitchen.ts'
@@ -151,39 +153,89 @@ test('both roads are driven cleanly at a careful pace: no crash, no fall, nothin
   assert.ok(steps / 120 > 45 && steps / 120 < 130)
 })
 
-test('special delivery: carried carefully and briskly the egg arrives whole, slowly it arrives lukewarm, and without care it is scrambled', () => {
+test('special delivery: carried carefully and briskly the egg arrives whole, slowly it arrives lukewarm or not at all, and without care it is scrambled', () => {
   // Nothing in the room is left to chance, so it is the driver's pace that is varied.
-  for (const pace of [1, .97, .94]) {
+  for (const pace of [1, .95, .9]) {
     const { stars, time, crashes, put, game } = play('task', { pace })
     assert.equal(stars, 3, 'pace ' + pace)
     assert.deepEqual([crashes, put], [0, 0])
-    assert.ok(time > 40 && time < eggs.brisk + eggs.served + 1, `${time.toFixed(0)} s`)
+    assert.ok(time > 40 && time < eggs.brisk[0] + eggs.served + .1, `${time.toFixed(0)} s`)
     assert.equal(game.done(), 1)
   }
-  for (const pace of [.7, .67]) assert.equal(play('task', { pace }).stars, 2, 'still whole, and lukewarm, at pace ' + pace)
-  // One who takes no notice of the humps, the rolling pin or the burners.
+  // One who never risks it: still whole, and worth a star and no more; and at half pace it is cold before it gets there.
+  const gentle = play('task', { pace: .65 })
+  assert.deepEqual([gentle.stars, gentle.game.rule.egg().cracks], [1, 0])
+  assert.match(gentle.game.run.result.line, /lukewarm/)
+  for (const pace of [.5, .35]) {
+    const { stars, game } = play('task', { pace })
+    assert.deepEqual([stars, game.rule.egg().cracks, game.rule.clock()], [0, 0, 0], 'pace ' + pace)
+    assert.match(game.run.result.line, /cold/)
+  }
+  // Somebody new, who takes it steadily and knows nothing of the humps or the burners, gets there.
+  assert.ok(play('task', { pace: .65, careless: true }).stars >= 1)
+  // One who takes no notice of them flat out.
   for (const pace of [1, .97, .95]) assert.ok(play('task', { pace, careless: true }).stars <= 1, 'careless at pace ' + pace)
   // And one whose thumb keeps landing on full lock: into the kerbs.
   const clumsy = [1, 2, 3, 4, 5, 6].map(seed => play('task', { seed, clumsy: .6 }).stars)
   assert.ok(clumsy.every(stars => stars <= 1) && clumsy.filter(stars => !stars).length >= 4, 'clumsy: ' + clumsy)
 })
 
-test('the egg is seen on the roof, cracks where it is knocked, and ends in the pan or on the road', () => {
-  const game = campaignEvent('kitchen', 'task', { seed: 1 }), drive = campaignPilot(game, { pace: 1, careless: true }), kinds = [], [, , pan] = kitchen.hazards.burners
-  let far = 0
+test('the egg takes a brush with the kerb, and rocks at it, but not a knock', () => {
+  for (const [material, brush, hit] of [['wood', 190, 210], ['bump', 125, 135], ['landing', 490, 520], ['steel', 390, 410], ['food', 430]]) {
+    const { rule, run } = campaignEvent('kitchen', 'task', { seed: 1 }), cracks = speed => { rule.step([[0, material, speed]]); return rule.egg().cracks }
+    assert.equal(cracks(brush), 0, `${material} at ${brush}`)
+    if (hit) assert.equal(cracks(hit), 1, `${material} at ${hit}`)
+    assert.equal(run.moments.filter(moment => moment === 'grab').length, hit ? 1 : 0)
+  }
+})
+
+test('the egg is seen on the roof, cracks and rocks more where it is knocked, and ends in the pan or broken on the ground', () => {
+  const game = campaignEvent('kitchen', 'task', { seed: 1 }), drive = campaignPilot(game, { pace: 1, careless: true }), cracked = [], rolled = [0, 0, 0], [, , pan] = kitchen.hazards.burners
+  let far = 0, stopped = false, smashed = 0, knocks = 0
   for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) {
     game.step(drive())
-    const [thing] = game.rule.things(), { car } = game.me
-    if (kinds.at(-1) !== thing.kind) kinds.push(thing.kind)
-    if (thing.kind !== 'yolk') { far = Math.max(far, Math.hypot(thing.x - car.x, thing.y - car.y)); assert.ok(thing.z > car.z + 8, 'on the roof') }
+    for (const moment of game.run.moments.splice(0)) { if (moment === 'smash') smashed++; if (moment === 'grab') knocks++ }
+    const egg = game.rule.egg(), { car } = game.me
+    if (cracked.at(-1) !== egg.cracks) cracked.push(egg.cracks)
+    if (egg.state === 'riding') { far = Math.max(far, Math.hypot(egg.along, egg.across)); rolled[egg.cracks] = Math.max(rolled[egg.cracks], Math.abs(egg.roll)); assert.ok(egg.hop >= 0) }
+    else stopped ||= Math.hypot(car.vx, car.vy) < 25
   }
-  assert.deepEqual(kinds, ['egg', 'eggCracked', 'eggCracked2', 'yolk'])
-  assert.ok(far > 3 && far < 12, `it slides about the roof, and stays on it: ${far.toFixed(1)}`)
+  assert.deepEqual([cracked, knocks, smashed], [[0, 1, 2, 3], 3, 1])
+  assert.ok(far > 3 && far < 10, `it slides about the roof, and stays on it: ${far.toFixed(1)}`)
+  assert.ok(rolled[2] > rolled[0], `it rolls further the nearer it is to coming off: ${rolled.map(each => each.toFixed(2))}`)
+  // It goes on without the car, comes down on something, and is looked at while it lies there.
+  const { state, path, after } = game.rule.egg(), [off, land] = [path[0], path.at(-1)], long = (path.length - 1) / 120
+  assert.equal(state, 'broken')
+  assert.ok(land.z < off.z - 8 && Math.hypot(land.x - off.x, land.y - off.y) > 25, 'clear of the car')
+  assert.ok(long > .3 && after - long > 1.5 && stopped)
+  assert.equal(game.rule.threat(), land)
   assert.equal(game.run.result.stars, 0)
   assert.equal(game.rule.marks().length, 0)
   // Delivered, it is thrown into the pan.
-  const whole = play('task').game, [fried] = whole.rule.things()
-  assert.deepEqual([fried.kind, fried.x, fried.y], ['yolk', pan.x, pan.y])
+  const whole = play('task').game.rule.egg()
+  assert.deepEqual([whole.state, whole.cracks, whole.pan.x, whole.pan.y], ['served', 0, pan.x, pan.y])
+})
+
+test('the egg lies on the roof of every car there is to drive', () => {
+  const folder = new URL('../src/assets/garage/', import.meta.url), { long, wide } = eggSize, listed = [...readFileSync(new URL('../src/garage/cars.ts', import.meta.url), 'utf8').matchAll(/\{ id: '(\w+)'/g)].map(([, id]) => id)
+  assert.deepEqual(Object.keys(roofs).sort(), listed.sort())
+  assert.ok(Math.abs(eggRadius(-eggSize.shift) * 2 - wide) < .05 && eggRadius(-long * .4) > eggRadius(long * .4) + .5, 'blunt at one end and pointed at the other')
+  for (const id of listed) {
+    // The model's triangles, in units: 10 to each of its metres, along, up and across.
+    const file = readFileSync(new URL(id === 'coupe' ? 'garage-car.glb' : `garage-car-${id}.glb`, folder)), size = file.readUInt32LE(12), { accessors, bufferViews, meshes } = JSON.parse(file.subarray(20, 20 + size)), start = 28 + size
+    const read = (index, each) => { const { bufferView, byteOffset = 0, count, componentType } = accessors[index], view = bufferViews[bufferView], bytes = componentType === 5123 ? 2 : 4, step = view.byteStride ?? each * bytes, at = start + (view.byteOffset ?? 0) + byteOffset
+      return Array.from({ length: count * each }, (_, i) => { const p = at + Math.floor(i / each) * step + i % each * bytes; return componentType === 5126 ? file.readFloatLE(p) * 10 : bytes === 2 ? file.readUInt16LE(p) : file.readUInt32LE(p) }) }
+    const faces = meshes[0].primitives.flatMap(({ attributes, indices }) => { const at = read(attributes.POSITION, 3), order = read(indices, 1); return Array.from({ length: order.length / 3 }, (_, i) => [0, 1, 2].map(k => at.slice(order[i * 3 + k] * 3, order[i * 3 + k] * 3 + 3))) })
+    const top = (x, z) => faces.reduce((best, [a, b, c]) => {
+      const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]), u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d
+      return u >= 0 && v >= 0 && u + v <= 1 ? Math.max(best, u * a[1] + v * b[1] + (1 - u - v) * c[1]) : best
+    }, -9)
+    // How high it has to be not to go into anything under it.
+    const [along, high] = roofs[id]
+    let rests = -9
+    for (let x = -10; x <= 10; x++) for (const z of [-6.01, -4.01, -2.01, .01, 2.01, 4.01, 6.01]) { const r = eggRadius(x); if (Math.abs(z) < r) rests = Math.max(rests, top(along + x, z) - (wide / 2 - Math.sqrt(r * r - z * z))) }
+    assert.ok(Math.abs(rests - high) < .35, `${id}: it lies at ${high}, and the roof is ${rests.toFixed(2)} high there`)
+  }
 })
 
 test('dinner rush: three courses in most of one lap, a driver who moves over gets through it and one who does not is served', () => {
