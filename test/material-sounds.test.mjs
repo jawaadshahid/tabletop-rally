@@ -39,8 +39,8 @@ function seeded(seed) {
 }
 
 /** How loud each band is in one knock, of what a phone's speaker lets through. */
-function bandPower(name) {
-  const rate = 16000, wave = impact(name, rate), bands = [400, 630, 900, 1250, 1800, 2500, 3600, 5000, 7000], power = []
+function bandPower(name, rate = 16000) {
+  const wave = impact(name, rate), bands = [400, 630, 900, 1250, 1800, 2500, 3600, 5000, 7000], power = []
   for (const hz of bands) {
     let re = 0, im = 0, sum = 0
     // Several pitches in each band, or a single ring between two would be missed.
@@ -55,25 +55,45 @@ function bandPower(name) {
   return power
 }
 
-/** How loud each band is over several knocks, as shares of the whole: one knock's noise is uneven by chance, the material is not. */
-function heardOnPhone(name) {
-  const each = Array.from({ length: 8 }, () => bandPower(name)), power = each[0].map((_, band) => each.reduce((sum, knock) => sum + knock[band], 0))
+/** Each band as its share of the whole. */
+function shares(power) {
   const all = Math.sqrt(power.reduce((sum, p) => sum + p * p, 0))
   return power.map(p => p / all)
+}
+const likeness = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0)
+
+/** How loud each band is over several knocks: one knock's noise is uneven by chance, the material is not. */
+function heardOnPhone(name) {
+  const each = Array.from({ length: 8 }, () => bandPower(name))
+  return shares(each[0].map((_, band) => each.reduce((sum, knock) => sum + knock[band], 0)))
 }
 
 test('each material can be told from the others on a phone, which plays nothing low', t => {
   t.mock.method(Math, 'random', seeded(1))
   const names = ['rubber', 'wood', 'card', 'plastic', 'food', 'steel', 'glass'], heard = names.map(heardOnPhone)
   for (let a = 0; a < names.length; a++) for (let b = a + 1; b < names.length; b++) {
-    const alike = heard[a].reduce((sum, v, i) => sum + v * heard[b][i], 0)
-    // Two with their pitches in one place differ in how long they last or how much of them is noise: rubber and food.
-    if (names[a] === 'rubber' && names[b] === 'food') continue
+    const alike = likeness(heard[a], heard[b])
     assert.ok(alike < .97, names[a] + ' and ' + names[b] + ' are ' + alike.toFixed(3) + ' alike')
   }
   for (const name of Object.keys(materials)) {
     const wave = impact(name, 16000)
     assert.ok(wave.every(v => Number.isFinite(v) && Math.abs(v) <= 1), name)
+  }
+})
+
+// The game makes one knock of each material when a track loads and plays it all visit, so an unlucky one would be heard all visit too.
+test('any one knock of a material can be told from any one knock of another', t => {
+  const random = t.mock.method(Math, 'random')
+  // At a low rate there is less noise to even out by chance, so it is the harder test. 48,000 is what a phone plays.
+  for (const [rate, names, knocks] of [[16000, ['rubber', 'wood', 'card', 'plastic', 'food', 'steel', 'glass'], 12], [48000, ['rubber', 'wood', 'card', 'plastic', 'food'], 6]]) {
+    const heard = names.map((name, n) => Array.from({ length: knocks }, (_, seed) => {
+      random.mock.mockImplementation(seeded(1000 * n + seed))
+      return shares(bandPower(name, rate))
+    }))
+    for (let a = 0; a < names.length; a++) for (let b = a + 1; b < names.length; b++) {
+      const alike = Math.max(...heard[a].flatMap(one => heard[b].map(other => likeness(one, other))))
+      assert.ok(alike < .97, `a knock of ${names[a]} and one of ${names[b]} are ${alike.toFixed(3)} alike at ${rate}`)
+    }
   }
 })
 
