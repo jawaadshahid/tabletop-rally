@@ -268,9 +268,10 @@ async function build() {
     const drawWater = toSun && (await import('./wave-view.ts')).waveView(view.app, 1 / nursery.track.unitsPerMetre, toSun, (x, y) => view.world.support(x, y, 30)?.height)
     const drawLava = here === 'living' ? (await import('./lava-view.ts')).lavaView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
     const drawCrockery = here === 'kitchen' ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => view.world.support(x, y, z)?.height) : undefined
+    const drawEgg = here === 'kitchen' ? (await import('./egg-view.ts')).eggView(view.app, 1 / nursery.track.unitsPerMetre, 'Car 1') : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'beach' ? 'shell' : here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
+    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'beach' ? 'shell' : here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
   }
   const quiet = campaignEvent(here!, 'task')
   // The renderer keeps hold of its world and hazards, so these stand for whichever try is on. `tell` gives them the hazards of a step
@@ -306,7 +307,7 @@ async function build() {
 }
 function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], setCar: (i: number, car: ReturnType<typeof savedCar>) => Promise<void>, kind: 'bubble' | 'star', more: T) {
   carMenu(savedCar(), car => setCar(0, car))
-  return { ...more, app, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawWeights: undefined, drawHoney: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
+  return { ...more, app, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawEgg: undefined, drawWeights: undefined, drawHoney: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
 }
 let built: ReturnType<typeof build> | undefined
 const stage = () => built ??= build().catch(error => { built = undefined; throw error })
@@ -482,7 +483,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   let ready: Awaited<ReturnType<typeof build>>
   try { ready = await stage(); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
-  const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
+  const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again, from }), { run, me } = game
   // The last event's count and rail go with it.
   for (const old of document.querySelectorAll('.tally, .pot-rail')) old.remove()
@@ -567,6 +568,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     drawWater?.(game.rule?.water?.(), now / 1000)
     drawLava?.(game.rule?.lava?.(), now / 1000)
     drawCrockery?.(game.rule?.crockery?.(), now / 1000)
+    drawEgg?.(game.rule?.egg?.(), poses[0]!, savedCar().id)
     drawWeights?.(game.rule?.weights?.())
     drawHoney?.(game.rule?.jars?.())
     drawPickups(game.pickups, now / 1000, run.alarm === 'ringing' && run.phase === 'running' ? bedroom.hazards.phone : undefined)

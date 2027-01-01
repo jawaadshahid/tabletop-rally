@@ -22,6 +22,7 @@ import type { SharedView, Shot } from '../track-camera.ts'
 import { carBand } from './car-band.ts'
 import { dinnerRush } from './crockery.ts'
 import { eggDelivery } from './egg.ts'
+import type { EggNow } from './egg.ts'
 import type { Crockery } from './crockery.ts'
 import { lavaBoss } from './lava-boss.ts'
 import type { Lava, Pad } from './lava-boss.ts'
@@ -57,8 +58,6 @@ export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower
   | 'lane' | 'grid' | 'bed' | 'bedPale' | 'bedSand' | 'kerbRed' | 'kerbWhite' | 'road'
   /** The Beach's own roads (layouts/beach.ts): a board of a duckboard walk and what it lies on, and a boulder. */
   | 'deck' | 'bearer' | 'boulder'
-  /** The Kitchen's egg (egg.ts): on the car's roof, whole and with one crack and two, and broken on the road or fried in the pan. */
-  | 'egg' | 'eggCracked' | 'eggCracked2' | 'yolk'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number]; /** With kind 'road': an event's own road, drawn in one piece (road-view.ts). */ road?: Paving }
 /** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from
@@ -95,6 +94,8 @@ export type Rule = {
   lava?(): Lava
   /** What the Kitchen drops on the road (crockery-view.ts). */
   crockery?(): Crockery
+  /** The Kitchen's egg, on the car's roof and off it (egg-view.ts). */
+  egg?(): EggNow
   /** The weights of the Garage's gym circuit (props-view.ts), and how much faster than usual its treadmill runs, units/s. */
   weights?(): readonly Weight[]
   belt?(): number
