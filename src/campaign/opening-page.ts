@@ -230,8 +230,8 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
       // Seen from behind the car, a push up the screen is straight on.
       hands.apply(controls, end.car, true)
       if (demo) controls = { left: false, right: false, gas: true, brake: false, steering: Math.max(-1, Math.min(1, -end.car.y * .012 - end.car.heading * 2.2)) }
-      finish(controls, delta / 1000, now)
       care(took, true)
+      finish(controls, delta / 1000, now)
       return
     }
     hands.apply(controls, me.car)
@@ -256,8 +256,8 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     follow(view, poses[0] as Parameters<typeof follow>[1], delta, first || me.recovery !== recoveries)
     first = false
     recoveries = me.recovery
-    draw(view, poses, gardenBetween(wasClock, packGarden(game.hazards.clock), part), { mine: 0 })
     care(took)
+    draw(view, poses, gardenBetween(wasClock, packGarden(game.hazards.clock), part), { mine: 0 })
     showPlace(game.cars(), 0)
     const heard = run.heard.splice(0), all = game.cars()
     driveAudio(own, me.car, nine.engine, controls, delta, all.flatMap((car, slot) => slot ? [{ slot, car, engine: cars[slot].engine }] : []),
