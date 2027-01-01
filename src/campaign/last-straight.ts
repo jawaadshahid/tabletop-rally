@@ -27,6 +27,9 @@ export const straight = {
 /** When each thing happens. The first three are s from when the mower comes, with time slowed until Nine may drive; the others from when the last scene begins. */
 export const cuts = { mower: 0, little: 2.1, drive: 4.4, slow: .2 }
 export const acts = { nose: 0, eyes: 3.4, shove: 6, hit: 6.7, thrown: 7.75, safe: 10.5, quiet: 11, over: 14 }
+/** Where the opening leaves it, in s of the last scene: Nine has the line, slows, and looks in its mirror; the picture is white from `white`,
+ *  and it is over at `over`. What it stopped for is not shown there: the story tells that later. */
+export const cutShort = { glance: 1.35, white: 2.75, over: 5.5 }
 /** Nine's spoiler jams in its blade, so the mower gets this many units further and stops; the bigger `dies` the sooner. */
 const jams = 330, dies = 1.9
 
@@ -56,7 +59,8 @@ export function lastScene(from: Stand, front: number, s: number) {
   return { nine, little, mower, /** s since the mower went through the banner. */ broken: s - thrown + Math.log(1 - (finish - strikes) / jams) / dies, /** s since it struck Nine. */ struck: s - thrown, looking: s > eyes + 1.5 && s < shove, resting: s > quiet }
 }
 
-export function lastStraight() {
+/** `until` is when the last scene is over, in s: all of it unless it is cut short. */
+export function lastStraight({ until = acts.over } = {}) {
   const { half, scene } = straight, corner = [-900, -half, 0, 6000, -half, 0, 6000, half, 0, -900, -half, 0, 6000, half, 0, -900, half, 0]
   const world = garageWorld({ surfaces: [{ kind: 'floor', grip: 1, noRecover: false, tris: corner }], colliders: [], loose: [], points: [[0, 0, 0], [5000, 0, 0]], halfWidth: half } as unknown as GarageTrack)
   const car = garageCar(world, 0, 0, 0)
@@ -92,7 +96,7 @@ export function lastStraight() {
       run.ace += 430 * seconds
       if (now.struck > 0 && !run.struck) { run.struck = true; run.moments.push('strike') }
       if (now.broken > 0 && !run.broken) { run.broken = true; run.moments.push('crash') }
-      if (run.s >= acts.over) run.phase = 'done'
+      if (run.s >= until) run.phase = 'done'
       return
     }
     for (carry += seconds * (run.phase === 'cuts' ? cuts.slow : 1); carry >= fixedStep; carry -= fixedStep) {
