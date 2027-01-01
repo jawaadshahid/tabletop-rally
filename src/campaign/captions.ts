@@ -25,7 +25,7 @@ export const captions: Record<StripId, string[]> = {
   'desk/task': ['Scuff finds the tape. Bit by bit, it’s a photo again: Nine, a few steps from winning.', 'Nine has stopped, to push somebody clear. But one corner is gone, and nobody can find it.'],
   'desk/boss': ['And now Ace has woken the cat.', 'It likes yarn. It likes small cars more.'],
   'desk/end': ['The photo proves it: Nine stopped to save somebody. But the corner that shows who is still missing.'],
-  'games/open': ['Domino guards the Games Room, and won’t say why.', '“You don’t want to see what’s on that television.”'],
+  'games/open': ['Domino guards the Games Room, and won’t say why.', '“That television is for games. Don’t ask what else is on it.”'],
   'games/boss': ['Ace has put you on the pool table, and somebody’s found a cue.', 'The white ball is after you. Make it hit the others instead.'],
   'games/end': ['The last ball bounces off the table and on to the remote, and the television comes on.', 'It’s a video of last summer’s final. There’s Nine, and there’s the little car.', 'A little car with a blank door, like yours. It was you. Nine was saving you.'],
   'living/open': ['Teacup has kept the poster up all year. The family misses Nine too.', 'Every day, somebody still looks out at the long grass.'],
