@@ -8,9 +8,10 @@ import { rush } from '../src/campaign/crockery.ts'
 import { eggRadius, eggSize, roofs } from '../src/campaign/egg-shape.ts'
 import { eggs } from '../src/campaign/egg.ts'
 import { campaignEvent } from '../src/campaign/events.ts'
-import { dinnerLap, eggFloor, eggHumps, eggPlank, hobSide, kitchenLayouts, kitchenRoads } from '../src/campaign/layouts/kitchen.ts'
+import { dinnerLap, eggFloor, eggHumps, eggPlank, hobSide, isShortcut, kitchenLayouts, kitchenRoads } from '../src/campaign/layouts/kitchen.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
 import { cameraPitch } from '../src/isometric.ts'
+import { garageWorld } from '../src/garage/garage-physics.ts'
 import { kitchen } from '../src/kitchen/kitchen-course.ts'
 
 const gap = 21.8, race = kitchen.track.points, raceLong = race.length * gap
@@ -106,6 +107,26 @@ test('the Kitchen’s new road and boards are clear of all that stands in the ro
     const apart = Math.hypot(driven[i][0] - driven[j][0], driven[i][1] - driven[j][1])
     // The race's own lap comes nearer to itself than that under the table, between its rows of toys, and dinner's is that lap.
     assert.ok(apart >= (laid === egg ? 2.5 : 1.5) * Math.max(laid.edges[i], laid.edges[j]), `${name}: ${i} and ${j} are ${apart.toFixed(0)} apart`)
+  }
+})
+
+test('nothing is left of the race’s shortcut on either road to drive on, run into or be set off, and the race keeps all of it', () => {
+  const worktop = kitchen.shortcut.path[0][2], { toaster } = kitchen.hazards, all = garageWorld(kitchen.track)
+  // Up the cheese, over the toaster, and out over the floor on the forks.
+  const spots = [[toaster.x, 200], [toaster.x, toaster.y], [-1690, -420]], height = (world, [x, y]) => world.support(x, y, 720)?.height ?? 0
+  for (const [x, y] of spots) assert.ok(isShortcut(x, y))
+  for (const spot of spots) assert.ok(height(all, spot) > worktop + 20, 'the race has it: ' + height(all, spot))
+  const shortcut = ({ name }) => name === 'Cheese' || name === 'Toaster'
+  assert.equal(kitchen.track.colliders.filter(shortcut).length, 19)
+  assert.equal(kitchenRace().garageState().noToaster, undefined)
+  for (const { name, laid, driven } of roads) {
+    const world = garageWorld(laid.track), floor = height(world, spots[2])
+    assert.equal(laid.track.colliders.filter(shortcut).length, 0, name)
+    for (const spot of spots.slice(0, 2)) assert.ok(Math.abs(height(world, spot) - worktop) < 1, `${name}: bare worktop at ${spot}, not ${height(world, spot)}`)
+    assert.ok(floor < worktop + 1, `${name}: no forks, ${floor}`)
+    // The road itself is all still there, the cheese up to the fridge as well.
+    for (const [x, y, z] of driven) assert.ok(!isShortcut(x, y) || Math.abs(z - worktop) < 60, name)
+    assert.equal(kitchenRace(laid).garageState().noToaster, true)
   }
 })
 

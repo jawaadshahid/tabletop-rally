@@ -11,6 +11,19 @@ import type { Thing } from '../rules.ts'
 
 type Spot3 = [x: number, y: number, z: number]
 const { track } = kitchen, race = track.points as Spot3[], lap = race.length, gap = 21.8
+/** Is this place on the race's shortcut, or within `more` units of its edge: the cheese, the toaster, and the forks down to the trolley? */
+export function isShortcut(x: number, y: number, more = 0) {
+  // Its first and last legs are bare worktop, before the cheese and after the forks.
+  const { path, half } = kitchen.shortcut, { toaster } = kitchen.hazards, up = path.slice(1, -1)
+  return Math.abs(x - toaster.x) < toaster.halfX + more && Math.abs(y - toaster.y) < toaster.halfY + more || up.slice(1).some(([bx, by], i) => {
+    const [ax, ay] = up[i], dx = bx - ax, dy = by - ay, q = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+    return Math.hypot(ax + q * dx - x, ay + q * dy - y) < half + more
+  })
+}
+/** The room that both roads are laid in: the race's, without its shortcut. There is nothing of it left to drive on or to run into, and
+ *  nothing is drawn of it (../no-shortcut.ts). */
+const room = { ...track, colliders: track.colliders.filter(({ name }) => name !== 'Cheese' && name !== 'Toaster'),
+  surfaces: track.surfaces.map(group => ({ ...group, tris: group.tris.filter((_, i, all) => { const k = i - i % 9; return ![0, 3, 6].every(c => all[k + c + 2] >= kitchen.shortcut.path[0][2] - .1 && isShortcut(all[k + c], all[k + c + 1], 10)) }) })) }
 const wrapped = (i: number) => ((i % lap) + lap) % lap
 
 /** The race's own road from one of its points to another: with `to` before `from` it is driven against the way the race goes. */
@@ -174,7 +187,7 @@ function eggRun(): Layout & { /** The point of the road beside the frying pan, w
   const board = boardThings(eggPlank, 8), bumps = humps.flatMap(hump => boardThings(hump).things)
   return {
     track: { ...track, points, start: { x: there[0][0], y: there[0][1], z: there[0][2], heading: heading(there, 0) }, gates: [], halfWidth: 60,
-      surfaces: [...track.surfaces, ...[eggPlank, ...humps].map(boardSurface)], colliders: [...track.colliders, ...road.walls, ...board.rails] },
+      surfaces: [...room.surfaces, ...[eggPlank, ...humps].map(boardSurface)], colliders: [...room.colliders, ...road.walls, ...board.rails] },
     edges, things: [...road.things, ...board.things, ...bumps, lineAcross(there, edges, 0), lineAcross(there, edges, ends), lineAcross(there, edges, ends - 1)], ends, plank, fresh: [own[0], own[1]],
     humps: eggHumps.at.map(([x, y]) => there.reduce((best, p, i) => p[2] < 400 && Math.hypot(p[0] - x, p[1] - y) < Math.hypot(there[best][0] - x, there[best][1] - y) ? i : best, own[0])),
   }
@@ -192,7 +205,7 @@ function dinnerRound(): Layout & { /** The point of the road at which dinner is 
   const first = 60, drive = laid([{ points: along(first + lap, first + 1), half: wide(first + lap, first + 1) }], true), points = onBoards(drive.points, climb), { edges } = drive, n = points.length, ends = Math.round(dinnerLap * n)
   const road = paint(points, edges, 0, ends, { bed: i => points[i][2] < 1 && points[(i + 2) % n][2] < 1 }), boards = climb.map(board => boardThings(board, 3))
   return {
-    track: { ...track, points, start: { x: points[0][0], y: points[0][1], z: points[0][2], heading: heading(points, 0) }, gates: [], surfaces: [...track.surfaces, ...climb.map(boardSurface)], colliders: [...track.colliders, ...boards.flatMap(board => board.rails)] },
+    track: { ...track, points, start: { x: points[0][0], y: points[0][1], z: points[0][2], heading: heading(points, 0) }, gates: [], surfaces: [...room.surfaces, ...climb.map(boardSurface)], colliders: [...room.colliders, ...boards.flatMap(board => board.rails)] },
     edges, things: [...road.things, ...boards.flatMap(board => board.things), lineAcross(points, edges, 0), lineAcross(points, edges, ends), lineAcross(points, edges, ends - 1)], ends,
   }
 }

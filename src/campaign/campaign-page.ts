@@ -31,6 +31,7 @@ import type { giantView } from './giant-view.ts'
 import { bedroomBetween, packBedroom } from '../bedroom/bedroom-motion.ts'
 import { bedroomHazards } from '../bedroom/hazards.ts'
 import { nursery, shownAs } from '../nursery/nursery-course.ts'
+import { kitchenLayouts } from './layouts/kitchen.ts'
 import { bubbleMachine } from './layouts/nursery.ts'
 import { officeFollower } from '../office/office-camera.ts'
 import { asSeen } from './square-view.ts'
@@ -268,7 +269,9 @@ async function build() {
     const toSun = here === 'bathroom' ? (await import('../bathroom/bathroom-course.ts')).bathroom.track.toSun : here === 'beach' ? (await import('../beach/beach-course.ts')).beach.track.toSun : undefined
     const drawWater = toSun && (await import('./wave-view.ts')).waveView(view.app, 1 / nursery.track.unitsPerMetre, toSun, (x, y) => view.world.support(x, y, 30)?.height)
     const drawLava = here === 'living' ? (await import('./lava-view.ts')).lavaView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    const drawCrockery = here === 'kitchen' ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => view.world.support(x, y, z)?.height) : undefined
+    // What the pieces land on is the room as the dinner rush has it, with its boards and without the race's shortcut.
+    const dinner = here === 'kitchen' ? garageWorld(kitchenLayouts.boss!(1).track) : undefined
+    const drawCrockery = dinner ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => dinner.support(x, y, z)?.height) : undefined
     const drawEgg = here === 'kitchen' ? (await import('./egg-view.ts')).eggView(view.app, 1 / nursery.track.unitsPerMetre, 'Car 1') : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
@@ -482,7 +485,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   const mine = Symbol(event)
   waiting = mine
   let ready: Awaited<ReturnType<typeof build>>
-  try { ready = await stage(); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant() } catch (error) { return stage.failed(error) }
+  try { ready = await stage(); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant(); await ready.hosted?.prepare(event) } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
   const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again, from }), { run, me } = game
