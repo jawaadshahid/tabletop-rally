@@ -654,7 +654,7 @@ def build():
         for i in range(40):
             q = i / 40 * math.tau
             ring.append((Vector((.000 + .064 * math.cos(q), .068 * math.sin(q), .273 - .007 * math.cos(q))), .0120))
-        band = thinned(melted(ring + [(Vector((.000, 0, .262)), (.060, .064, .014))], .003, 5), 900)
+        band = thinned(melted(ring + [(Vector((.000, 0, .262)), (.062, .066, .014)), (Vector((.022, 0, .258)), (.052, .050, .014)), (Vector((.040, 0, .246)), (.036, .048, .018))], .003, 5), 1100)
         v = np.zeros((len(band.data.vertices), len(ALL)))
         v[:, INDEX["chest"]], v[:, INDEX["neck"]] = .7, .3
         parts.append((band, "suit", lambda p, n: np.tile(np.clip(blue * 1.04, 0, 1), (len(p), 1)), v))
@@ -860,28 +860,36 @@ def modelled():
     chin = np.minimum(chin, w[:, INDEX["head"]])
     w[:, INDEX["jaw"]], w[:, INDEX["head"]] = chin, w[:, INDEX["head"]] - chin
     # Its head is an open shell, and its cut edge would stand off its neck like the rim of a mask: the skin is carried on from that
-    # edge, in to its neck and down it into the sleepsuit, going from the edge's own colour to the neck's.
+    # edge in to its neck and a little way inside it, going from the edge's own colour to the neck's.
+    # First what the collar and the neck will cover is cut away: the cloth's ragged top edge, which would stand up through the collar
+    # in lumps, and the slivers of the model's own neck, which sitting up pulls out of shape.
+    off = np.hypot(rest[:, 0] - .004, rest[:, 1])
+    ragged = cloth[faces].all(1) & ((rest[faces, 2] > .284) & (off[faces] < .082)).any(1)
+    slivers = (~cloth)[faces].all(1) & ((rest[faces, 2] < .312) & (rest[faces, 0] < .058)).all(1)
+    faces = faces[~ragged & ~slivers]
     skin = faces[(~cloth)[faces].all(1)]
     sides = np.concatenate([skin[:, [0, 1]], skin[:, [1, 2]], skin[:, [2, 0]]])
     seen = {}
     for a_, b_ in sides:
         seen[(min(a_, b_), max(a_, b_))] = seen.get((min(a_, b_), max(a_, b_)), 0) + 1
-    rim = [(a_, b_) for a_, b_ in sides if seen[(min(a_, b_), max(a_, b_))] == 1 and rest[a_, 2] < .372 and rest[b_, 2] < .372 and rest[a_, 0] < .028 and rest[b_, 0] < .028]    # round the back and sides: under its chin the neck itself shows
+    rim = [(a_, b_) for a_, b_ in sides if seen[(min(a_, b_), max(a_, b_))] == 1 and rest[a_, 2] < .372 and rest[b_, 2] < .372 and rest[a_, 0] < .058 and rest[b_, 0] < .058]    # round the back and sides: under its chin the neck itself shows
     top, foot = np.array([.026, 0, .356]), np.array([.004, 0, .262])
     # Its neck is the colour of the skin at that edge, not of its hands: the two are one skin.
     edge = np.array(sorted({i for pair in rim for i in pair}))
-    fair = edge[tone[edge, 0] > np.median(tone[edge, 0])] if len(edge) else edge
+    fair = edge[(rest[edge, 0] < .0) & (tone[edge, 2] > .45)] if len(edge) else edge    # the skin below its hair, at the back
+    fair = fair[tone[fair].sum(1) >= np.median(tone[fair].sum(1))] if len(fair) else fair
     nape = np.median(tone[fair], 0) if len(fair) else hands
     more, new_p, new_c, new_w, new_f, rings = {}, [], [], [], [], 5
     def under(i):
         if i not in more:
             more[i] = len(rest) + len(new_p)
             first = max(.292, rest[i, 2] - .022)
-            for t, z, r in ((.5, None, None), (1, first, .047), (1, min(first - .004, .285), .050), (1, .266, .058), (1, .244, .066)):
+            for t, z, r in ((.5, None, None), (1, first, .0475), (1, max(.297, first - .008), .047), (1, max(.296, first - .014), .043), (1, max(.295, first - .018), .034)):    # in to its neck, down it a little, then inside it above its shoulders
                 on = foot + (top - foot) * ((z or first) - foot[2]) / (top[2] - foot[2])
                 out = rest[i] - np.array([on[0], on[1], rest[i, 2]])
                 out[2] = 0
-                to = np.array([on[0], on[1], z or first]) + out / max(1e-9, np.linalg.norm(out)) * (r or .047)
+                wide = r or .045
+                to = np.array([on[0], on[1], z or first]) + out / max(1e-9, np.linalg.norm(out)) * wide
                 q = rest[i] + (to - rest[i]) * t
                 share = np.zeros(len(ALL))
                 up, low = np.clip((q[2] - .290) / .05, 0, 1), np.clip((.283 - q[2]) / .03, 0, 1)
