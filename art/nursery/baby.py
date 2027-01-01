@@ -758,9 +758,14 @@ def mesh_of(points, faces, name):
     return obj
 
 
+# Its skin's picture as it came, and for each skin that wears it (by name) where each corner of each face lies on it and what colour it is
+# painted over it: white where the picture is to show as it is.
+PICTURE, PICTURED = {}, {}
+
+
 def crawling():
-    """baby-body.glb as corners, their colours off its picture, and faces: facing +x, in metres, still crawling. Its face is cut finer,
-    as the colours are kept at corners. The hands it came with are left out: the baby's own have fingers that bend."""
+    """baby-body.glb as corners, their colours off its picture, faces, and where each face's corners lie on that picture: facing +x, in
+    metres, still crawling. The hands it came with are left out: the baby's own have fingers that bend."""
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=BODY)
     obj = next(o for o in set(bpy.data.objects) - before if o.type == "MESH")
@@ -775,17 +780,12 @@ def crawling():
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bm.transform(Matrix.Rotation(math.pi / 2, 4, "Z") @ obj.matrix_world)
-    face = lambda q: q.x > .62 and .08 < q.z < .66 and abs(q.y) < .34
-    detail = lambda q: q.x > .70 and ((.36 < q.z < .56 and .05 < abs(q.y) < .26) or (.14 < q.z < .30 and abs(q.y) < .16))
-    for near in (face, detail):
-        edges = {e for f in bm.faces if near(f.calc_center_median()) for e in f.edges}
-        bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
-        bmesh.ops.triangulate(bm, faces=bm.faces)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
     uv = bm.loops.layers.uv.active
-    where, tone, faces = {}, [], []
+    where, tone, faces, places = {}, [], [], []
     # Corners in one place are one corner, whatever part of the picture they are cut from; the colour is the mean.
     for f in bm.faces:
-        ring = []
+        ring, place = [], []
         for loop in f.loops:
             key = tuple(round(v, 5) for v in loop.vert.co)
             i = where.setdefault(key, len(where))
@@ -795,15 +795,18 @@ def crawling():
             tone[i][0] += picture[min(high - 1, max(0, int(v % 1 * high))), min(wide - 1, max(0, int(u % 1 * wide)))]
             tone[i][1] += 1
             ring.append(i)
+            place.append((u % 1, v % 1))
         if len(set(ring)) == 3:
             faces.append(ring)
+            places.append(place)
     bm.free()
     bpy.data.objects.remove(obj)
     points, tone, faces = np.array(list(where)), np.array([t / c for t, c in tone]), np.array(faces)
     cloth = tone[:, 2] > tone[:, 0] + .02
     hands = ~cloth & (points[:, 2] < -.55) & (points[:, 0] > .3)
-    faces = faces[~hands[faces].any(1)]
-    return points * CRAWL["size"], tone, faces, cloth, tone[hands].mean(0)
+    kept = ~hands[faces].any(1)
+    PICTURE["from"] = picture
+    return points * CRAWL["size"], tone, faces[kept], cloth, tone[hands].mean(0), np.array(places)[kept]
 
 
 def fitted():
@@ -838,7 +841,8 @@ def fitted():
 def modelled():
     """The baby out of baby-body.glb, made to sit as baby-bones.json has it: each corner goes back by what its joints did to it.
     Its sleepsuit and its skin, each with the joints' shares."""
-    points, tone, faces, cloth, hands = crawling()
+    points, tone, faces, cloth, hands, places = crawling()
+    came = tone.copy()                                                  # what the picture itself shows at each corner
     fit, ends = fitted()
     whole = mesh_of(points, faces, "Crawling")
     w = np.zeros((len(points), len(ALL)))
@@ -935,7 +939,8 @@ def modelled():
     rest[waist, :2] = np.array([.013, 0]) + (rest[waist, :2] - np.array([.013, 0])) * (1 - .16 * np.clip((.085 - rest[waist, 2]) / .04, 0, 1))[:, None]
     rise = cloth & (off < .100) & (rest[:, 2] > .270)                 # what is left of the cloth's top edge lies flat, under its yoke
     rest[rise, 2] = .270 + (rest[rise, 2] - .270) * .25
-    faces = faces[~ragged & ~slivers & ~(legs[faces] > .2).any(1) & ~(cloth[faces].all(1) & ((rest[faces, 2] < .030) & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5)[faces]).any(1))]    # and its seat
+    stays = ~ragged & ~slivers & ~(legs[faces] > .2).any(1) & ~(cloth[faces].all(1) & ((rest[faces, 2] < .030) & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5)[faces]).any(1))    # and its seat
+    faces, places = faces[stays], places[stays]
     # The cloth's own edge is brought in to its neck, as a neckline lower under its chin, and the cloth behind it evened out to follow.
     suit = faces[cloth[faces].all(1)]
     ends = np.concatenate([suit[:, [0, 1]], suit[:, [1, 2]], suit[:, [2, 0]]])
@@ -1011,6 +1016,8 @@ def modelled():
     if new_p:
         rest, tone, w = np.concatenate([rest, new_p]), np.concatenate([tone, new_c]), np.concatenate([w, new_w])
         cloth, faces = np.concatenate([cloth, np.zeros(len(new_p), bool)]), np.concatenate([faces, new_f])
+        came = np.concatenate([came, np.full((len(new_p), 3), np.nan)])    # new skin has no place on the picture: it is painted
+        places = np.concatenate([places, np.zeros((len(new_f), 3, 2))])
         # The cut edge is ragged; it and the skin either side of it are evened out, so that no crack shows where they meet.
         soft = np.zeros(len(rest), bool)
         soft[edge] = True
@@ -1044,9 +1051,18 @@ def modelled():
     tone = tone + (hair - tone) * under
     parts = []
     for look, mine in (("suit", cloth), ("skin", ~cloth)):
-        keep = faces[mine[faces].all(1)]                                # a face between cloth and skin is neither: it only stretches
+        kept = mine[faces].all(1)                                       # a face between cloth and skin is neither: it only stretches
+        keep = faces[kept]
         used, back = np.unique(keep, return_inverse=True)
         obj, colours = mesh_of(rest[used], back.reshape(-1, 3), "Baby " + look), tone[used]
+        if look == "skin":
+            # A face shows the picture where none of its corners has been given another colour: its face, ears and scalp. The rest is
+            # painted by corner as before: the hair brought down its nape, and the skin carried on in to its neck.
+            with np.errstate(invalid="ignore"):
+                own = ~(np.abs(tone - came).max(1) < .03)
+            painted = own[keep].any(1)
+            PICTURED[obj.name] = (np.where(painted[:, None, None], -1, places[kept]).reshape(-1, 2), np.where(painted[:, None, None], tone[keep], 1).reshape(-1, 3))
+            print("PICTURE shows on", int((~painted).sum()), "of", len(keep), "faces")
         colours = np.clip(colours * 1.25, 0, 1) if look == "suit" else colours    # its knitting darkens the cloth
         parts.append((obj, look, (lambda c: lambda p, n: c)(colours), w[used]))
     return parts, hands, np.median(tone[cloth], 0) * 1.25, hair, nape
@@ -1107,6 +1123,32 @@ def linear(c):
     return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 
 
+def pictured(places, path, most=2048):
+    """Writes the part of its skin's picture that is worn, with a white band along the top for skin that is only painted, and gives
+    back what takes a place on the picture as it came (or -1, -1 for nowhere) to its place on this one."""
+    picture = PICTURE["from"]
+    high, wide = picture.shape[:2]
+    on = np.concatenate(places)
+    on = on[on[:, 0] >= 0]
+    x0, y0 = np.maximum(0, np.floor(on.min(0) * (wide, high)).astype(int) - 8)
+    x1, y1 = np.minimum((wide, high), np.ceil(on.max(0) * (wide, high)).astype(int) + 8)
+    by = max(1, -(-max(x1 - x0, y1 - y0) // most))
+    x1, y1 = x0 + (x1 - x0) // by * by, y0 + (y1 - y0) // by * by
+    small = picture[y0:y1, x0:x1].reshape((y1 - y0) // by, by, (x1 - x0) // by, by, 3).mean((1, 3))
+    band = 16
+    whole = np.concatenate([small, np.ones((band, small.shape[1], 3))])           # rows go upward, as the picture's do
+    image = bpy.data.images.new("Baby skin", whole.shape[1], whole.shape[0], alpha=False)
+    image.pixels.foreach_set(np.concatenate([whole, np.ones(whole.shape[:2] + (1,))], 2).astype(np.float32).ravel())
+    image.filepath_raw, image.file_format = path, "WEBP"
+    image.save()
+    print("PICTURE", whole.shape[1], "x", whole.shape[0], "from", x1 - x0, "x", y1 - y0, os.path.getsize(path), "bytes")
+    def cut(uv):
+        there = uv[:, :1] >= 0
+        at = (uv * (wide, high) - (x0, y0)) / by / (whole.shape[1], whole.shape[0])
+        return np.where(there, at, (.5, 1 - band / 2 / whole.shape[0]))
+    return cut
+
+
 def save(path):
     """What the game reads: for each look, corners in whole numbers. See nursery-baby in baby-rig.ts for the order."""
     parts = build()
@@ -1153,8 +1195,21 @@ def save(path):
                 round_ = total / np.maximum(1e-9, np.linalg.norm(total, axis=1))[:, None]
             n = n + (round_ - n) * soft[:, None]
             n = n / np.maximum(1e-9, np.linalg.norm(n, axis=1))[:, None]
+        if look == "skin":
+            uv -= 1                                                     # nowhere on the picture: it is painted
+        if obj.name in PICTURED:
+            place, paint_ = PICTURED[obj.name]
+            order_ = np.empty(len(mesh.loop_triangles) * 3, int)
+            mesh.loop_triangles.foreach_get("loops", order_)
+            place, paint_ = place[order_], paint_[order_]
+            shown = np.clip(paint_ * warm[tri], 0, 1)
+            keys, tri = np.unique(np.concatenate([tri[:, None], np.round(place * 8192), np.round(shown * 255)], 1).astype(np.int64), axis=0, return_inverse=True)
+            tri = tri.ravel()
+            corner = keys[:, 0]
+            p, n, w, colour, uv = p[corner], n[corner], w[corner], keys[:, 3:] / 255, keys[:, 1:3] / 8192
         looks.setdefault(look, []).append((p, n, colour, w, tri, uv))
     head_, blob = [], b""
+    cut = pictured([uv for list_ in looks.get("skin", []) for uv in [list_[5]]], os.path.splitext(path)[0] + ".webp") if PICTURE else None
     for look, list_ in looks.items():
         base, P, N, C, W, T, UV = 0, [], [], [], [], [], []
         for p, n, c, w, t, uv in list_:
@@ -1169,7 +1224,7 @@ def save(path):
         order = np.where(four > 0, order, 0)
         lo, size = P.min(0), (P.max(0) - P.min(0)).max()
         assert len(P) < 65536
-        chunks = [np.round((P - lo) / size * 65535).astype("<u2").tobytes(), np.round(N * 127).astype("i1").tobytes(), np.round(C * 255).astype("u1").tobytes(), order.astype("u1").tobytes(), four.astype("u1").tobytes(), *([np.round(np.concatenate(UV) * 2048).astype("<i2").tobytes()] if look == "suit" else []), T.astype("<u2").tobytes()]
+        chunks = [np.round((P - lo) / size * 65535).astype("<u2").tobytes(), np.round(N * 127).astype("i1").tobytes(), np.round(C * 255).astype("u1").tobytes(), order.astype("u1").tobytes(), four.astype("u1").tobytes(), *([np.round(np.concatenate(UV) * 2048).astype("<i2").tobytes()] if look == "suit" else [np.round(cut(np.concatenate(UV)) * 32767).astype("<i2").tobytes()] if look == "skin" and cut else []), T.astype("<u2").tobytes()]
         head_.append({"look": look, "corners": len(P), "indices": len(T), "low": [round(float(v), 6) for v in lo], "size": round(float(size), 6)})
         for c in chunks:
             blob += c + b"\0" * (-len(c) % 4)
