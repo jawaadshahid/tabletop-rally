@@ -19,7 +19,7 @@ import { den, feed } from '../src/campaign/layouts.ts'
 import { onPaper, paper, paperLength, paperTurn } from '../src/campaign/paper-feed.ts'
 import { furGap } from '../src/office/cat.ts'
 import { tune } from '../src/campaign/car-band.ts'
-import { rink } from '../src/campaign/hockey.ts'
+import { hockeyRules, rink } from '../src/campaign/hockey.ts'
 import { invaderRules, invaders, waves } from '../src/campaign/arcade/invaders.ts'
 import { racer, racerRules } from '../src/campaign/arcade/racer.ts'
 import { field, middle } from '../src/campaign/arcade/screen.ts'
@@ -559,6 +559,42 @@ test('the Games Room task: an opening, both games on the television whichever is
   assert.ok(!hurried.rule.intro())
 })
 
+test('on the air hockey table the car is soon at speed both ways, far quicker back than on a road, skids a little and keeps to its own half', () => {
+  const game = campaignEvent('games', 'task', { seed: 1, again: true, from: { mine: 0, theirs: 0 } }), { car } = game.me, { rule } = game, { speed, back } = hockeyRules.car
+  const ahead = () => car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
+  const until = (most, done, controls) => { for (let k = 1; k <= most; k++) { game.step(controls); if (done()) return k / 120 } assert.fail('not within ' + most + ' steps') }
+  const turn = { ...idle, steering: 1 }, gas = { ...idle, gas: true }, reverse = { ...idle, brake: true }
+  until(10 * 120, () => rule.clock() < hockeyRules.clock, idle)
+  // Across the table, where there is room.
+  until(120, () => car.heading > 1.5, turn)
+  assert.ok(until(120, () => ahead() > speed * .7, gas) < .6, 'soon away')
+  assert.ok(until(120, () => ahead() < -back * .8, reverse) < .6, 'and soon going back again')
+  let slid = 0
+  for (let k = 0; k < 600; k++) {
+    game.step({ ...(k % 200 < 140 ? gas : reverse), steering: k % 90 < 45 ? 1 : -1 })
+    slid = Math.max(slid, Math.abs(car.vy * Math.cos(car.heading) - car.vx * Math.sin(car.heading)))
+    assert.ok(car.x - rink.x < 0 && car.x - rink.x >= -rink.long && Math.abs(car.y - rink.y) <= rink.wide && Math.hypot(car.vx, car.vy) < speed + 60)
+  }
+  assert.ok(slid > 30 && slid < 250, 'slid at ' + slid)
+})
+
+test('on the air hockey table the puck leaves the car as fast as it was hit: gently from a gentle touch', () => {
+  const hit = top => {
+    const { rule, me: { car }, step } = campaignEvent('games', 'task', { seed: 1, again: true, from: { mine: 0, theirs: 0 } })
+    for (let k = 0, before = rule.goal(); k < 30 * 120; k++) {
+      const off = Math.atan2(before.y - car.y, before.x - car.x) - car.heading, pace = Math.hypot(car.vx, car.vy)
+      step({ ...idle, gas: pace < top, steering: Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(off), Math.cos(off)))) })
+      const now = rule.goal(), fast = Math.hypot(now.x - before.x, now.y - before.y) * 120
+      if (fast > 20 && rule.clock() < hockeyRules.clock) { step(idle); const next = rule.goal(); return { pace, fast: Math.hypot(next.x - now.x, next.y - now.y) * 120 } }
+      before = now
+    }
+    assert.fail('never reached it')
+  }
+  const shots = [50, 120, 240].map(hit)
+  for (const { pace, fast } of shots) assert.ok(fast > pace && fast < pace * (hockeyRules.spring + .2), `${fast} from ${pace}`)
+  assert.ok(shots[2].fast > shots[0].fast * 3)
+})
+
 test('a table seen square on: up the screen is towards the far end when held upright and to the right when held sideways, for the stick as well', () => {
   const table = { x: 0, y: 0, z: 0, long: 300, wide: 190 }, off = angle => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)))
   for (const [upright, push] of [[true, [0, -1]], [false, [1, 0]]]) {
@@ -929,7 +965,8 @@ test('whoever loses is told how far they got, and is back in after a shorter cou
 test('the words match the rules: doors name the boss as its card does, and air hockey says what the clock is for', () => {
   const page = read('../src/campaign/campaign-page.ts'), hockey = read('../src/campaign/hockey.ts')
   for (const room of [...rooms, ...trips]) assert.ok(page.includes(`boss: { name: '${room.boss}'`), room.name + ': ' + room.boss)
-  assert.match(page, /first to three goals, or ahead when the clock runs out/)
+  assert.match(page, /first to five goals, or ahead when the clock runs out/)
+  assert.equal(hockeyRules.goals, 5)
   assert.match(hockey, /or ahead when time is up/)
   assert.match(hockey, /Next goal wins/)
   // Things to collect are counted against all there are, with what is needed beside it until that is done.

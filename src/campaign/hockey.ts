@@ -14,22 +14,25 @@ const table_ = games.hazards.puck, side = games.track.colliders.find(({ name }) 
 /** The table, from its middle: `long` to the ends that shut, `wide` to the sides. */
 export const rink = { x: table_.x, y: table_.y, z: table_.z, long: 292, wide: Math.abs(side.y - table_.y) - side.halfY, goal: 104, puck: table_.radius * matchPuck }
 export const hockeyRules = {
-  goals: 3, clock: 90,
+  goals: 5, clock: 90,
   /** The puck: units/s it can go, how much of its speed it keeps off a side, and loses each second. */
-  fastest: 620, bounce: .9, slows: .08,
+  fastest: 1000, bounce: .92, slows: .06,
   /** Domino: units/s, units/s², how far off its aim is, and how long it stands still after a goal. */
-  domino: { speed: 112, quick: 300, aim: 50, waits: 1.3, spring: 1.45 },
+  domino: { speed: 168, quick: 900, aim: 50, waits: .8 },
   /** s that the puck may stay in one half. */
-  keeps: 5,
-  /** The car: the most it does here, how much the air helps it round, in radians/s, and how hard it hits. */
-  car: 300, spin: 3.6, spring: 1.8, help: { least: 400, bend: .85 },
+  keeps: 3.5,
+  /** The car skids a little, as it does on the road, but the air helps it along: units/s forwards and back, what is added to the pull of its
+   *  engine and to its reverse, in units/s², and how much it is helped round, in radians/s. */
+  car: { speed: 340, back: 270, pull: 350, reverse: 1100, spin: 3.6 },
+  /** How fast the puck leaves a car, Domino's as well, against how fast the two met, and how far a hit that goes forwards is bent towards the goal. */
+  spring: 1.7, bend: .85,
   /** Stars: one for winning, one for both of the games on the television, and one for letting in no more than this. */
-  lets: 1,
+  lets: 2,
 }
 const between = (value: number, least: number, most: number) => Math.max(least, Math.min(most, value))
 const caughtFor = 2, dropFor = 1.6, home = -190
 
-type Body = { x: number; y: number; vx: number; vy: number; heading: number }
+type Body = { x: number; y: number; vx: number; vy: number; heading: number; /** radians/s */ turning?: number }
 /** A car, or Domino, against the puck: it is pushed out of the way and takes the knock. All from the middle of the table. */
 function strike(puck: { x: number; y: number; vx: number; vy: number }, by: Body, spring: number) {
   const cos = Math.cos(by.heading), sin = Math.sin(by.heading), dx = puck.x - by.x, dy = puck.y - by.y, u = dx * cos + dy * sin, v = dy * cos - dx * sin
@@ -38,7 +41,9 @@ function strike(puck: { x: number; y: number; vx: number; vy: number }, by: Body
   const nx = gap ? (offU * cos - offV * sin) / gap : Math.sign(dx) || 1, ny = gap ? (offU * sin + offV * cos) / gap : 0
   puck.x += nx * (rink.puck - gap)
   puck.y += ny * (rink.puck - gap)
-  const knock = (by.vx - puck.vx) * nx + (by.vy - puck.vy) * ny
+  // A car that is turning flicks it with its nose or its tail.
+  const turning = by.turning ?? 0, hitX = dx - nx * gap, hitY = dy - ny * gap
+  const knock = (by.vx - turning * hitY - puck.vx) * nx + (by.vy + turning * hitX - puck.vy) * ny
   if (knock <= 0) return 0
   puck.vx += nx * knock * spring
   puck.vy += ny * knock * spring
@@ -49,15 +54,17 @@ function strike(puck: { x: number; y: number; vx: number; vy: number }, by: Body
 export function hockeyAfter(table: Table, first: ReturnType<typeof arcade>): Rule {
   const me = table.race.driver(0), next = random(table.seed + 5), air = table.air!, { domino } = hockeyRules
   let stage: 'first' | 'caught' | 'drop' | 'play' | 'over' = 'first', since = 0, left = hockeyRules.clock, brought: Score = { mine: 0, theirs: 0 }, mine = 0, theirs = 0, waits = 0, aim = 0, still = 0, kept = 0, keeper = 0, asked: Controls | undefined
+  let turning = 0, faced = 0
   const puck = { x: 0, y: 0, vx: 0, vy: 0 }, foe: Body = { x: 200, y: 0, vx: 0, vy: 0, heading: Math.PI }
   const turn = (to: typeof stage) => { stage = to; since = 0 }
   const show = () => { air.puck = { x: rink.x + puck.x, y: rink.y + puck.y } }
   /** Whoever let the last one in has it next. */
   function serve(to: 1 | -1) { Object.assign(puck, { x: to * 78, y: (next() - .5) * 90, vx: 0, vy: 0 }); waits = domino.waits; still = 0; aim = (next() - .5) * 2 * domino.aim }
-  const player = (): Body => ({ x: me.car.x - rink.x, y: me.car.y - rink.y, vx: me.car.vx, vy: me.car.vy, heading: me.car.heading })
+  const player = (): Body => ({ x: me.car.x - rink.x, y: me.car.y - rink.y, vx: me.car.vx, vy: me.car.vy, heading: me.car.heading, turning })
   function put(z: number) {
     clearDrift(me.car)
     Object.assign(me.car, { x: rink.x + home, y: rink.y, z, vx: 0, vy: 0, heading: 0, pitch: 0, roll: 0 })
+    turning = faced = 0
   }
 
   function playDomino() {
@@ -107,12 +114,23 @@ export function hockeyAfter(table: Table, first: ReturnType<typeof arcade>): Rul
     if (over) turn('over'); else serve(ours ? 1 : -1)
   }
 
-  /** A car is a clumsy thing to aim with: a hit that goes forwards is quick enough, and bends towards the goal. */
+  /** A car is a clumsy thing to aim with: a hit that goes forwards bends towards the goal. How fast it goes is the driver's own doing. */
   function help() {
     if (puck.vx < 30) return
-    const { least, bend } = hockeyRules.help, way = Math.atan2(puck.vy, puck.vx), goal = Math.atan2(-puck.y, rink.long - puck.x), to = way + (goal - way) * bend, fast = Math.max(least, Math.hypot(puck.vx, puck.vy))
+    const way = Math.atan2(puck.vy, puck.vx), goal = Math.atan2(-puck.y, rink.long - puck.x), to = way + (goal - way) * hockeyRules.bend, fast = Math.hypot(puck.vx, puck.vy)
     puck.vx = Math.cos(to) * fast
     puck.vy = Math.sin(to) * fast
+  }
+
+  const forward = () => me.car.vx * Math.cos(me.car.heading) + me.car.vy * Math.sin(me.car.heading)
+  /** What the air adds to a step of the car's own. Its reverse is for getting out of a corner, and far too slow for a goalkeeper. */
+  function push({ gas, brake, left, right, steering }: Controls) {
+    const { car } = me, { speed, back, pull, reverse, spin } = hockeyRules.car, now = forward(), cos = Math.cos(car.heading), sin = Math.sin(car.heading)
+    const more = gas ? between(speed - now, 0, (now < 0 ? reverse : pull) * fixedStep) : brake ? -between(now + back, 0, reverse * fixedStep) : 0
+    car.vx += cos * more
+    car.vy += sin * more
+    // Backwards the wheel works the other way round (drive-stick.ts).
+    car.heading += (steering ?? Number(right) - Number(left)) * spin * fixedStep * (now < -12 ? -1 : 1)
   }
 
   /** The car stays on its own half, whatever the ends and the line are made of. */
@@ -137,7 +155,8 @@ export function hockeyAfter(table: Table, first: ReturnType<typeof arcade>): Rul
       asked = controls
       if (stage === 'first') return first.before!(controls)
       if (stage !== 'play') return nothing
-      return { ...controls, boost: false, gas: controls.gas && Math.hypot(me.car.vx, me.car.vy) < hockeyRules.car }
+      // The road's reverse would hold it back: once it has stopped, `push` does all of it.
+      return { ...controls, boost: false, gas: controls.gas && forward() < hockeyRules.car.speed, brake: controls.brake && (controls.gas || forward() > 0) }
     },
     step(hits) {
       since += fixedStep
@@ -174,13 +193,14 @@ export function hockeyAfter(table: Table, first: ReturnType<typeof arcade>): Rul
         // Level at the whistle: it goes on until somebody scores.
         if (had && !left && mine === theirs) { table.moment('warn'); table.say('Time! Next goal wins.', 2.6) }
         waits -= fixedStep
-        const { car } = me, steer = asked?.steering ?? (asked?.right ? 1 : 0) - (asked?.left ? 1 : 0)
-        car.heading += steer * hockeyRules.spin * fixedStep * (asked?.brake && !asked.gas ? -1 : 1)
+        push(asked ?? nothing)
         hold()
+        turning = (me.car.heading - faced) / fixedStep
+        faced = me.car.heading
         playDomino()
         const knock = strike(puck, player(), hockeyRules.spring)
         if (knock > 25) { table.moment(knock > 130 ? 'puckHard' : 'puck'); help() }
-        if (strike(puck, foe, domino.spring) > 25) { table.moment('puck'); aim = (next() - .5) * 2 * domino.aim }
+        if (strike(puck, foe, hockeyRules.spring) > 25) { table.moment('puck'); aim = (next() - .5) * 2 * domino.aim }
         slide()
         if (!left && mine !== theirs && (stage as string) === 'play') turn('over')
       } else hold()
@@ -216,8 +236,7 @@ export function hockeyAfter(table: Table, first: ReturnType<typeof arcade>): Rul
         : { x: Math.max(-rink.long + 24, ahead.x - 90), y: behind < 20 && Math.abs(dy) < 50 ? ahead.y + (ahead.y > 0 ? -62 : 62) : between(ahead.y - Math.sin(line) * 90, -120, 120) }
       const far = Math.hypot(to.x - car.x, to.y - car.y), wish = !ours && far < 36 ? 0 : Math.atan2(to.y - car.y, to.x - car.x), off = Math.atan2(Math.sin(wish - car.heading), Math.cos(wish - car.heading))
       if (!ours && far < 36) return { left: false, right: false, gas: false, brake: false, steering: between(off * 2, -1, 1) }
-      const back = Math.abs(off) > 1.75, bend = back ? Math.atan2(Math.sin(off + Math.PI), Math.cos(off + Math.PI)) : off
-      return { left: false, right: false, gas: !back && (Math.abs(off) < .9 || Math.hypot(car.vx, car.vy) < 90), brake: back, steering: between(bend * 2.4, -1, 1) * (back ? -1 : 1) }
+      return { left: false, right: false, gas: Math.abs(off) < .9, brake: false, steering: between(off * 2.4, -1, 1) }
     } },
   }
 }
