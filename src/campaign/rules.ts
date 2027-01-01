@@ -598,7 +598,7 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
   /** Button, by the road, on his way to Ace and then out with him. */
   let button = 0, fetched = false
   // Whoever drives on has the harder road out: no push, no boost, and the mower throws clods of turf down on the road ahead. Each one that lands on the car costs a life.
-  const spat = dropper(table, { every: 1.05, from: .4, kind: 'clod' }, () => { life.lost++; table.moment('grab') })
+  const spat = dropper(table, { every: .9, from: .4, kind: 'clod' }, () => { life.lost++; table.moment('grab') })
   const nine = () => hooked ? behind(74) : parked
   /** It has stopped there since the gravel, and is not in a hurry. */
   const held = () => helped === crew.length && stage === 'tow'

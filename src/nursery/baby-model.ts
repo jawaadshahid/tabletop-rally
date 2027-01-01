@@ -20,13 +20,15 @@ function read(file: ArrayBuffer) {
   return heading.looks.map(look => {
     const n = look.corners, whole = next(Uint16Array, n * 3), faces = next(Int8Array, n * 3), tint = next(Uint8Array, n * 3), joints = next(Uint8Array, n * 4), shares = next(Uint8Array, n * 4)
     const laid = look.look !== 'eye' ? next(Int16Array, n * 2) : undefined, order = next(Uint16Array, look.indices), fine = look.look === 'suit' ? 2048 : 32767
+    // Where hair grows its skin does not shine: the fourth of each corner's colours is how much it may.
+    const dull = look.look === 'skin' ? next(Uint8Array, n) : undefined
     const positions = new Float32Array(n * 3), normals = new Float32Array(n * 3), colours = new Uint8Array(n * 4), uvs = new Float32Array(n * 2)
     for (let i = 0; i < n; i++) {
       const [x, y, z] = [0, 1, 2].map(k => whole[i * 3 + k] / 65535 * look.size + look.low[k])
       // The engine's up is y, and its z comes towards the player.
       positions.set([x, z, -y], i * 3)
       normals.set([faces[i * 3] / 127, faces[i * 3 + 2] / 127, -faces[i * 3 + 1] / 127], i * 3)
-      colours.set([tint[i * 3], tint[i * 3 + 1], tint[i * 3 + 2], 255], i * 4)
+      colours.set([tint[i * 3], tint[i * 3 + 1], tint[i * 3 + 2], dull ? 255 - dull[i] : 255], i * 4)
       // The picture is stored from its top row down, and the file counts up it from the bottom.
       if (laid) uvs.set(look.look === 'suit' ? [laid[i * 2] / fine, laid[i * 2 + 1] / fine] : [laid[i * 2] / fine, 1 - laid[i * 2 + 1] / fine], i * 2)
     }
@@ -52,7 +54,7 @@ export function babyModel(app: Application, file: ArrayBuffer, painted: ImageBit
       if (knit) { m.diffuseMap = knit.diffuseMap; m.normalMap = knit.normalMap; m.bumpiness = .8 }
     } else if (look === 'skin') {
       // Skin lets a little light through: it is never quite dark, and warm where it is.
-      Object.assign(m, { gloss: .46, useSheen: true, sheen: new Color(.20, .11, .08), sheenGloss: .35, emissive: new Color(.030, .012, .008), cull: CULLFACE_NONE, diffuseMap: picture })
+      Object.assign(m, { gloss: .46, useSheen: true, sheen: new Color(.20, .11, .08), sheenGloss: .35, emissive: new Color(.030, .012, .008), cull: CULLFACE_NONE, diffuseMap: picture, glossVertexColor: true, glossVertexColorChannel: 'a', sheenVertexColor: true, sheenVertexColorChannel: 'aaa' })
     } else m.gloss = .93
     m.update()
     return m
