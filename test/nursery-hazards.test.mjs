@@ -4,6 +4,7 @@ import test from 'node:test'
 import { cameraPitch } from '../src/isometric.ts'
 import { trackRace } from '../server/garage-race.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
+import { awakeBaby } from '../src/campaign/awake-baby.ts'
 import { ballPit, inPocket } from '../src/nursery/balls.ts'
 import { babyLife, calm, crawlSpeed, eachGo, go, handAt, inDanger, lieDown, lullabyAgain, lullabyAt, shoulder } from '../src/nursery/baby.ts'
 import { armReach, babyRig, boneNames, fore, shin, thigh, upper } from '../src/nursery/baby-rig.ts'
@@ -253,6 +254,27 @@ test('the hand is where the race says it is, whenever it can take a car', () => 
     const t = act.from + lieDown + k * eachGo + s, hand = handAt(spec.baby, life, t), side = act.arm === 1 ? 'R' : 'L', { at } = rig.at(t), [a, b] = ['hand', 'fingers'].map(n => at[boneNames.indexOf(n + side)])
     const mid = a.map((v, i) => (v + b[i]) / 2), off = Math.hypot(mid[0] - hand.x / metre, -mid[1] - hand.y / metre, mid[2] - hand.z / metre)
     assert.ok(off < .035, `${hand.spot.side}: ${off.toFixed(3)} m off`)
+  }
+})
+
+test('only the arm that reaches goes out between the bars: the rest of the baby stays inside them', () => {
+  // How far its skin is from the middle of each joint, near enough, and how far inside the pen's edge the near side of the bars is.
+  const thick = { hips: .100, chest: .100, head: .092, shinL: .045, shinR: .045, footL: .038, footR: .038, foreArmL: .040, foreArmR: .040, handL: .026, handR: .026 }, bars = 10.8 / metre, { pen } = spec.baby
+  // Joints are not skin: what is drawn round them was within 3 mm of the bars when this was written, all but the shoulder behind the arm.
+  const close = .005
+  // The campaign's baby goes round the crib after the car, and sits down right by the bars.
+  let now = 0
+  const sides = ['back', 'end', 'front'], hear = awakeBaby(spec.baby, () => ({ side: sides[Math.floor(now / 14) % 3], eta: 14 - now % 14 }))([]), awake = { actAt: time => hear.actAt(now = time) }
+  for (const [who, day] of [...[1, 2, 3, 4].map(seed => ['seed ' + seed, babyLife(spec.baby, seed)]), ['awake', awake]]) {
+    const rig = babyRig(spec.baby, day)
+    for (let t = 0; t < (day === awake ? 150 : 300); t += .05) {
+      const { at } = rig.at(t, { x: 400 * Math.sin(t / 3), y: -500, z: 60 }), { act } = day.actAt(t), arm = act.kind === 'reach' ? act.arm === 1 ? 'R' : 'L' : ''
+      for (const [name, r] of Object.entries(thick)) {
+        if (arm && /Arm|hand/.test(name) && name.endsWith(arm)) continue
+        const [x, y] = at[boneNames.indexOf(name)], past = bars + r + Math.max(x - pen.x1 / metre, pen.y0 / metre + y, -y - pen.y1 / metre)
+        assert.ok(past < close, `${who}, ${name} at ${t.toFixed(2)}: ${(past * 1000).toFixed(0)} mm into the bars while it ${act.kind}s`)
+      }
+    }
   }
 })
 
