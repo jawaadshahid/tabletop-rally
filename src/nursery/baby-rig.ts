@@ -98,7 +98,11 @@ function jointsOf(pose: Pose, gaze: [number, number], floor: number): Joints {
     const along = (upper ** 2 - fore ** 2 + d * d) / (2 * d), off = Math.sqrt(Math.max(0, upper ** 2 - along ** 2)), square = unit(sub(arm.elbow, aim.map(v => v * dot(arm.elbow, aim)) as V))
     const bend = add(add(shoulder, aim, along), square, off), wrist = add(shoulder, aim, d)
     turn[index.get('upperArm' + side)!] = frames(way('upperArm' + side), elbow, sub(bend, shoulder), arm.elbow)
-    const palmTurn = frames(fingers, back, arm.fingers, arm.back), foreTurn = frames(way('foreArm' + side), elbow, sub(wrist, bend), arm.elbow)
+    const palmTurn = frames(fingers, back, arm.fingers, arm.back), bare = frames(way('foreArm' + side), elbow, sub(wrist, bend), arm.elbow)
+    // A forearm rolls over with its hand, as the two bones in one do: it takes half of the twist between them, so that neither
+    // its wrist nor its elbow is wrung.
+    const shaft = unit(sub(wrist, bend)), between = mul(palmTurn, [-bare[0], -bare[1], -bare[2], bare[3]]), twist = 2 * Math.atan2(between[0] * shaft[0] + between[1] * shaft[1] + between[2] * shaft[2], between[3])
+    const rolled = Math.atan2(Math.sin(twist), Math.cos(twist)), foreTurn = mul(about(shaft, Math.max(-1.1, Math.min(1.1, rolled * .5))), bare)
     put('foreArm' + side, bend, foreTurn)
     put('hand' + side, wrist, palmTurn)
     // Fingers close towards the palm; the thumb across to meet them.
@@ -139,7 +143,7 @@ function sitting(place: BabyPlace, floor: number, t: number, id: number): Pose {
   const hands = (which: number, i: 0 | 1, side: 1 | -1): Arm => {
     const rest: Arm = { wrist: at([.035, side * .118, .150]), elbow: to([-.5, side * .8, -.5]), fingers: to([.75, side * -.25, -.6]), back: to([.5, side * .2, .8]), curl: .35 }
     if (which === 1 && i === Math.floor(chance(id) * 2)) return { wrist: at([.03, side * (.175 + .02 * wave(t, .55)), .39]), elbow: to([-.2, side * .9, -.6]), fingers: to([.1, side * (.15 + .35 * wave(t, .55)), 1]), back: to([-1, 0, .1]), curl: .12 }
-    if (which === 2) { const c = .5 + .5 * wave(t, .62); return { wrist: at([.105, side * (.045 + .055 * c), .235 + .012 * c]), elbow: to([-.2, side * .9, -.5]), fingers: to([.75, side * -.15, .6]), back: to([.1, side * 1, .1]), curl: .1 } }
+    if (which === 2) { const c = .5 + .5 * wave(t, .62); return { wrist: at([.105, side * (.045 + .055 * c), .235 + .012 * c]), elbow: to([-.55, side * .45, -.7]), fingers: to([.62, side * (-.38 + .2 * c), .68]), back: to([.25, side * 1, .05]), curl: .1 } }
     if (which === 3 && i === Math.floor(chance(id + 3) * 2)) return { wrist: at([.095, side * .055, .315]), elbow: to([.1, side * .8, -.8]), fingers: to([-.45, side * -.45, .8]), back: to([.85, side * .2, .4]), curl: .75 }
     if (which === 4) return { wrist: at([.115, side * .135, .085 + .035 * Math.max(0, wave(t, .7, i / 2))]), elbow: to([-.5, side * .8, -.2]), fingers: to([.9, side * -.05, -.35]), back: to([.35, 0, .95]), curl: .12 }
     return rest

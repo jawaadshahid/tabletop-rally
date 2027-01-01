@@ -422,6 +422,10 @@ def made(bm):
 
 
 # ------------------------------------------------------------------ the hands
+# How long its fingers are, first to little: a baby's are short and fat, well under the length of its palm.
+FINGERS = (.024, .027, .0255, .020)
+
+
 def hand(side, k):
     wrist, knuckle, bend, tip, thumb, thumb_end = (JOINT["hand" + side][2], JOINT["fingers" + side][2], JOINT["tips" + side][2], JOINT["tips" + side][3], JOINT["thumb" + side][2], JOINT["thumb" + side][3])
     f = (tip - wrist).normalized()
@@ -430,21 +434,21 @@ def hand(side, k):
     up = up if up.z > 0 else -up
     fore = (wrist - JOINT["foreArm" + side][2]).normalized()
     at = lambda a, b, c=0.0: wrist + f * a + s * b + up * c
-    blobs = limb(wrist - fore * .055, wrist - fore * .012, .0275, .0215, 6) + limb(wrist - fore * .008, at(.010, 0), .0205, .0200, 3)
-    blobs += [(at(.022, .010), (.0165)), (at(.022, -.010), (.0160)), (at(.034, .013), .0148), (at(.034, 0, .002), .0150), (at(.034, -.013), .0140), (at(.016, .017, -.004), .0140)]
+    blobs = limb(wrist - fore * .055, wrist - fore * .012, .0275, .0232, 6) + limb(wrist - fore * .008, at(.010, 0), .0222, .0208, 3)
+    blobs += [(at(.022, .010, .001), (.0178)), (at(.022, -.010, .001), (.0172)), (at(.034, .013), .0156), (at(.034, 0, .003), .0160), (at(.034, -.013), .0148), (at(.016, .017, -.004), .0146)]
     # Four short fat fingers, a little apart, and dimples over the knuckles.
     dimples = []
     for i, across in enumerate((.0205, .0070, -.0070, -.0200)):
-        long, aim = (.036, .040, .038, .031)[i], (.13, .03, -.05, -.17)[i]
+        long, aim = FINGERS[i], (.16, .04, -.06, -.20)[i]
         way = (f * math.cos(aim) + s * math.sin(aim)).normalized()
         root = at(.041, across)
         dimples.append(root + up * .012)
         for j, t in enumerate((0, .16, .33, .5, .67, .84, 1)):
-            r = (.0086, .0083, .0077, .0080, .0072, .0072, .0066)[j] * (1, 1.03, 1, .92)[i]
+            r = (.0102, .0100, .0096, .0098, .0092, .0090, .0082)[j] * (1, 1.03, 1, .90)[i]
             blobs.append((root + way * long * t - up * (.0052 * t * t), r))
     aim = (thumb_end - thumb).normalized()
-    blobs += [(thumb + aim * .034 * t, r) for t, r in ((0, .0118), (.25, .0106), (.5, .0092), (.75, .0088), (1, .0074))]
-    nails = [(at(.041, a) + (f * math.cos(q) + s * math.sin(q)) * (l + .001) + up * (.0066 - .0052), up) for a, l, q in zip((.0205, .0070, -.0070, -.0200), (.036, .040, .038, .031), (.13, .03, -.05, -.17))]
+    blobs += [(thumb + aim * .027 * t, r) for t, r in ((0, .0122), (.25, .0112), (.5, .0100), (.75, .0096), (1, .0084))]
+    nails = [(at(.041, a) + (f * math.cos(q) + s * math.sin(q)) * (l + .001) + up * (.0066 - .0052), up) for a, l, q in zip((.0205, .0070, -.0070, -.0200), FINGERS, (.16, .04, -.06, -.20))]
 
     def dents(p, n):
         m = np.zeros_like(p)
@@ -460,7 +464,7 @@ def hand(side, k):
         skin = np.tile(rgb(SKIN), (len(p), 1))
         along = (p - np.array(wrist)) @ np.array(f)
         under = np.clip(-(n @ np.array(up)), 0, 1)
-        k = .50 * np.clip((along - .055) / .025, 0, 1) + .28 * under * (along > 0)
+        k = .30 * np.clip((along - .050) / .020, 0, 1) + .16 * under * (along > 0)
         for d in dimples:
             k = k + .30 * np.exp(-((p - np.array(d)) ** 2).sum(1) / .0050 ** 2)
         skin = skin + (rgb(ROSY) - skin) * np.clip(k, 0, .8)[:, None]
@@ -622,19 +626,20 @@ def build():
         parts, skin, blue, hair, nape_tone = modelled()
         for side, k in (("L", 1), ("R", -1)):
             obj, material, paint, _ = hand(side, k)
-            # Its hands are the colour of the ones the model came with.
+            # Its hands are between the colour of the ones the model came with and that of its neck, so that they are not redder than its face.
             wrist, fore = JOINT["hand" + side][2], (JOINT["hand" + side][2] - JOINT["foreArm" + side][2]).normalized()
             bm = bmesh.new()
             bm.from_mesh(obj.data)
-            # Its forearm goes on up inside the sleeve, a little thinner there so that it does not show through the cloth.
+            # Its forearm goes on up inside the sleeve, a little thinner there so that it does not show through the cloth: but only past
+            # its cuff, which its wrist fills.
             for v in bm.verts:
                 back = -(v.co - wrist).dot(fore)
-                if back > 0:
+                if back > .030:
                     on = wrist - fore * back
-                    v.co = on + (v.co - on) * (1 - .22 * min(1, back / .015))
+                    v.co = on + (v.co - on) * (1 - .22 * min(1, (back - .030) / .015))
             bm.to_mesh(obj.data)
             bm.free()
-            parts.append((obj, material, (lambda paint: lambda p, n: paint(p, n) * skin / rgb(SKIN))(paint), relaxed(obj, hand_shares(obj, side), 3)))
+            parts.append((obj, material, (lambda paint: lambda p, n: paint(p, n) * (skin + nape_tone) / 2 / rgb(SKIN))(paint), relaxed(obj, hand_shares(obj, side), 3)))
         # The model's head and sleepsuit are two shells, which part when it sits up: a neck of its own joins them. It is narrow under
         # the skull and broadens into the shoulders; up its nape it is the colour of the hair, so the skull's lower edge does not show on it.
         blobs = limb(Vector((.026, 0, .356)), Vector((.012, 0, .300)), .045, .046, 5) + limb(Vector((.012, 0, .300)), Vector((.004, 0, .262)), .046, .054, 4)
@@ -1077,7 +1082,7 @@ def hand_shares(obj, side):
     along = (p - j("hand")) @ f
     step = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1)
     one, two = (j("fingers") - j("hand")) @ f, (j("tips") - j("hand")) @ f
-    tips, fingers, palm = step(along, two - .006, two + .007), step(along, one - .008, one + .007), step(along, -.012, .008)
+    tips, fingers, palm = step(along, two - .006, two + .007), step(along, one - .008, one + .007), step(along, -.030, .010)
     a, d = j("thumb"), np.array(JOINT["thumb" + side][3]) - j("thumb")
     t = ((p - a) @ d) / (d @ d)
     off = np.linalg.norm(p - a - np.clip(t, 0, 1)[:, None] * d, axis=1)
