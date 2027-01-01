@@ -315,3 +315,26 @@ test('what is in the way is solid: a shut bar stops a car, and one that comes do
   const under = at(racks.x[0], ({ lift }) => { const falls = lift < last; last = lift; return falls && lift > 30 })
   assert.ok(under.crashed && under.heard.includes('smash'), under.heard.join())
 })
+
+test('a car that comes off the boards of the circuit, by a kettlebell or otherwise, is back on them in a few seconds and no further round', () => {
+  const { points } = task.track, n = points.length, still = { left: false, right: false, gas: false, brake: false }, gas = { ...still, gas: true }
+  // Beside each kettlebell and between them, at the foot, at the top, and on the other boards: knocked off over the rail, or already on the floor underneath.
+  const spots = [[437, 60], [437, -60], [437, -190], [437, -440], [437, -620], [680, 734], [437, 640], [200, -900], [-95, -800], [580, 570], [-1230, 250]].map(([x, y]) => points.reduce((best, p, i) => p[2] > 5 && Math.hypot(p[0] - x, p[1] - y) < Math.hypot(points[best][0] - x, points[best][1] - y) ? i : best, 30))
+  for (const spot of spots) for (const side of [-1, 1]) for (const thrown of [false, true]) {
+    const game = campaignEvent('garage', 'task', { seed: 3 }), drive = campaignPilot(game), { me } = game, { car } = me
+    while (me.sample < 24 || me.sample > 60) game.step(drive())
+    const put = (i, out = 0) => { const [x, y, z] = points[i], [a, b] = points[(i + 1) % n], heading = Math.atan2(b - y, a - x); Object.assign(car, { x: x - Math.sin(heading) * out, y: y + Math.cos(heading) * out, z, heading, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, phase: 'surface', wreck: undefined }); return heading }
+    for (let i = Math.floor(me.sample); i < spot; i += 2) { put(i); game.step(still) }
+    put(spot)
+    game.step(still)
+    const way = put(spot, side * (thrown ? 40 : 95)), { recovery } = me, name = `${points[spot]}, side ${side}, ${thrown ? 'thrown' : 'below'}`
+    if (thrown) Object.assign(car, { z: car.z + 20, vx: -Math.sin(way) * side * 260, vy: Math.cos(way) * side * 260, vz: 60, phase: 'jump', peak: car.z + 20, airborneFor: 0 })
+    else car.z = 0
+    // Whoever is at the wheel only holds the gas. A kettlebell may bat one that is thrown back on to the boards: then it has never been off them.
+    let waited = 0, off = false
+    const on = () => { const [x, y, z] = points[Math.round(me.sample) % n]; return car.phase === 'surface' && Math.abs(car.z - z) < 12 && Math.hypot(car.x - x, car.y - y) < 80 && Math.abs(me.sample - spot) < 40 }
+    do { game.step(gas); waited += 1 / 120; off ||= car.phase === 'surface' && !on() } while (waited < 5 && !(on() && (me.recovery > recovery || !off && waited > .6)))
+    assert.ok(waited < 4, `${name}: ${waited.toFixed(1)} s, at ${car.x.toFixed(0)}, ${car.y.toFixed(0)}, ${car.z.toFixed(0)}`)
+    if (off) assert.ok(me.sample < spot + 2, `${name}: put on from ${spot} to ${me.sample}`)
+  }
+})
