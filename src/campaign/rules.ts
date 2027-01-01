@@ -95,14 +95,14 @@ export type Rule = {
   lava?(): Lava
   /** What the Kitchen drops on the road (crockery-view.ts). */
   crockery?(): Crockery
-  /** The weights on the Garage's treadmill (gym-view.ts), and how much faster than usual it runs, units/s. */
+  /** The weights of the Garage's gym circuit (props-view.ts), and how much faster than usual its treadmill runs, units/s. */
   weights?(): readonly Weight[]
   belt?(): number
   /** The Garden's honey (honey-view.ts). */
   jars?(): readonly Jar[]
   /** The Garden's swarm: how far behind the car it is by the road, units, and whether it is at honey or has the car. */
   swarm?(): { gap: number; eating: boolean; carrying: boolean }
-  /** The Garage's robot vacuum, off its round. */
+  /** The Garage's robot vacuum, off its round: after the car, or put away. */
   rogue?(): RogueRobot
   /** The Study's cat, when the rules move it. */
   cat?: CatNow
@@ -138,7 +138,7 @@ export type Table = {
   place(units: number): Spot & { heading: number }
   /** The player's lap, from 0. */
   lap(): number
-  moment(name: 'shot' | `chain${number}` | 'go' | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'take' | 'grab' | 'clunk' | 'good' | 'warn' | 'bang' | 'smash' | 'dud' | 'close' | Played): void
+  moment(name: 'shot' | `chain${number}` | 'go' | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'take' | 'grab' | 'clunk' | 'good' | 'warn' | 'bang' | 'smash' | 'dud' | 'close' | 'slam' | Played): void
   say(text: string, seconds?: number): void
   bathroom?: ReturnType<typeof bathroomHazards>
   /** The Games Room's air hockey puck and pool balls, once somebody is playing with them. */
@@ -719,7 +719,7 @@ const quick = { bedroom: 370, bathroom: 376, garage: 370, garden: 382, supermark
 const trolley = { tuning: { cruise: 1.08, slowest: .74, fastest: 1.4, keep: 200, pull: .9 } as Partial<ChaseTuning>, skids: .55, sees: 150, tins: 5.4 }
 const sink = bathroom.hazards.sink
 /** Where on the lap an event begins, if not on the grid. */
-export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/boss': 146, 'living/task': 772, 'garage/task': 762, 'garden/boss': 962 }
+export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/boss': 146, 'living/task': 772, 'garden/boss': 962 }
 export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) => Rule>> = {
   'bedroom/task': table => snakeHunt(table, { quick: quick.bedroom, taps: 3, bites: 2, clock: 170 }),
   'bathroom/task': table => dryRun(table, { laps: 1, clock: 75, most: [0, 1, 3], brisk: [56, 64] }),

@@ -113,7 +113,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   garage: {
     race: { name: 'Under repair', what: raceWords('garage'), tip: 'Beat Dusty. Ace is quicker still.' },
-    task: { name: 'Gym circuit', what: `A full workout. Dodge the weights on the treadmill, hit the pads, get past the kettlebell and leap over the plates. ${workout.stars[0]} reps earns a star.`, tip: 'Keep up with the belt!' },
+    task: { name: 'Gym circuit', what: `A full workout, once round the shed. Dodge what rolls and swings, go under the bars while they are up, drive over the gold mats, and keep your boost for the ramp. Then sprint home on the treadmill. ${workout.stars[0]} reps earns a star.`, tip: 'Dodge the weights!' },
     boss: { name: 'The robot vacuum', what: `It’s gone haywire and it’s after you. With it close behind, drive over the blue pedal and the pressure washer will soak it. Twice should do. You can be caught three times.`, tip: 'Lead it to the washer.' },
   },
   garden: {

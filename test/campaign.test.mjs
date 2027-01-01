@@ -794,11 +794,11 @@ test('the finale: there is time to think again either way, and to do nothing is 
   assert.deepEqual([sitting.ending, sitting.button], ['left', true])
 })
 
-test('the gym: weights come down the belt, and only a car that dodges, aims and jumps gets its stars', () => {
+test('the gym: weights come down the belt and stand, roll and swing round the circuit, and only a car that dodges, aims and jumps gets its stars', () => {
   const game = campaignEvent('garage', 'task', { seed: 2 }), drive = campaignPilot(game), kinds = new Set()
   let quickest = 0
-  for (let k = 0; k < 60 * 120 && game.run.phase !== 'done'; k++) { game.step(drive()); for (const { kind } of game.rule.weights()) kinds.add(kind); quickest = Math.max(quickest, game.rule.belt()) }
-  assert.deepEqual([...kinds].sort(), ['dumbbell', 'plate'])
+  for (let k = 0; k < 105 * 120 && game.run.phase !== 'done'; k++) { game.step(drive()); for (const { kind } of game.rule.weights()) kinds.add(kind); quickest = Math.max(quickest, game.rule.belt()) }
+  assert.deepEqual([...kinds].sort(), ['bell', 'dumbbell', 'mat', 'plate', 'rack'])
   assert.ok(quickest > 20 && game.run.result.stars >= 2)
   assert.equal(play('garage', 'task', { careless: true }).stars, 0)
 })

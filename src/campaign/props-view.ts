@@ -1,4 +1,4 @@
-// The weights that come down the Garage's treadmill (workout.ts), and the honey in the Garden (honey.ts): round things, turned from a line
+// The weights of the Garage's gym circuit (workout.ts), and the honey in the Garden (honey.ts): round things, turned from a line
 // down their middle, with what is written on them painted here.
 import { BLEND_NORMAL, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
@@ -104,7 +104,35 @@ export function weightsView(app: AppBase, metres: number) {
   const plate = turned(rounded([[9, -5], [15, -5], [16, -3.4], [28, -3.4], [30, -6.4], [38, -6.4], [40, -4.6], [40, 4.6], [38, 6.4], [30, 6.4], [28, 3.4], [16, 3.4], [15, 5], [9, 5], [9, -5]], 1), 56), hub = turned(rounded([[6, -5.6], [12, -5.6], [12, 5.6], [6, 5.6], [6, -5.6]], .6), 32)
   const paints = [0xc4252b, 0xe3b51e, 0x1f9aa0, 0xe9e7e1].map(colour => made(colour, { gloss: .5 }))
   const blot = shade([[0, 150], [.5, 130], [.8, 70], [1.15, 0]]), black = dark()
-  const pools = { dumbbell: [] as Entity[], plate: [] as Entity[] }
+  const kinds = ['dumbbell', 'plate', 'rack', 'bell', 'mat'] as const, pools = Object.fromEntries(kinds.map(kind => [kind, []])) as unknown as Record<Weight['kind'], Entity[]>
+  // A kettlebell with a painted band, on a rope that goes up out of the picture as the race's own does; a power rack that stands either
+  // side of the road, with a bar across it that is loaded from end to end; and a round rubber mat with a ring on it to drive over.
+  const ball = turned(rounded([[0, 0], [15, 0], [25, 8], [30, 24], [26, 42], [14, 54], [0, 56]], 9), 40), band = turned([[30.2, 19], [30.7, 24], [30.2, 29]], 40), line = turned([[2.4, 0], [2.4, 560]], 10)
+  const loop = new Mesh(app.graphicsDevice), loopSpots: number[] = [], loopNormals: number[] = [], loopOrder: number[] = []
+  for (let i = 0; i <= 20; i++) for (let k = 0; k <= 10; k++) {
+    // Its handle: a half ring, thick as a finger.
+    const a = i / 20 * PI, w = k / 10 * 2 * PI, out = 15 + 4.4 * cos(w)
+    loopSpots.push(out * cos(a) * metres, (50 + 1.25 * out * sin(a)) * metres, 4.4 * sin(w) * metres)
+    loopNormals.push(cos(w) * cos(a), cos(w) * sin(a), sin(w))
+    if (i && k) { const p = i * 11 + k; loopOrder.push(p - 12, p - 11, p - 1, p - 11, p, p - 1) }
+  }
+  loop.setPositions(loopSpots); loop.setNormals(loopNormals); loop.setIndices(loopOrder); loop.update()
+  const iron = made(0x2a2c31, { gloss: .55, metalness: .3 }), twine = made(0xb08a52, { gloss: .1 }), frame = made(0xd9722e, { gloss: .55 }, .15)
+  const post = turned([[0, 0], [9.5, 0], [9.5, 4], [5, 5], [5, 150], [0, 150]], 4, true), rod = turned([[0, -96], [4.2, -96], [4.2, 96], [0, 96]], 20)
+  const target = (ring: string, middle: string) => painted(256, 256, pen => {
+    pen.fillStyle = '#23252a'; pen.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 700; i++) { pen.fillStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.2)'; pen.fillRect(i * 97 % 256, i * 57 % 251, 3, 3) }
+    pen.strokeStyle = ring; pen.lineWidth = 17; pen.beginPath(); pen.arc(128, 128, 92, 0, 7); pen.stroke()
+    pen.fillStyle = middle; pen.beginPath(); pen.arc(128, 128, 34, 0, 7); pen.fill()
+  })
+  const pad = turned([[36, 0], [36, 3], [35, 3.6]], 40), top = new Mesh(app.graphicsDevice), rim = Array.from({ length: 41 }, (_, i) => i / 40 * 2 * PI)
+  top.setPositions([0, 0, 0, ...rim.flatMap(a => [35 * cos(a) * metres, 0, 35 * sin(a) * metres])])
+  top.setNormals([0, 1, 0, ...rim.flatMap(() => [0, 1, 0])])
+  top.setUvs(0, [.5, .5, ...rim.flatMap(a => [.5 + .5 * cos(a), .5 + .5 * sin(a)])])
+  top.setIndices(rim.slice(1).flatMap((_, i) => [0, i + 2, i + 1]))
+  top.update()
+  // Gold until it has been driven over, and then put out.
+  const faces = [['#ffc83d', '#ffc83d'], ['#4b4f57', '#34373d']].map(([ring, middle]) => { const map = target(ring, middle); return made(0xffffff, { diffuseMap: map, emissiveMap: map, emissive: new Color(.55, .55, .55), gloss: .2 }) })
   function build(kind: Weight['kind']) {
     const node = new Entity(kind, app), body = new Entity('body', app)
     root.addChild(node)
@@ -114,19 +142,35 @@ export function weightsView(app: AppBase, metres: number) {
       put(body, grip, handle).setLocalEulerAngles(90, 0, 0)
       for (const side of [-1, 1]) { const end = put(body, head, rubber); end.setLocalEulerAngles(side * 90, 0, 0); end.setLocalPosition(0, 0, side * 24 * metres); const ring = put(body, collar, steel); ring.setLocalEulerAngles(90, 0, 0); ring.setLocalPosition(0, 0, side * 23 * metres)
         const mark = put(body, square, number, false); mark.setLocalPosition(0, 20.75 * metres, side * 39 * metres); mark.setLocalEulerAngles(0, -90, 0) }
+    } else if (kind === 'bell') {
+      put(body, ball, iron); put(body, loop, steel); put(body, band, paints[0], false)
+      put(body, line, twine, false).setLocalPosition(0, 66 * metres, 0)
+    } else if (kind === 'mat') {
+      put(body, pad, rubber, false); put(body, top, faces[0], false).setLocalPosition(0, 3.7 * metres, 0)
+      return node
+    } else if (kind === 'rack') {
+      // The bar lies across the road, which is along the rack's own x.
+      put(body, rod, steel).setLocalEulerAngles(90, 0, 0)
+      for (const [i, side] of [-54, -32, -10.7, 10.7, 32, 54].entries()) put(body, plate, paints[[0, 1, 2, 2, 1, 0][i]]).setLocalPosition(0, 0, side * metres)
+      for (const end of body.children.slice(1)) end.setLocalEulerAngles(90, 0, 0)
+      for (const side of [-86, 86]) { const leg = put(node, post, frame); leg.setLocalPosition(0, 0, side * metres); leg.setLocalEulerAngles(0, 45, 0) }
     } else { put(body, plate, paints[0]).setLocalEulerAngles(90, 0, 0); put(body, hub, steel).setLocalEulerAngles(90, 0, 0) }
     const under = put(node, blot, black, false)
-    under.setLocalScale(...(kind === 'dumbbell' ? [30, 1, 62] : [30, 1, 13]) as [number, number, number])
+    under.setLocalScale(...({ dumbbell: [30, 1, 62], plate: [30, 1, 13], rack: [34, 1, 76], bell: [27, 1, 27], mat: [1, 1, 1] }[kind] as [number, number, number]))
     return node
   }
   return (weights: readonly Weight[] | undefined) => {
-    const used = { dumbbell: 0, plate: 0 }
-    for (const { kind, look, x, y, z, heading, turn, tip } of weights ?? []) {
-      const node = pools[kind][used[kind]] ??= build(kind), body = node.children[0] as Entity, under = node.children[1] as Entity
+    const used = Object.fromEntries(kinds.map(kind => [kind, 0])) as Record<Weight['kind'], number>
+    for (const { kind, look, x, y, z, heading, turn, tip, lift = 0 } of weights ?? []) {
+      const node = pools[kind][used[kind]] ??= build(kind), [body, under] = kind === 'rack' ? [node.children[0], node.children.at(-1)] as Entity[] : node.children as Entity[]
       used[kind]++
       node.enabled = true
       node.setLocalPosition(x * metres, z * metres, y * metres)
-      node.setLocalEulerAngles(0, -heading * deg, 0)
+      // A kettlebell swings across the road, which is its own x.
+      node.setLocalEulerAngles(0, -heading * deg - (kind === 'bell' ? 90 : 0), 0)
+      if (kind === 'mat') { (body.children[1] as Entity).render!.meshInstances[0].material = faces[look]; continue }
+      if (kind === 'bell') { body.setLocalEulerAngles(0, 0, tip * deg); (body.children[2] as Entity).render!.meshInstances[0].material = paints[look % 4]; continue }
+      if (kind === 'rack') { body.setLocalPosition(0, (40 + lift) * metres, 0); under.setLocalPosition(0, .8 * metres, 0); continue }
       body.setLocalPosition(0, (kind === 'plate' ? 40 : 20.6) * metres, 0)
       // A hex one lies on a flat. The other rolls back the way it is carried.
       body.setLocalEulerAngles(tip * 40, 0, kind === 'plate' ? turn * deg : 0)
@@ -134,7 +178,7 @@ export function weightsView(app: AppBase, metres: number) {
       under.enabled = !tip
       if (kind === 'plate') (body.children[0] as Entity).render!.meshInstances[0].material = paints[look % 4]
     }
-    for (const kind of ['dumbbell', 'plate'] as const) for (let i = used[kind]; i < pools[kind].length; i++) pools[kind][i].enabled = false
+    for (const kind of kinds) for (let i = used[kind]; i < pools[kind].length; i++) pools[kind][i].enabled = false
   }
 }
 
