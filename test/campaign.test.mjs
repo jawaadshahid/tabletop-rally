@@ -901,8 +901,8 @@ test('the floor is lava: the loose books of a race are put away, and lie on the 
 })
 
 /** The finale to its end: what was said, the order its stages came in, and whether anything of it was ever nowhere. */
-function lastPart(driver = {}, drives = (game, drive) => drive()) {
-  const game = campaignEvent('garden', 'boss', { seed: 3 }), drive = campaignPilot(game, driver), stages = [], said = []
+function lastPart(driver = {}, drives = (game, drive) => drive(), seed = 3) {
+  const game = campaignEvent('garden', 'boss', { seed }), drive = campaignPilot(game, driver), stages = [], said = []
   let button = false
   for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) {
     game.step(drives(game, drive))
@@ -925,19 +925,21 @@ test('the finale: turning back for Ace or driving on is up to the driver. Both g
   assert.match(back.said, /You came back/)
   assert.match(back.line, /nobody was left behind/)
   for (const left of [on, careless]) {
-    // Not looking out can cost every life, and then there is no ending to tell: runs differ a little from one to the next.
-    if (left === careless && !left.stars && left.ending === undefined) continue
     assert.deepEqual([left.stages, left.ending, left.button], [['Tow', 'Way'], 'left', true])
     assert.match(left.line, /Nine is out.*Button/)
     assert.doesNotMatch(left.said, /You came back/)
   }
   // The choice costs no star, and going back is the longer way. But the road on is the harder one: the mower spits what it has run over
-  // down on it, and whoever does not look out for that pays with lives.
-  assert.ok(back.stars >= 2 && on.stars >= 2)
-  // Where a clod lands depends on where the car is by then, so one run can be lucky: over four, not looking out costs half the stars.
-  const total = driver => [1, 2, 3, 5].reduce((sum, seed) => sum + play('garden', 'boss', driver, { seed }).stars, 0)
-  const looking = total({ onward: true }), blind = total({ careless: true })
-  assert.ok(looking >= 10 && blind <= 6 && blind < looking - 3, `${blind} stars in four without looking, against ${looking}`)
+  // down on it, and whoever does not look out for that pays with lives. Where a clod lands depends on where the car is by then, so on some
+  // seeds (5 and 6) it takes them all, and then there is no ending to tell. A seed always runs the same way, so this is what each one gives.
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9], stars = driver => seeds.map(seed => lastPart(driver, undefined, seed)).map(({ stars, ending }) => stars + (ending ? ' ' + ending : ''))
+  const all = value => seeds.map(() => value)
+  assert.deepEqual(stars({}), all('3'))
+  assert.deepEqual(stars({ onward: true }), all('3 left'))
+  assert.deepEqual(stars({ careless: true }), ['1 left', '1 left', '1 left', '1 left', '0', '0', '1 left', '1 left', '1 left'])
+  // One who drives on at seven tenths of the pace does look out, and is still hit now and then. Going back is as safe at that pace as at any.
+  assert.deepEqual(stars({ pace: .7 }), all('3'))
+  assert.deepEqual(stars({ pace: .7, onward: true }), ['3 left', '3 left', '3 left', '3 left', '2 left', '3 left', '2 left', '3 left', '2 left'])
   assert.ok(back.time > on.time + 3, `${back.time} s against ${on.time}`)
   // The game never says which to do.
   for (const { said, stages } of [back, on]) assert.doesNotMatch(said + stages, /Go back|Turn round|Wrong way|Not without/)
