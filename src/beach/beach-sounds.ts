@@ -55,7 +55,7 @@ export function beachSounds(spec: BeachHazards, sound: Sound, { knock, hold }: R
     sound('gull call again', bird.aim > .55 && bird.down === 0, view, gull, 1500, 2100, .2)
     knock('peck', bird.down > .9, view, chip, 'card', 1, 1.3)
 
-    // The crab clacks its claws before it sets off, and its feet tick over the rock.
+    // The crab clacks its claws at each end before it sets off, and its feet tick over the rock.
     const nipper = crabAt(crab, time)
     knock('claws', nipper.claws > .6 && !nipper.crossing && every(.26), view, nipper, 'plastic', .7, 1.7)
     knock('claws again', nipper.claws > .6 && !nipper.crossing && !every(.26), view, nipper, 'plastic', .6, 1.9)

@@ -12,7 +12,7 @@ import { beachSounds } from '../src/beach/beach-sounds.ts'
 import { presses, pressing } from '../src/beach/beach-press.ts'
 import * as h from '../src/beach/hazards.ts'
 import { powerUpKinds } from '../src/power-ups.ts'
-import { carOverlap } from '../src/car-bounds.ts'
+import { carHalfLength, carHalfWidth, carOverlap } from '../src/car-bounds.ts'
 import { garageCar } from '../src/garage/garage-physics.ts'
 import { courses } from '../src/courses.ts'
 import { heldInRoom, idleControls } from '../src/room-protocol.ts'
@@ -141,7 +141,7 @@ test('every hazard comes round again as the clock does, and none of them jumps',
   for (let t = 0; t < h.beachCycle; t += step) {
     assert.ok(Math.abs(h.waveAt(t + step).up - h.waveAt(t).up) < .03, `the sea at ${t}`)
     const a = h.crabAt(spec.crab, t), b = h.crabAt(spec.crab, t + step)
-    if (a.out > .05 && b.out > .05) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 6, `the crab at ${t}`)
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1 && Math.abs(Math.sin((a.heading - b.heading) / 2)) < .01 && Math.abs(a.claws - b.claws) < .05, `the crab at ${t}`)
     assert.ok(Math.abs(h.ballPart(t + step) - h.ballPart(t)) < .03, `the ball at ${t}`)
   }
 })
@@ -180,7 +180,6 @@ test('each hazard warns before it does anything', () => {
     if (h.jellyAt(spec, t, 0).grabs) assert.ok(h.jellyAt(spec, Math.floor(t / 8) * 8 + h.jellyFrom - .25, 0).up > .4 && h.jellyAt(spec, t, 0).out > .9)
     if (h.squirtAt(t).jet > 0) assert.ok(h.squirtAt(t - .7).warn > .5)
     if (h.gustAt(t).blows > .5) assert.ok(h.gustAt(t - .6).warn > .3)
-    if (h.crabAt(spec.crab, t).crossing) assert.ok(h.crabAt(spec.crab, t - .2).claws > .3)
   }
 })
 
@@ -309,23 +308,53 @@ test('the jellyfish crawls after a car that is nearly out of reach, and leaves t
   assert.ok(clock.creep > 100 && clock.creep <= 220, `${clock.creep}`)
 })
 
-test('the crab and the beach ball are on the road for a good part of the time, and there is room to pass the crab', () => {
-  const across = (x, y) => {
-    let best = Infinity, at = 0
-    for (const [i, p] of track.points.entries()) { const far = Math.hypot(p[0] - x, p[1] - y); if (far < best) { best = far; at = i } }
-    return best - edges[at]
-  }
+const across = (x, y) => {
+  let best = Infinity, at = 0
+  for (const [i, p] of track.points.entries()) { const far = Math.hypot(p[0] - x, p[1] - y); if (far < best) { best = far; at = i } }
+  return best - edges[at]
+}
+
+test('the crab and the beach ball are on the road for a good part of the time, and there is room to pass the crab wherever it is', () => {
   let crab = 0, ball = 0, all = 0
   for (let t = 0; t < h.beachCycle; t += .05, all++) {
-    const c = h.crabAt(spec.crab, t), b = h.ballAt(spec, { ...h.newClock(), time: t })
-    if (c.out > .6 && across(c.x, c.y) < 0) crab++
+    const c = h.crabAt(spec.crab, t), b = h.ballAt(spec, { ...h.newClock(), time: t }), inside = -across(c.x, c.y)
+    if (inside > 0) crab++
     if (across(b.x, b.y) < spec.ball.radius) ball++
+    // The road is as wide on one side of the crab as on the other in the middle, and wider on one side than that anywhere else.
+    const wide = edges[track.points.reduce((best, p, i) => Math.hypot(p[0] - c.x, p[1] - c.y) < Math.hypot(track.points[best][0] - c.x, track.points[best][1] - c.y) ? i : best, 0)]
+    assert.ok(2 * wide - inside - spec.crab.radius > 2 * carHalfWidth + 14, `a car fits beside it at ${t}`)
   }
   assert.ok(crab / all > .3, `the crab: ${(crab / all).toFixed(2)}`)
   assert.ok(ball / all > .4, `the ball: ${(ball / all).toFixed(2)}`)
-  const mid = h.crabAt(spec.crab, h.crabEvery / 2 + 2.2)
-  assert.equal(mid.part, .5)
-  assert.ok(-across(mid.x, mid.y) - spec.crab.radius > 14, 'a car fits beside it')
+})
+
+test('the crab walks to and fro for ever at a pace that can be read, resting only beside the road with its claws up', () => {
+  const at = t => h.crabAt(spec.crab, t % h.beachCycle), dt = 1 / 120, parts = []
+  for (let t = 0; t < h.beachCycle; t += dt) {
+    const c = at(t), next = at(t + dt), speed = Math.hypot(next.x - c.x, next.y - c.y) / dt
+    parts.push(c.part)
+    assert.ok(speed < 85, `${speed.toFixed(0)} units/s at ${t}`)
+    if (!c.crossing) assert.ok((c.part === 0 || c.part === 1) && across(c.x, c.y) > 0 && c.claws >= .6, `at rest at ${t}`)
+    const later = at(t + 2 * h.crabEvery)
+    assert.ok(Math.hypot(later.x - c.x, later.y - c.y) < .01, 'the same each time round')
+  }
+  assert.equal(Math.min(...parts), 0)
+  assert.equal(Math.max(...parts), 1)
+})
+
+test('what the crab bumps is where it is drawn, at every moment', () => {
+  for (let t = .05; t < 2 * h.crabEvery; t += .25) {
+    const c = h.crabAt(spec.crab, t), touched = far => {
+      const session = beachSession(false, () => .5), { car } = session.state
+      session.hazards.clock.time = t
+      Object.assign(car, garageCar(session.world, c.x - far, c.y, 0, c.z), { vx: 0, vy: 0 })
+      const x = car.x
+      session.hazards.step([car])
+      return Math.abs(car.x - x) > .5
+    }
+    assert.ok(touched(carHalfLength + spec.crab.radius - 4), `it is solid at ${t}`)
+    assert.ok(!touched(carHalfLength + spec.crab.radius + 4), `and no bigger than it looks at ${t}`)
+  }
 })
 
 test('what a room sends is what everyone sees, and is small', () => {

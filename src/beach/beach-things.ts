@@ -60,9 +60,9 @@ export async function beachThings({ app, place, thing, seeThrough }: Kit) {
   const football = made('ball', shiny), rolled = new Quat(), more = new Quat(), axis = new Vec3()
   let ballX = ball.from.x, ballY = ball.from.y
 
-  // ---- The crab. It walks sideways: its model looks along x, and is turned across the way it goes. Its legs go in two sets, one
-  // lifting as the other pushes; its claws go up before it sets out.
-  const c = crab.radius * metres
+  // ---- The crab. It walks sideways over the rocks and back, and is always there: its model looks along x. Its legs go in two sets, one
+  // lifting as the other pushes, as far as it has walked, so that its feet do not skate; its claws go up at each end before it sets out.
+  const c = crab.radius * metres, crabPath = Math.hypot(crab.to.x - crab.from.x, crab.to.y - crab.from.y), crabStride = 22
   const nipper = new Entity('Crab', app)
   app.root.addChild(nipper)
   made('crab', painted, nipper)
@@ -114,9 +114,8 @@ export async function beachThings({ app, place, thing, seeThrough }: Kit) {
     place(football, b.x, b.y, b.z)
     football.setRotation(rolled)
 
-    const k = crabAt(crab, time), step = k.crossing ? Math.sin(time * 34) * (k.claws > .9 ? .25 : 1) : Math.sin(time * 7) * .12 * k.claws
-    nipper.enabled = k.out > .02
-    place(nipper, k.x, k.y, k.z - (1 - k.out) * 22 + Math.abs(step) * .6, k.heading - Math.PI / 2)
+    const k = crabAt(crab, time), step = Math.sin(k.part * crabPath / crabStride * 2 * Math.PI) + Math.sin(time * 2 * Math.PI) * .1
+    place(nipper, k.x, k.y, k.z + Math.abs(step) * .6, k.heading)
     legs[0].setLocalEulerAngles(step * 13, 0, 0)
     legs[1].setLocalEulerAngles(-step * 13, 0, 0)
     for (const [i, claw] of claws.entries()) {
