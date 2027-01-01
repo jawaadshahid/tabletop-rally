@@ -141,7 +141,7 @@ const wave = (t: number, every: number, shift = 0) => Math.sin((t / every + shif
 /** A number from 0 to 1 that depends only on n. */
 const chance = (n: number) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v) }
 
-function sitting(place: BabyPlace, floor: number, t: number, id: number): Pose {
+function sitting(place: BabyPlace, floor: number, t: number, id: number, jolt?: number): Pose {
   const { yaw, at, way: to } = placed(place, floor), sway = .035 * wave(t, 3.1) + .02 * wave(t, 1.9, .3), nod = .03 * wave(t, 2.3)
   // Every couple of seconds its hands find something else to do.
   const every = 2.1, n = Math.floor(t / every), k = smooth((t - n * every) / .7), what = (m: number) => m < 0 ? 0 : Math.floor(chance(id * 17 + m) * 5)
@@ -153,9 +153,12 @@ function sitting(place: BabyPlace, floor: number, t: number, id: number): Pose {
     if (which === 4) return { wrist: at([.115, side * .135, .085 + .035 * Math.max(0, wave(t, .7, i / 2))]), elbow: to([-.5, side * .8, -.2]), fingers: to([.9, side * -.05, -.35]), back: to([.35, 0, .95]), curl: .12 }
     return rest
   }
-  const mix = (i: 0 | 1, side: 1 | -1) => blendArm(hands(what(n - 1), i, side), hands(what(n), i, side), k)
+  // A bang beside it makes it jump: back it rocks with its hands up, and then it claps for more.
+  const s = jolt === undefined ? -1 : t - jolt, start = s < 0 ? 0 : smooth(s / .09) * (1 - smooth((s - .25) / .55)), glad = s < 0 ? 0 : smooth((s - .55) / .4)
+  const up = (side: 1 | -1): Arm => ({ wrist: at([.05, side * .175, .335]), elbow: to([-.25, side * .9, -.45]), fingers: to([.25, side * .25, .9]), back: to([.9, side * .1, .25]), curl: .02 })
+  const mix = (i: 0 | 1, side: 1 | -1) => blendArm(blendArm(blendArm(hands(what(n - 1), i, side), hands(what(n), i, side), k), hands(2, i, side), glad), up(side), start)
   return {
-    hips: at([-.10, 0, .080]), pelvis: facing(yaw, -.10, sway * .5), chest: facing(yaw + sway, .16 + nod, sway), head: facing(yaw + sway, .10 + nod, sway * .6), arms: both((side, i) => mix(i, side)),
+    hips: at([-.10, 0, .080]), pelvis: facing(yaw, -.10, sway * .5), chest: facing(yaw + sway, .16 + nod - .24 * start, sway), head: facing(yaw + sway, .10 + nod - .30 * start, sway * .6), arms: both((side, i) => mix(i, side)),
     legs: both(side => ({ knee: at([.035, side * .150, .054]), ankle: at([.140, side * .062, .036]), toes: to([.55, side * (.25 + .12 * wave(t, 1.7, side / 4)), .75]) })), lids: 1,
   }
 }
@@ -287,7 +290,7 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
   /** The pose for this act alone, `t` seconds into it. */
   function alone(act: BabyAct, t: number, time: number): Pose {
     const id = Math.round(act.from * 10)
-    if (act.kind === 'sit') return sitting(keptIn(act.a, spec, 60, 70), floor, t, id)
+    if (act.kind === 'sit') return sitting(keptIn(act.a, spec, 60, 70), floor, t, id, act.jolt)
     if (act.kind === 'nap') return napping(keptIn(act.a, spec, 130, 130), floor, t, id)
     if (act.kind === 'crawl' && act.path) return crawling(act.path, floor, t)
     if (act.kind === 'crawl') {

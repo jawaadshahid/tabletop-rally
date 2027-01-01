@@ -300,8 +300,9 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     if (line > spoken) { spoken = line; say(said[line][1], 4) }
     const at = (moment: number) => t >= moment && t - fixedStep < moment
     if (stage === 'freeing') {
-      if (at(0)) { baby = doings(); baby.start('sit', clock, { x: gap.x, y: -900, heading: Math.PI / 2 }); lift = crib.floor }
+      if (at(0)) { baby = doings(); baby.start('sit', clock, { x: gap.x, y: -900, heading: Math.PI / 2 }, undefined, { jolt: babyRules.gate.hit }); lift = crib.floor }
       if (at(babyRules.gate.hit)) moment('knock')
+      if (at(babyRules.gate.hit + .7)) moment('giggle')
       if (at(babyRules.gate.drops + babyRules.gate.takes)) moment('clunk')
       if (at(4.7)) { crawl = wander({ x: gap.x, y: -900, heading: Math.PI / 2 }, () => climbing(where())); baby!.start('crawl', clock, crawl.now(), crawl.now(), { path: crawl.path }) }
       if (at(5.4)) moment('giggle')
@@ -341,7 +342,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
   function shot(): Shot | undefined {
     if (stage === 'freeing') {
       // Ace, in there with it, runs at the side and brings it down; the baby comes out over the edge; and off it goes along the floor.
-      const close = babyRules.gate.backs - .1, free = babyRules.gate.leaves - .05
+      const close = babyRules.gate.backs - .1, free = babyRules.gate.hit + .3             // and then the baby, which jumps at the bang, with the side going down in front of it
       if (t < close) return between({ from: [60, -90, 240], at: [150, -760, 205], fov: 54 }, { from: [100, -190, 235], at: [160, -760, 205], fov: 52 }, smooth(t / close))
       // Close to the bars on the side away from the baby, for he is small: the run, the hit, and the side going down in front of him.
       if (t < free) return between({ from: [405, -485, 232], at: [275, -735, 185], fov: 26 }, { from: [385, -500, 222], at: [280, -705, 182], fov: 24 }, smooth((t - close) / (babyRules.gate.hit - close)))

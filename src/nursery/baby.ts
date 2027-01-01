@@ -12,6 +12,8 @@ export type BabyPlace = { x: number; y: number; heading: number }
 export type BabyAct = { kind: 'sit' | 'nap' | 'crawl' | 'reach'; from: number; long: number; a: BabyPlace; b: BabyPlace
   /** Reaching: at each of these spots in turn, with its right arm (1) or its left (-1). */
   spots: { spot: BabySpot; place: BabyPlace }[]; arm: 1 | -1
+  /** Sitting: s into it that something beside it goes bang, as in the campaign: it jumps, and then claps. */
+  jolt?: number
   /** Crawling after something that moves, as the campaign's baby does, rather than from `a` to `b`: where it is now, and where it was after so many metres. */
   path?: { at(t: number): { place: BabyPlace; gone: number; going: number; ahead: number; settled: number }; where(gone: number): BabyPlace; over?(): Over } }
 /** How the campaign's baby gets over things, in units: all of it tipped head down by so many radians and raised so far over the mattress
