@@ -43,6 +43,7 @@ import type { GarageWorld } from '../garage/garage-physics.ts'
 import { layPads, padSurfaces } from './lava-boss.ts'
 import { studyLayouts } from './layouts.ts'
 import { roomLayouts } from './room-layouts.ts'
+import { solidRows } from './rows.ts'
 import { shoppingSpots } from './layouts/supermarket.ts'
 import type { Layout } from './layouts.ts'
 import { paperFeed, paperStart } from './paper-feed.ts'
@@ -171,7 +172,9 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   }
   const round = room === 'desk' && event === 'task' ? studyLayouts.paperRound() : undefined, study = round ?? (room === 'desk' && boss ? studyLayouts.catArena() : undefined)
   // Any other room with a road of its own for this (room-layouts.ts): its race is run on that road, with everything else in the room as it is.
-  const routed = study || event === 'race' ? undefined : roomLayouts[room]?.[event]?.(seed), layout: Layout | undefined = study ?? routed
+  const route = study || event === 'race' ? undefined : roomLayouts[room]?.[event]?.(seed), paved = route && pave(route.track, route.things, room)
+  // What stands in the rows beside it is as solid as it is drawn (rows.ts).
+  const routed = route && paved && { ...route, track: { ...route.track, colliders: solidRows(route.track.colliders, paved.paving) } }, layout: Layout | undefined = study ?? routed
   const race = drawn ? trackRace(routed?.track ?? direct[drawn].track, scene => {
     props = scene.props
     const run = hazards = direct[drawn].run(scene, seed, boss === 'baby' ? () => coming() : undefined, room === 'bedroom' && event === 'task', () => !!tot?.escaped)
@@ -413,7 +416,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   const next = () => pickups.filter(pickup => pickup.shown && !pickup.taken).map(pickup => ({ ...pickup, ahead: wrap(pickup.sample - me.sample + 6, n) })).sort((a, b) => a.ahead - b.ahead)[0] ?? rule?.goal?.()
   /** What the event has laid out in the room, and whatever of that moves. */
   // A room's own road is drawn in one piece (paving.ts); the Study's are paper and fences, and stay as they are.
-  const paved = routed ? pave(routed.track, routed.things, room) : undefined, own: Thing[] | undefined = paved && [...paved.rest, { kind: 'road', x: 0, y: 0, z: 0, heading: 0, road: paved.paving }]
+  const own: Thing[] | undefined = paved && [...paved.rest, { kind: 'road', x: 0, y: 0, z: 0, heading: 0, road: paved.paving }]
   const laid = (): Thing[] => layout ? paper ? [...layout.things, ...paper.things()] : own ?? layout.things : none
   return { get giant() { return awake }, /** Is the car in a bubble of the task's own? */ get floating() { return !!held }, room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far, done, laid, paper, /** Is it on a road of its own (layouts.ts)? */ own: !!layout }
 }
