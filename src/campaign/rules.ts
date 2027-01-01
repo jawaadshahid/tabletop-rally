@@ -108,8 +108,9 @@ export type Rule = {
   cat?: CatNow
   /** What is after the car: the picture leans back towards it, so that it is seen coming. */
   threat?(): Spot | undefined
-  /** Where the picture stands still, and how much of the room it takes in. Otherwise it follows the car. `upright` is a screen taller than it is wide. */
-  camera?(upright: boolean): Spot & { boundary: (SharedView & { television?: undefined }) | Watching } | undefined
+  /** Where the picture stands still, and how much of the room it takes in. Otherwise it follows the car. `upright` is a screen taller than it is wide.
+   *  One that `follows` goes along with the car after all, so the map and the boost stay on the screen. */
+  camera?(upright: boolean): Spot & { boundary: (SharedView & { television?: undefined }) | Watching; follows?: boolean } | undefined
   /** How fast the car is to be heard going, units/s, when that is not how fast it is moving. */
   speed?(): number
   /** The Bedroom's snake, when it is out of its tank. */

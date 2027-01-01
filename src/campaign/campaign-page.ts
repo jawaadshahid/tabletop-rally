@@ -575,7 +575,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     turned = still && 'angle' in still.boundary ? still.boundary.angle : undefined
     watching = !!set
     // All of it is in the picture, and the map is of the room.
-    shell.classList.toggle('square-on', turned !== undefined || watching)
+    shell.classList.toggle('square-on', turned !== undefined && !seen?.follows || watching)
     shell.classList.toggle('steer-only', watching && set!.shown.game?.kind !== 'racer')
     if (ready.hosted) {
       ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.(), still, shake * Math.sin(now * .09))

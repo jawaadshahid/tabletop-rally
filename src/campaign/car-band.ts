@@ -4,7 +4,7 @@
 import { clearDrift, fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import { living } from '../living/living-course.ts'
-import { down } from './rules.ts'
+import { clamp, down } from './rules.ts'
 import type { Rule, Table, Thing, ThingKind } from './rules.ts'
 
 const { piano, record } = living.hazards
@@ -19,16 +19,22 @@ export const bandRules = {
   /** s to a beat on the piano, s a note takes to come down the keys, and s before the first one lands. */
   beat: .66, falls: 2, lead: 2.6,
   /** How the car rolls along the keys: units/s, and units/s² on a pedal and off both. */
-  roll: 360, pull: 1500, rest: 1100,
+  roll: 270, pull: 1125, rest: 825,
+  /** keys to a note. */
+  wider: 3,
   /** units along the straight to a beat, between two strings, and to the side that still counts. */
   apart: 225, strings: 30, wide: 23,
 }
 const kinds: ThingKind[] = ['note0', 'note1', 'note2', 'note3', 'note4'], keyed = piano.key * piano.keys, line = -1452, top = piano.y0 + 12
+/** The keys that are played are in the middle of the piano: where the middle of each note's are. */
+const column = (pitch: number) => piano.x + piano.key * (Math.floor((piano.keys - 5 * bandRules.wider) / 2) + bandRules.wider * (pitch + .5))
+/** The keys go up the screen of a phone held upright, above the pedals, with the notes coming in from the left; and across the top of a wide one. */
+const uprightKeys = { x: column(2) - 70, y: -1504, z: piano.z, boundary: { width: 300, height: 840, angle: Math.PI } }, levelKeys = { x: column(2), y: -1470, z: piano.z, boundary: { width: 640, height: 390, angle: Math.PI / 2 } }
 type Note = { pitch: number; by: 'piano' | 'record' | 'guitar'; x: number; y: number; z: number; heading: number; /** When it lands, or how far along it lies. */ at: number; off: number; sample: number; played?: boolean }
 
 export function carBand(table: Table): Rule {
   const { race, per, ease } = table, { course } = race, me = race.driver(0), { car } = me, start = me.sample, wide = bandRules.wide + (ease ? 6 : 0)
-  const column = (pitch: number) => piano.x + keyed * (pitch + .5) / 5, side = (pitch: number) => (2 - pitch) * bandRules.strings
+  const side = (pitch: number) => (2 - pitch) * bandRules.strings
   const notes: Note[] = []
   let beats = 0
   for (const [pitch, long] of tune.piano) { notes.push({ pitch, by: 'piano', x: column(pitch), y: line, z: piano.z, heading: 0, at: bandRules.lead + beats * bandRules.beat * (ease ? 1.2 : 1), off: 0, sample: 0 }); beats += long }
@@ -40,7 +46,7 @@ export function carBand(table: Table): Rule {
   const from = 1690, straight = 1417
   beats = 0
   for (const [pitch, long] of tune.guitar) { lay('guitar', pitch, from - beats * bandRules.apart, straight, 0); beats += long }
-  let time = 0, left = bandRules.clock, hits = 0, row = 0, asked: Controls | undefined, flash = -9, last: 'piano' | 'record' | 'guitar' = 'piano', next = 0, done = -1
+  let time = 0, left = bandRules.clock, hits = 0, row = 0, asked: Controls | undefined, flash = -9, last: 'piano' | 'record' | 'guitar' = 'piano', next = 0, done = -1, off = -1
   const strung = beats * bandRules.apart + 60
 
   function answer(hit: boolean) {
@@ -49,8 +55,13 @@ export function carBand(table: Table): Rule {
     if (hit) { hits++; row++; flash = time; table.moment(`${note.by}:${note.pitch}`) }
     else { row = 0; table.moment('dud') }
     const after = notes[next]?.by
-    if (after && after !== last) { last = after; table.say(after === 'record' ? 'Lovely! Now over the record!' : 'Guitar solo! Steer for the notes on the strings.', 2.6) }
+    if (after && after !== last) { if (last === 'piano') off = time; last = after; table.say(after === 'record' ? 'Lovely! Now over the record!' : 'Guitar solo! Steer for the notes on the strings.', 2.6) }
     if (!after) done = 0
+  }
+  /** The road that far on. Which way it goes is over a stretch of it, so that a bend comes on smoothly. */
+  function spot(units: number) {
+    const a = table.place(units - 60), b = table.place(units + 60)
+    return { ...table.place(units), heading: Math.atan2(b.y - a.y, b.x - a.x) }
   }
   const onPiano = () => notes[next]?.by === 'piano'
 
@@ -67,7 +78,7 @@ export function carBand(table: Table): Rule {
         const vx = car.vx + Math.sign(off) * Math.min(Math.abs(off), gain), x = Math.max(piano.x + 26, Math.min(piano.x + keyed - 26, car.x))
         clearDrift(car)
         Object.assign(car, { x, y: line, z: piano.z, heading: 0, vx: x === car.x ? vx : 0, vy: 0, vz: 0, phase: 'surface', wreck: undefined })
-        if (time >= note.at) answer(Math.abs(car.x - note.x) < keyed / 10 + (ease ? 26 : 14))
+        if (time >= note.at) answer(Math.abs(car.x - note.x) < piano.key * bandRules.wider / 2 + (ease ? 20 : 11))
         return
       }
       const cos = Math.cos(note.heading), sin = Math.sin(note.heading), dx = car.x - note.x, dy = car.y - note.y, ahead = dx * cos + dy * sin, aside = dy * cos - dx * sin
@@ -82,16 +93,27 @@ export function carBand(table: Table): Rule {
     done: () => Math.min(1, hits / Math.ceil(notes.length * bandRules.stars[0])),
     hud: () => `${last === 'piano' ? 'Piano' : last === 'record' ? 'Record player' : 'Guitar'} · ${hits} of ${notes.length} notes`,
     clock: () => left,
-    camera: () => onPiano() ? { x: piano.x + keyed / 2, y: -1480, z: piano.z, boundary: { width: 860, height: 640 } } : undefined,
+    camera(upright) {
+      const keys = upright ? uprightKeys : levelKeys
+      if (off < 0) return keys
+      // Then it goes along behind the car, or beside it on a wide screen, so that the road always runs the long way of the screen.
+      const { lead, low, turn, ...view } = upright ? { lead: 140, low: 0, turn: Math.PI, width: 300, height: 830 } : { lead: 185, low: 28, turn: Math.PI / 2, width: 860, height: 400 }
+      const along = table.along(), here = spot(along), dx = car.x - here.x, dy = car.y - here.y, cos = Math.cos(here.heading), sin = Math.sin(here.heading), on = along + dx * cos + dy * sin, aside = dy * cos - dx * sin
+      const ahead = spot(on + lead), to = clamp((time - off) / 1.3, 0, 1), part = to * to * (3 - 2 * to), mix = (a: number, b: number) => a + (b - a) * part, drift = aside * clamp(Math.abs(aside) / 200, .25, 1)
+      // On a wide screen it is a little above the middle, clear of the pedals.
+      const angle = spot(on + lead / 2).heading + turn
+      return { x: mix(keys.x, ahead.x - Math.sin(ahead.heading) * drift + Math.cos(angle) * low), y: mix(keys.y, ahead.y + Math.cos(ahead.heading) * drift + Math.sin(angle) * low), z: mix(keys.z, ahead.z), follows: true,
+        boundary: { width: mix(keys.boundary.width, view.width), height: mix(keys.boundary.height, view.height), angle } }
+    },
     goal: () => onPiano() ? undefined : notes[next],
     things() {
       const found: Thing[] = []
       if (onPiano()) {
-        const speed = (line - top) / (bandRules.falls * (ease ? 1.2 : 1)), here = Math.floor((car.x - piano.x) / keyed * 5)
-        for (let i = 0; i < 5; i++) found.push({ kind: i === here && time - flash < .18 ? kinds[i] : i === here ? 'landingOn' : 'landing', x: column(i), y: line, z: piano.z + 1.5, heading: 0, size: [keyed / 5 - 8, 30, 1] })
+        const speed = (line - top) / (bandRules.falls * (ease ? 1.2 : 1)), here = [0, 1, 2, 3, 4].find(i => Math.abs(car.x - column(i)) < piano.key * bandRules.wider / 2)
+        for (let i = 0; i < 5; i++) found.push({ kind: i === here && time - flash < .18 ? kinds[i] : i === here ? 'landingOn' : 'landing', x: column(i), y: line, z: piano.z + 1.5, heading: 0, size: [piano.key * bandRules.wider - 8, 30, 1] })
         for (const { by, at, pitch, x, played } of notes) {
           const y = line - (at - time) * speed
-          if (by === 'piano' && played === undefined && y > top) found.push({ kind: kinds[pitch], x, y, z: piano.z + (y < -1545 ? 15 : 5), heading: 0, size: [keyed / 5 - 22, 20, 5] })
+          if (by === 'piano' && played === undefined && y > top) found.push({ kind: kinds[pitch], x, y, z: piano.z + (y < -1545 ? 15 : 5), heading: 0, size: [piano.key * bandRules.wider - 22, 20, 5] })
         }
         return found
       }
@@ -111,8 +133,8 @@ export function carBand(table: Table): Rule {
           const to = near < 70 ? { x: after.x, y: after.y } : note, off = Math.atan2(to.y - car.y, to.x - car.x) - car.heading
           return { left: false, right: false, gas: Math.hypot(car.vx, car.vy) < 320, brake: false, steering: Math.max(-1, Math.min(1, Math.atan2(Math.sin(off), Math.cos(off)) * 4)) }
         }
-        const off = notes[next].x - car.x - car.vx * Math.abs(car.vx) / (2 * bandRules.rest)
-        return { left: false, right: false, gas: off > 14, brake: off < -14 }
+        const more = notes[next].x - car.x - car.vx * Math.abs(car.vx) / (2 * bandRules.rest)
+        return { left: false, right: false, gas: more > 11, brake: more < -11 }
       },
     },
   }

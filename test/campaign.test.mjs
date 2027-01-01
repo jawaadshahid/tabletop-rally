@@ -38,6 +38,8 @@ import { strip, toldAs } from '../src/campaign/strips.ts'
 import { handAt } from '../src/nursery/baby.ts'
 import { babyRig, boneNames } from '../src/nursery/baby-rig.ts'
 import { nursery } from '../src/nursery/nursery-course.ts'
+import { living } from '../src/living/living-course.ts'
+import { cameraPitch, groundScale } from '../src/isometric.ts'
 
 /** Half the mower's width over its wheels, as in real-mower.ts, which only a browser can load. */
 const mowerHalf = 165
@@ -813,6 +815,23 @@ test('the one-car band: the tune comes out in order, and every note of it is on 
   // The vacuum is out of the way for it, and only for it.
   assert.equal(game.run.state.living.length, 7)
   assert.equal(campaignEvent('living', 'boss').run.state.living.length, 6)
+})
+
+test('the one-car band: all five places on the keys are on the screen, clear of the clock and the pedals, and the car is at least half as big again as it was', () => {
+  const game = campaignEvent('living', 'task'), { piano } = living.hazards
+  // What the renderer does: src/track-camera.ts, and the camera 70 degrees up.
+  for (const [w, h, clock, pedals, was] of [[390, 664, 84, 496, 17], [390, 844, 84, 666, 17], [844, 390, 12, 274, 23]]) {
+    const { x, y, boundary: { width, height, angle } } = game.rule.camera(h > w), scale = h / Math.max(height, width * h / w)
+    const seen = (px, py) => { const along = (px - x) * Math.cos(angle) + (py - y) * Math.sin(angle), across = (px - x) * Math.sin(angle) - (py - y) * Math.cos(angle), near = 1200 / (1200 - along * Math.cos(cameraPitch)); return [w / 2 + across * near * scale, h / 2 + along * groundScale * near * scale] }
+    const places = game.rule.things().filter(({ kind }) => kind.startsWith('landing'))
+    assert.equal(places.length, 5)
+    for (const place of places) for (const end of [-1, 1]) {
+      const [px, py] = seen(place.x + end * place.size[0] / 2, place.y)
+      assert.ok(px > 0 && px < w && py > clock && py < pedals, `${w}x${h}: ${px | 0}, ${py | 0}`)
+    }
+    const [a, b] = [-19, 19].map(end => seen(piano.x + piano.key * 10 + end, places[0].y)), long = Math.hypot(a[0] - b[0], a[1] - b[1])
+    assert.ok(long > was * 1.5, `${w}x${h}: ${long.toFixed(1)}`)
+  }
 })
 
 test('the photo has a piece for every one there is to save, and one that is not there', () => {
