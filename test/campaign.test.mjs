@@ -29,7 +29,7 @@ import { cloth, poolRules } from '../src/campaign/pool-boss.ts'
 import { missing, pieces } from '../src/campaign/torn-photo.ts'
 import { captions } from '../src/campaign/captions.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
-import { strip } from '../src/campaign/strips.ts'
+import { strip, toldAs } from '../src/campaign/strips.ts'
 import { handAt } from '../src/nursery/baby.ts'
 import { nursery } from '../src/nursery/nursery-course.ts'
 
@@ -140,7 +140,7 @@ test('progress from two devices is made into one, the same whichever way round, 
   const everything = nothingYet()
   for (const room of rooms) for (const event of eventIds) everything.stars[room.id + '/' + event] = 3
   for (const trip of trips) for (const event of eventIds) everything.stars[trip.id + '/' + event] = 3
-  everything.seen = ['opening', 'ending', 'loft', ...rooms.map(({ id }) => 'ticket/' + id), ...[...rooms, ...trips].flatMap(room => ['open', 'boss', 'end'].map(part => room.id + '/' + part))]
+  everything.seen = ['opening', 'ending', 'loft', 'garden/left', 'ending/left', 'beach/open/left', 'beach/end/left', ...rooms.map(({ id }) => 'ticket/' + id), ...[...rooms, ...trips].flatMap(room => ['open', 'boss', 'end'].map(part => room.id + '/' + part))]
   assert.ok(JSON.stringify(everything).length < 1900, JSON.stringify(everything).length + ' characters')
 })
 
@@ -868,7 +868,7 @@ test('the campaign steers as the game does: the stick, or the bar for whoever ch
 })
 
 test('every strip has a few panels that say what they show, and the drawings are whole', () => {
-  for (const id of ['prologue', 'opening', 'ending', 'ending/left', 'loft', 'desk/task', 'garden/left', ...[...rooms, ...trips].flatMap(({ id }) => ['open', 'boss', 'end'].map(part => id + '/' + part))]) {
+  for (const id of ['prologue', 'opening', 'ending', 'ending/left', 'loft', 'desk/task', 'garden/left', 'beach/open/left', 'beach/end/left', ...[...rooms, ...trips].flatMap(({ id }) => ['open', 'boss', 'end'].map(part => id + '/' + part))]) {
     const panels = strip(id, '#ffffff')
     assert.ok(panels.length >= 1 && panels.length <= 4, id)
     assert.equal(captions[id].length, panels.length, id + ' has words for every panel')
@@ -892,8 +892,30 @@ test('Ace is frightened, not wicked: he cracks a little in each room, and has th
   const last = id => strip(id, '#ffffff').at(-1).art.includes('#e0a326')
   assert.deepEqual([last('ending'), last('ending/left')], [true, false])
   const page = read('../src/campaign/campaign-page.ts')
-  assert.match(page, /went === 'left' \? 'garden\/left' : `\$\{room\}\/end`/)
+  assert.match(page, /went === 'left' \? 'garden\/left' : toldAs\(`\$\{room\}\/end`, progress\.seen\)/)
   assert.match(page, /went === 'left' \? 'ending\/left' : 'ending'/)
+})
+
+test('after the finale Ace is one of the crew at the Beach only for whoever went back for him', () => {
+  const left = ['garden/left', 'ending/left', 'loft'], back = ['garden/end', 'ending', 'loft']
+  for (const id of ['beach/open', 'beach/end']) {
+    assert.deepEqual([toldAs(id, []), toldAs(id, back), toldAs(id, left)], [id, id, id + '/left'])
+    // Both endings seen, in any order: he has been fetched.
+    assert.deepEqual([toldAs(id, [...left, ...back]), toldAs(id, [...back, ...left])], [id, id])
+    // He is in both drawings, full size beside the others in one and far off in the other.
+    const aces = name => [...strip(name, '#ffffff')[0].art.matchAll(/scale\((-?[\d.]+) [\d.]+\)">\s*<path [^>]*fill="#e0a326"/g)].map(found => Math.abs(found[1]))
+    const [near] = aces(id), [far] = aces(id + '/left')
+    assert.deepEqual([aces(id).length, aces(id + '/left').length], [1, 1])
+    assert.ok(far < near * .7, `${id}: ${far} beside ${near}`)
+  }
+  assert.match(captions['beach/open/left'][0], /Ace.*on his own/)
+  assert.match(captions['beach/end/left'][0], /room in the row/)
+  assert.match(strip('beach/end/left', '#ffffff')[0].art, /stroke-dasharray/)
+  // Every other strip is told one way, and none of those that can come after the finale has him in it.
+  for (const id of ['garden/end', 'ending', 'loft', 'beach/boss', 'supermarket/open', 'supermarket/boss', 'supermarket/end']) assert.equal(toldAs(id, left), id)
+  for (const id of ['loft', 'beach/boss', 'supermarket/open', 'supermarket/boss', 'supermarket/end']) assert.doesNotMatch(captions[id].join(' '), /Ace/)
+  // The page asks before it shows a strip, and before it decides whether the last one has been seen.
+  assert.match(read('../src/campaign/campaign-page.ts'), /const id = toldAs\(name, progress\.seen\)/)
 })
 
 test('the campaign is a test page that is built and served, and that only the home screen\'s hidden line leads to', () => {

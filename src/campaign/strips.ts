@@ -4,7 +4,7 @@ import type { CourseId } from '../route.ts'
 import { moreStrips } from './more-strips.ts'
 
 export type Panel = { alt: string; art: string }
-export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}` | 'desk/task' | 'garden/left' | 'ending/left'
+export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}` | 'desk/task' | 'garden/left' | 'ending/left' | 'beach/open/left' | 'beach/end/left'
 
 export const gold = '#e0a326', wobble = '#5fc3a4', button = '#5f8fd6', ink = '#14181f'
 /** A car from the side, its wheels on y. `way` -1 faces left. */
@@ -22,6 +22,11 @@ export const trophy = (x: number, y: number) => `<g transform="translate(${x} ${
 const shelf = (y: number) => `<rect y="${y}" width="320" height="10" fill="#8a5a34"/><rect y="${y + 10}" width="320" height="4" fill="#5c3a20"/>`
 export const mower = (x: number, y: number, size = 1) => `<g transform="translate(${x} ${y}) scale(${size})" stroke="${ink}" stroke-width="2"><path d="M-10 -20 L-44 -58" stroke-width="4"/><rect x="-34" y="-24" width="24" height="18" fill="#3a4238"/><rect x="-12" y="-18" width="46" height="13" fill="#2f7a3b"/><rect x="2" y="-29" width="18" height="11" fill="#333"/><circle cx="-6" cy="-4" r="6" fill="#222"/><circle cx="28" cy="-4" r="6" fill="#222"/></g>`
 export const grass = (y: number, height: number, colour: string) => `<path d="M0 200 ${Array.from({ length: 33 }, (_, i) => `L${i * 10} ${y - (i % 2 ? height * (.6 + .4 * Math.abs(Math.sin(i * 1.7))) : 0)}`).join(' ')} L320 200 Z" fill="${colour}"/>`
+
+/** Which telling of a strip this driver gets, by the strips `seen`: the Beach comes after the finale, so Ace keeps his distance there from
+ *  whoever left him in the grass. Going back for him on another try puts that right, whichever came first. */
+export const toldAs = (id: StripId, seen: readonly string[]): StripId =>
+  (id === 'beach/open' || id === 'beach/end') && seen.includes('garden/left') && !seen.includes('garden/end') ? `${id}/left` : id
 
 /** `you` is the player's colour, and `photo` the torn photo as far as it has been put together (torn-photo.ts). */
 export function strip(id: StripId, you: string, photo = ''): Panel[] {

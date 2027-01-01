@@ -49,6 +49,8 @@ export const captions: Record<StripId, string[]> = {
   'supermarket/boss': ['Nobody is pushing that trolley.'],
   'supermarket/end': ['Home in time for tea.'],
   'beach/open': ['Nine scraps, one ticket. Everybody’s going on holiday.'],
+  'beach/open/left': ['Nine scraps, one ticket. Ace has come too, on his own.'],
   'beach/boss': ['That’s a very long way out for the sea to go.'],
   'beach/end': ['Nobody left behind.'],
+  'beach/end/left': ['There’s room in the row for one more.'],
 }

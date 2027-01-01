@@ -54,7 +54,7 @@ import { drivingHands } from './hands.ts'
 import { pickupView } from './pickup-view.ts'
 import { listed, shoppingList } from './shopping.ts'
 import { campaignPilot } from './pilot.ts'
-import { strip } from './strips.ts'
+import { strip, toldAs } from './strips.ts'
 import type { StripId } from './strips.ts'
 import { pieces, tornPhoto } from './torn-photo.ts'
 import lastSummerPhoto from '../assets/campaign/last-summer.webp'
@@ -212,7 +212,8 @@ function card() {
 /** The pieces of the photo that have ever been saved: every one, for whoever has got past the Study without. */
 const savedPieces = () => { const have = pieces.map((_, i) => i).filter(i => progress.seen.includes('photo/' + i)); return have.length ? have : pieces.map((_, i) => i) }
 /** A strip of the comic, once, unless it is asked for `again`. A tap brings the next panel, and after the last one goes on. */
-function comic(id: StripId, then: () => void, again = false) {
+function comic(name: StripId, then: () => void, again = false) {
+  const id = toldAs(name, progress.seen)
   if (!again && progress.seen.includes(id)) return then()
   if (here) void stage()
   const panels = strip(id, hex(savedCar().tint), tornPhoto(lastSummerPhoto, savedPieces(), { mended: true })), words = captions[id]
@@ -682,7 +683,7 @@ function results(event: EventId, { stars: won, line, from, ending: went }: Resul
   nowPlaying()
   pause.during()
   setScene('results')
-  const room = here!, own = placed(room), ending: StripId = went === 'left' ? 'garden/left' : `${room}/end`, firstBoss = event === 'boss' && won > 0 && !progress.seen.includes(ending)
+  const room = here!, own = placed(room), ending: StripId = went === 'left' ? 'garden/left' : toldAs(`${room}/end`, progress.seen), firstBoss = event === 'boss' && won > 0 && !progress.seen.includes(ending)
   const bag = room === 'kitchen' && event === 'boss' && won > 0 && !progress.stars['kitchen/boss']
   if (won) for (const i of found ?? []) if (!progress.seen.includes('photo/' + i)) progress.seen.push('photo/' + i)
   const opened = record(progress, room, event, won), door = openRooms(progress).at(-1)!
