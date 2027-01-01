@@ -30,6 +30,7 @@ import { changeShader } from '../garage/room-light.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { roomLines, shadeLift } from '../games/room-look.ts'
 import { cameraPitch } from '../isometric.ts'
+import { burnsIn, toastPaint } from './burnt.ts'
 import { carried, toasted } from './hazards.ts'
 import { feelUnder, sway } from './surfaces.ts'
 import type { KitchenClock } from './hazards.ts'
@@ -324,17 +325,6 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     car.node.addChild(car.body = next)
   }
   await Promise.all(chosen.map((model, i) => setCar(i, model)))
-  /** Toasts a car's paint, 0 to 1: golden, brown, then burnt, though never so black that it is lost on the black hob. Whatever else it is made of only darkens. */
-  function cook({ painted, colours }: typeof cars[number], done: number) {
-    const brown = Math.min(1, done / .35), black = Math.max(0, (done - .55) / .45), dim = 1 - .45 * brown * (1 - black) - .7 * black
-    for (const [k, material] of painted.entries()) {
-      const was = colours[k], paint = material.name === 'Paint'
-      const tone = (from: number, crust: number, soot: number) => paint ? (from + (crust - from) * brown) * (1 - black) + soot * black : from * dim
-      material.diffuse = new Color(tone(was.r, .86, .27), tone(was.g, .52, .15), tone(was.b, .20, .085))
-      material.reflectivity = 1 - .75 * done                       // soot does not shine
-      material.update()
-    }
-  }
 
   // Each car's tyre marks lie on the level that car is on.
   const heights = cars.map(() => 0), trails = cars.map((_, i) => driftEffects(app, (x, y) => support(x, y, heights[i]), metres))
@@ -379,9 +369,9 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         continue
       }
       // Toasting takes about a second, and whoever is put back on the road is clean again.
-      const passed = Math.min(.1, Math.max(0, clock.time - car.at)), done = toasted(kitchen.hazards, pose) ? Math.min(1, car.done + passed / 1.15) : 0
+      const passed = Math.min(.1, Math.max(0, clock.time - car.at)), done = toasted(kitchen.hazards, pose) ? Math.min(1, car.done + passed / burnsIn) : 0
       car.at = clock.time
-      if (done !== car.done) cook(car, car.done = done)
+      if (done !== car.done) toastPaint(car.painted, car.colours, car.done = done)
       if (done) cooked.push({ x: pose.x, y: pose.y, z: pose.z, done })
       const feel = pose.wreck ? undefined : feelUnder(kitchen.hazards, support, pose), shake = feel && sway(feel, pose)
       if (shake) {

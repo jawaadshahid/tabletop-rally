@@ -6,7 +6,8 @@
 import { clearDrift, fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import type { GarageSurfaceGroup } from '../garage/garage-physics.ts'
-import { garageCourse } from '../garage/garage-physics.ts'
+import { garageCourse, wreckRest } from '../garage/garage-physics.ts'
+import { toastFor } from '../kitchen/hazards.ts'
 import { living } from '../living/living-course.ts'
 import { count, down, hop, lives, random, signed } from './rules.ts'
 import type { Rule, Spot, Table } from './rules.ts'
@@ -24,11 +25,13 @@ export const lavaRules = {
   apart: 540, beyond: 112, aside: 40,
   /** s that wheels may be in it, on the way from one to the next. */
   grace: .18,
+  /** s that a car it has burnt is black and smokes, to look at: as long as the Kitchen's hob leaves one standing there, and for as long as it stays in. */
+  black: toastFor + wreckRest,
 }
 export type PadKind = 'cushion' | 'books' | 'box'
 /** `sunk` is 0 while it is as it was put there, and 1 once it is gone; `hot` how scorched it is. */
 export type Pad = Spot & { kind: PadKind; heading: number; look: number; sunk: number; hot: number; stood: number; sample: number; off: number; pair: number }
-export type Lava = { /** How much of the floor it has, 0 to 1; a little of it glows through the cracks before it comes. */ cover: number; level: number; pads: readonly Pad[]; at: Spot }
+export type Lava = { /** How much of the floor it has, 0 to 1; a little of it glows through the cracks before it comes. */ cover: number; level: number; pads: readonly Pad[]; at: Spot; /** Is the car still burnt by it? */ burnt: boolean }
 /** Half its length and its width, and how high it is, in units. */
 export const padSize: Record<PadKind, [number, number, number]> = { cushion: [62, 62, 19], books: [50, 42, 17], box: [52, 44, 18] }
 /** How high a cushion is at (u, v), each -1 to 1 across it: 0 at its seam. */
@@ -77,7 +80,7 @@ export function lavaBoss(table: Table, pads: Pad[], triangles: Triangles): Rule 
   const { race, per, ease } = table, { course } = race, me = race.driver(0), { car } = me, next = random(table.seed + 5), life = lives(ease, lavaRules.soaks), { bears, sinks, level, rises, drains } = lavaRules
   const own = pads.map(({ kind, x, y }) => triangles.filter(({ group }) => group.kind === kind && Math.hypot(group.tris[0] - x, group.tris[1] - y) < 130))
   const harder = ([first, last]: number[], times: number) => first + (last - first) * Math.min(1, times / lavaRules.hardest)
-  let wading = 0, times = 0, stage: 'calm' | 'warns' | 'hot' | 'drains' = 'calm', since = 0, long = 4.2, burnt = false, told = false
+  let wading = 0, times = 0, stage: 'calm' | 'warns' | 'hot' | 'drains' = 'calm', since = 0, long = 4.2, burnt = false, told = false, black = 0
   const turn = (to: typeof stage, lasts: number) => { stage = to; since = 0; long = lasts }
   const justInTime = lastMoment()
   const total = ((lavaRules.home - me.sample + course.n) % course.n) * per, home = () => table.along() > total - 200 && car.z > lavaRules.up && down(car)
@@ -116,10 +119,13 @@ export function lavaBoss(table: Table, pads: Pad[], triangles: Triangles): Rule 
         if (pad.stood > bears) sink(pad, pad.sunk + fixedStep / sinks)
       }
       wading = stage === 'hot' && since > rises && down(car) && car.z < level - 2.5 ? wading + fixedStep : 0
+      // How a burnt car looks, and nothing else: it drives as it did.
+      black = Math.max(black - fixedStep, black > 0 && wet && down(car) && car.z < height() ? fixedStep : 0)
       // Up on something with no time to spare, or with the lava already coming.
       if (justInTime(stage === 'warns' ? long - since : stage === 'hot' ? -since : Infinity, down(car) && car.z >= level - 2.5, stage === 'hot' && burnt)) closeCall(car, table.moment)
       if (burnt || wading < lavaRules.grace) return
       burnt = true
+      black = lavaRules.black
       life.lost++
       clearDrift(car)
       hop(car, .4, 260)
@@ -129,7 +135,7 @@ export function lavaBoss(table: Table, pads: Pad[], triangles: Triangles): Rule 
     done: () => Math.max(0, Math.min(1, table.along() / total)),
     hud: () => (stage === 'warns' ? 'Get off the floor: ' + Math.ceil(long - since) : stage === 'hot' ? 'Stay up there!' : `${Math.max(0, Math.min(99, Math.round(table.along() / total * 100)))}% across`) + ' · ' + still(),
     marks: () => stage !== 'warns' ? [] : pads.filter(pad => !pad.sunk && ahead(pad) > -60 && ahead(pad) < 1300).map(({ x, y, z, kind }) => ({ x, y, z, radius: Math.max(...padSize[kind].slice(0, 2)) + 24, tone: 'ghost' })),
-    lava: () => ({ cover: stage === 'warns' ? .16 * Math.min(1, since / long) ** 2 : stage === 'hot' ? Math.min(1, .16 + since / rises) : stage === 'drains' ? 1 - since / long : 0, level: Math.max(3, height()), pads, at: { x: car.x, y: car.y, z: car.z } }),
+    lava: () => ({ cover: stage === 'warns' ? .16 * Math.min(1, since / long) ** 2 : stage === 'hot' ? Math.min(1, .16 + since / rises) : stage === 'drains' ? 1 - since / long : 0, level: Math.max(3, height()), pads, at: { x: car.x, y: car.y, z: car.z }, burnt: black > 0 }),
     goal: () => course.pose(lavaRules.home),
     advice: {
       off: () => 0,

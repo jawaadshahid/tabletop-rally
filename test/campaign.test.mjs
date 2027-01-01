@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import { dishPose } from '../src/campaign/crockery.ts'
 import { lavaRules } from '../src/campaign/lava-boss.ts'
+import { burnerAt } from '../src/kitchen/hazards.ts'
+import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
@@ -1085,6 +1087,37 @@ test('the lava takes whoever is on the floor, and a cushion goes down under a ca
   assert.equal(cushion.sunk, 1)
   assert.match(game.rule.hud(), /2 lives/)
   assert.equal(solid.sunk, 0)
+})
+
+test('the lava leaves a car burnt as long as the hob does, or until it is out of it, and only one that it has taken a life from', () => {
+  const hob = lavaRules.black
+  /** Seconds that the car is burnt from the moment it loses a life, standing where `place` puts it before and after that. */
+  const burnt = (before, after) => {
+    const game = campaignEvent('living', 'boss', { seed: 2 }), { car } = game.me, solid = game.rule.lava().pads.find(({ kind }) => kind !== 'cushion')
+    const up = () => Object.assign(car, { x: solid.x, y: solid.y, z: solid.z + 18, vx: 0, vy: 0, vz: 0, phase: 'surface' })
+    let lost = false, steps = 0
+    for (let k = 0; k < 120 * 14; k++) {
+      if (lost ? after : before) up()
+      game.step(idle)
+      const taken = game.run.moments.splice(0).includes('grab')
+      assert.ok(!game.rule.lava().burnt || lost || taken, 'not before it loses a life')
+      lost ||= taken
+      steps += Number(game.rule.lava().burnt)
+    }
+    return { lost, seconds: steps / 120 }
+  }
+  const kept = burnt(true, true), climbed = burnt(false, true), stayed = burnt(false, false)
+  assert.deepEqual(kept, { lost: false, seconds: 0 })
+  assert.ok(climbed.lost && Math.abs(climbed.seconds - hob) < .03, climbed.seconds + ' s')
+  assert.ok(stayed.lost && stayed.seconds > hob + .5 && stayed.seconds < lavaRules.lasts[0] + lavaRules.drains, stayed.seconds + ' s in it')
+  // The hob's own time: a car on it is burnt until it begins to fade.
+  const session = kitchenSession(), { car } = session.state, [, burner] = kitchen.hazards.burners
+  session.hazards.clock.time = Array.from({ length: 120 }, (_, i) => i / 20).find(t => burnerAt(1, t).flame > .9)
+  Object.assign(car, { x: burner.x, y: burner.y + burner.reach - 12, z: burner.z })
+  let steps = 0
+  for (let k = 0; k < 20 && car.phase !== 'crashed'; k++) session.tick(idle)
+  for (; car.wreck?.fade === 1; steps++) session.tick(idle)
+  assert.ok(Math.abs(steps / 120 - hob) < .03, steps / 120 + ' s on the hob')
 })
 
 test('dinner rush sends down plates, bowls and mugs, each lands where its ring was, and only catches a car that is there', () => {

@@ -81,7 +81,7 @@ export function iceAt(time: number) {
   return { shaking: t < 0, out: t >= 0 && t < gone, size: 1 - .7 * rise(t, iceStays, gone), wet: t < gone ? 0 : 1 - rise(t, gone + wetStays - .6, gone + wetStays), since: t }
 }
 // ---------------------------------------------------------------- what they do to cars
-const toastFor = 1.5                            // seconds that a burnt car stands and smokes before it fades
+export const toastFor = 1.5                     // seconds that a burnt car stands and smokes before it fades
 const touch = 13                                // units: nearer to a flame than this, a car is burnt
 // The fan: how fast it lifts a car, over what the board's slope gives it; the share of its weight it takes, and gives back to set it
 // down; and how it keeps it in the middle of the draught, so that a car that flies a little crooked still lands on the worktop.

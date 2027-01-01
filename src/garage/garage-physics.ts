@@ -96,9 +96,9 @@ const stepUp = 6            // the car climbs any lip lower than this
 const clearance = 2         // ground clearance of the body, for colliders
 const crashDrop = 220       // a fall longer than this ends in a crash
 const bladeDrop = 400       // ...except off the tip of the mower blade, which is a jump and lands on the floor
-const wreckRest = .3        // a crashed car tumbles, lies there for this many seconds
+export const wreckRest = .3 // a crashed car tumbles, lies there for this many seconds
 const wreckTime = 1.9       // s it is given to come to rest
-const wreckFade = .45       // ...then fades away, and is put back on the course
+export const wreckFade = .45 // ...then fades away, and is put back on the course
 /** The most units of road a car on its jets may gain by flying so far: enough to leap what stands on a bend, and too little to skip any of the track. */
 export const leapGain = (flown: number) => flown * 1.25 + 150
 const strayFor = 1          // s a car that has come down from its jets off every road has to find one
