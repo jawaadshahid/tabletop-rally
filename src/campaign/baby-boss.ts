@@ -1,5 +1,5 @@
 // The Nursery's boss, from the first toy to the last snore. On the first lap the baby is in its crib: it throws toys at the road and
-// reaches out for the car (awake-baby.ts). Then Ace, in there with it, rams the side of the crib until it drops, and on the last lap the baby is waiting in the ball
+// reaches out for the car (awake-baby.ts). Then Ace, in there with it, rams the side of the crib until it swings open, and on the last lap the baby is waiting in the ball
 // pit, with both ways out blocked. Somewhere under the balls is its dummy. No drawing, so that a test can drive it: `scene`, `shot` and
 // `baby` say what there is to see.
 import { fixedStep } from '../driving.ts'
@@ -32,7 +32,7 @@ export const babyRules = {
   toss: { near: 255, wide: 1, flies: .45 },
   /** The baby's way out of its crib, feet first as babies go: s into the scene that it turns round at the edge, s in that it starts to back over, s that takes, and how far its feet tip down, rad. */
   climb: { turns: 6, backs: 7.7, takes: 2.95, tips: .6 },
-  /** Ace at the side of the crib, s into the scene: backs up for a run at it, charges, hits it; it drops, in `takes` s; and he is out through the gap. */
+  /** Ace at the side of the crib, s into the scene: backs up for a run at it, charges, hits it; it swings open, in `takes` s; and he is out through the gap. */
   gate: { backs: 2, charges: 2.6, hit: 3.4, drops: 3.75, takes: .35, leaves: 4.3 },
   scenes: { freeing: 13.6, trapped: 6.4, caught: 1.6 },
 }
@@ -128,7 +128,7 @@ const between = (a: Shot, b: Shot, k: number): Shot => ({ from: a.from.map((v, i
 /** Ace, through the scene where he lets the baby out. He is in the crib, where the race's road goes, and too low outside it to reach the
  *  side: a run at it from beside the baby, his nose into the bars, back off them, and out over the edge once it is down, on to the bricks
  *  and away down their ramp. */
-const ram = { /** In line with one of the bars: between two of them he would fit through. */ x: 273.4, waits: -850, runsFrom: -890, /** His nose is against the bars. */ hits: gap.y - 7 - carHalfLength, edge: -664 }
+const ram = { /** In line with one of the bars: between two of them he would fit through. */ x: 273.4, waits: -850, runsFrom: -890, /** His nose is against the bars. */ hits: gap.y - 12 - carHalfLength, edge: -664 }
 function aceAt(t: number) {
   const { backs, charges, hit, leaves } = babyRules.gate, { x, waits, runsFrom, hits, edge } = ram, bed = crib.floor, heading = Math.PI / 2, flat = { x, z: bed, heading }
   if (t < charges) return { ...flat, y: mix(waits, runsFrom, smooth((t - backs) / (charges - backs - .1))) }
@@ -465,10 +465,15 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     /** On to the driving. */
     skip() { if (stage !== 'freeing' && stage !== 'trapped' || t < .6) return; if (stage === 'trapped' && !baby) return; finishScene() },
     shot,
-    /** How far the side of the crib has come down, 0 to 1. */
-    side: () => stage === 'crib' ? 0 : stage === 'freeing' ? smooth((t - babyRules.gate.drops) / babyRules.gate.takes) : 1,
-    /** How far its top is knocked outwards, rad: nothing until Ace hits it, and then it shakes until it drops. */
-    knock() { const s = t - babyRules.gate.hit; return stage !== 'freeing' || s < 0 ? 0 : .16 * Math.exp(-s * 5) * Math.cos(s * 32 - .9) },
+    /** How far the side of the crib has swung open, 0 to 1: let go, it falls faster and faster. */
+    side: () => stage === 'crib' ? 0 : stage === 'freeing' ? Math.max(0, Math.min(1, (t - babyRules.gate.drops) / babyRules.gate.takes)) ** 2 : 1,
+    /** How much further open it is than that, rad: nothing until Ace hits it. Then it shakes and gives way, and once it is down it bounces back up a little, twice. */
+    knock() {
+      const { hit, drops, takes } = babyRules.gate, s = t - hit, down = t - drops - takes
+      if (stage !== 'freeing' || s < 0) return 0
+      if (down >= 0) return down > .5 ? 0 : -.35 * Math.abs(Math.sin(down * Math.PI / .25)) * (1 - down / .5) ** 2
+      return (.16 * Math.exp(-s * 5) * Math.cos(s * 32 - .9) + .3 * Math.min(1, s / (drops - hit)) ** 2) * (1 - this.side())
+    },
     get escaped() { return stage !== 'crib' && !(stage === 'freeing' && !baby) },
     baby: (): LooseBaby | undefined => baby && { spec: roomy, life: baby.life, time: clock, lift, dummy: sucking, place: where(), solid: stage === 'freeing' || stage === 'trapped' },
   }

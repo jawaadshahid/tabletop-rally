@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
 import { babyRules } from '../src/campaign/baby-boss.ts'
+import { cribGate, gateAt } from '../src/nursery/crib-gate.ts'
 import { pace, sharpness } from '../src/campaign/care.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
 import { covered, giantRules, leavingAt } from '../src/campaign/giant.ts'
@@ -256,6 +257,32 @@ test('Ace lets the baby out: he hits the side of the crib before it moves, it is
     before = now
   }
   assert.ok(hit > 2 && hit < dropped && dropped < left && dropped < stirred, [hit, dropped, left, stirred].join(', '))
+})
+
+test('the side of the crib swings open about its foot: it starts at the hit, goes all the way down, bounces, and passes through nothing on its way', () => {
+  const { game: { tot } } = upTo('freeing'), { hit, drops, takes } = babyRules.gate, { post, shorter, bar, foot, fold } = cribGate, all = Math.PI, open = []
+  for (let t = 1 / 120; t < babyRules.climb.turns; t += 1 / 120) { tot.film(); open.push({ t, by: tot.side() * all + tot.knock() }) }
+  const during = (from, to) => open.filter(({ t }) => t > from && t < to).map(({ by }) => by)
+  assert.ok(during(0, hit - .02).every(by => by === 0))
+  assert.ok(Math.max(...during(hit, drops)) > .15, 'it gives way at the hit')
+  assert.ok(Math.min(...during(drops + takes + .03, drops + takes + .2)) < all - .15, 'it bounces')
+  assert.ok(during(drops + takes + .55, 99).every(by => by === all), 'and then hangs still')
+  // Its bars, as rows of spots, against the bed it stands on and everything by the road outside. The bed ends where its frame does.
+  const x0 = post - (post + 226.2) * shorter - bar, x1 = 490, solid = nursery.shapes.filter(({ k, n, x, halfX, y }) => k === 'box' && /^(Low wall|Brick|Edge block|Slide)/.test(n) && Math.abs(y + 523) < 150 && x + Math.max(halfX, 16) > x0 - 20 && x - halfX < x1)
+  assert.ok(solid.length > 20)
+  const inside = (box, x, y, z) => { const c = Math.cos(box.heading), s = Math.sin(box.heading), dx = x - box.x, dy = y - box.y; return z < box.z1 && z > box.z0 && Math.abs(dx * c + dy * s) < box.halfX && Math.abs(dy * c - dx * s) < box.halfY }
+  const turned = ({ y, z, by }, out, up) => ({ y: y + out * Math.cos(by) + up * Math.sin(by), z: z + up * Math.cos(by) - out * Math.sin(by) })
+  for (const by of [...Array.from({ length: 200 }, (_, k) => k / 199 * all), ...during(hit, 99)]) {
+    const { lower, upper } = gateAt(by), spots = []
+    for (let up = 0; up <= 1; up += .1) for (const side of [-bar, bar]) spots.push(turned(lower, cribGate.y - foot.y + side, (fold - foot.z) * up), turned(upper, side, (cribGate.top - fold) * up))
+    for (const { y, z } of spots) {
+      if (by > .5) assert.ok(!(y < -664.9 && z < 160), `in the mattress at ${by.toFixed(2)}: ${y.toFixed(0)}, ${z.toFixed(0)}`)
+      for (let x = x0; x <= x1; x += 8) { const box = solid.find(box => inside(box, x, y, z)); assert.ok(!box, `in the ${box?.n} at ${by.toFixed(2)}: ${x.toFixed(0)}, ${y.toFixed(0)}, ${z.toFixed(0)}`) }
+    }
+  }
+  // Down, it is no higher than the mattress, for the baby and Ace to get over it.
+  const { lower, upper } = gateAt(all)
+  assert.ok(upper.z + cribGate.top - fold < 163.5 && lower.z < 163.5)
 })
 
 test('the ball pit: one touch ends it, there is no way out while the baby is awake, and only the third or fourth thing dug up is the pacifier', () => {

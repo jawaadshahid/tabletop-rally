@@ -722,7 +722,7 @@ def build():
             parts.append((leg, "suit", cloth, v))
             LIT.add(leg.name)
         # Between its legs and its body is its seat, round with a nappy.
-        seat = thinned(melted([(Vector((-.006, 0, .085)), (.078, .100, .045)), (Vector((.013, 0, .062)), (.097, .111, .050)), (Vector((.013, 0, .040)), (.098, .112, .050)), (Vector((.008, 0, .004)), (.090, .104, .064)), (Vector((-.026, 0, -.012)), (.076, .098, .064)), (Vector((.000, 0, -.024)), (.070, .100, .054))], .004, 6), 1200)
+        seat = thinned(melted([(Vector((-.004, 0, .082)), (.068, .090, .042)), (Vector((.015, 0, .058)), (.084, .098, .044)), (Vector((.013, 0, .040)), (.0955, .1085, .050)), (Vector((.008, 0, .004)), (.090, .104, .064)), (Vector((-.026, 0, -.012)), (.076, .098, .064)), (Vector((.000, 0, -.024)), (.070, .100, .054))], .004, 6), 1200)
         q, _ = arrays(seat.data)
         v = np.zeros((len(q), len(ALL)))
         v[:, INDEX["spine"]] = np.clip((q[:, 2] - .040) / .050, 0, 1)      # its top bends with the cloth it goes into
@@ -976,10 +976,8 @@ def modelled():
     # Its legs came bent double under it, and straightening them pulled the cloth into pipes: the baby has legs of its own (see build).
     legs = sum(w[:, INDEX[part + side]] for part in ("thigh", "shin", "foot") for side in "LR")
     # The cloth's cut edge above its seat is drawn in, so that it goes into the seat all the way round and no hem hangs off its back.
-    # It is drawn in from higher up and further than it was: the edge is what is left of the cloth's leg holes, ragged at its hips, and it
-    # showed as tears at its sides and a ledge under its tummy.
-    waist = cloth & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5) & (rest[:, 2] < .108)
-    rest[waist, :2] = np.array([.013, 0]) + (rest[waist, :2] - np.array([.013, 0])) * (1 - .30 * np.clip((.108 - rest[waist, 2]) / .058, 0, 1) ** 1.3)[:, None]
+    waist = cloth & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5) & (rest[:, 2] < .085)
+    rest[waist, :2] = np.array([.013, 0]) + (rest[waist, :2] - np.array([.013, 0])) * (1 - .07 * np.clip((.085 - rest[waist, 2]) / .04, 0, 1))[:, None]
     rise = cloth & (off < .100) & (rest[:, 2] > .270)                 # what is left of the cloth's top edge lies flat, under its yoke
     rest[rise, 2] = .270 + (rest[rise, 2] - .270) * .25
     stays = ~ragged & ~slivers & ~(legs[faces] > .2).any(1) & ~(cloth[faces].all(1) & ((rest[faces, 2] < .030) & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5)[faces]).any(1))    # and its seat
@@ -991,6 +989,12 @@ def modelled():
     for a_, b_ in ends:
         once[(min(a_, b_), max(a_, b_))] = once.get((min(a_, b_), max(a_, b_)), 0) + 1
     line = np.array(sorted({i for pair, n in once.items() if n == 1 for i in pair if off[i] < .105 and rest[i, 2] > .255}), int)
+    # The edge above its seat is what is left of the cloth's leg holes, ragged and high at its hips, where it showed as tears: the edge
+    # itself, and nothing else, is taken down and in, well inside its seat. The cloth above keeps its shape, so there is no ledge there.
+    hem = np.array(sorted({i for pair, n in once.items() if n == 1 for i in pair if rest[i, 2] < .135 and w[i, INDEX["hips"]] + w[i, INDEX["spine"]] > .5}), int)
+    if len(hem):
+        rest[hem, :2] = np.array([.013, 0]) + (rest[hem, :2] - np.array([.013, 0])) * .84
+        rest[hem, 2] = np.minimum(rest[hem, 2], .052)
     if len(line):
         q = np.arctan2(rest[line, 1], rest[line, 0] - .002)
         rest[line] = np.stack([.002 + .055 * np.cos(q), .058 * np.sin(q), .2765 - .007 * np.cos(q)], 1)

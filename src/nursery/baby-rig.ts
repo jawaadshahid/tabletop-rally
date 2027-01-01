@@ -37,7 +37,9 @@ type Arm = { wrist: V; elbow: V; fingers: V; back: V; curl: number }
 /** `low`: how high what lies under the knee and under the foot is, where that is not the mattress. */
 type Leg = { knee: V; ankle: V; toes: V; low?: [number, number] }
 /** Everything a pose says. Points and directions are in the room; left first. `look` is which way the face is turned, `lids` 0 shut to 1 open, and `mouth` the same (open if not said: it is modelled open). */
-type Pose = { hips: V; pelvis: Q; chest: Q; head: Q; arms: [Arm, Arm]; legs: [Leg, Leg]; lids: number; mouth?: number }
+type Pose = { hips: V; pelvis: Q; chest: Q; head: Q; arms: [Arm, Arm]; legs: [Leg, Leg]; lids: number; mouth?: number
+  /** How free each arm is to go out between the bars: 1 for the one that reaches, and 0 if not said. */
+  free?: [number, number] }
 export type Joints = { at: V[]; turn: Q[] }
 
 // ---------------------------------------------------------------- its bones
@@ -75,19 +77,61 @@ const resting = (from: V, spot: V, length: number, low: number, out: V): V => {
   const sink = Math.max(-length, Math.min(length, low - from[2])), deep = Math.min(1, over / .03), side = along[0] * out[0] + along[1] * out[1], wide = deep * Math.max(0, .3 * deep - side), flat = unit([along[0] + out[0] * wide, along[1] + out[1] * wide, 0])
   return add([from[0], from[1], from[2] + sink], flat, Math.sqrt(length * length - sink * sink))
 }
+/** Where the crib ends for the baby, in metres with y the other way about: the near side of its bars, and of the bolster at the road's end. */
+type Crib = { lo: [number, number]; hi: [number, number]; /** How high the bolster is. */ low: number }
+/** The same crib with its sides this much further out. */
+const wider = ({ lo, hi, low }: Crib, by: number): Crib => ({ low, lo: [lo[0] - by, lo[1] - by], hi: [hi[0] + by, hi[1] + by] })
+/** How far along x a thing this thick at this height has to keep to: one that is high enough goes over the bolster. */
+const bolster = (crib: Crib, high: number, thick: number) => crib.lo[0] - .25 * smooth((high - thick - crib.low) / .15)
+const within = (v: number, lo: number, hi: number, thick: number) => Math.max(lo + thick, Math.min(hi - thick, v))
+/** The end of a limb that starts at `from`, turned to where there is room for it between the sides of the crib. It keeps its length, and is turned
+ *  on the plan; but one that `lifts` goes up instead, as a shin does, where it points straight at a side and could as well turn one way as the other. */
+function inCrib(from: V, end: V, thick: number, crib?: Crib, lifts = false): V {
+  if (!crib) return end
+  const way = sub(end, from), all = dot(way, way)
+  for (const k of [0, 1]) {
+    const lo = k ? crib.lo[1] : bolster(crib, end[2], thick), far = Math.hypot(way[0], way[1]), most = Math.max(-far, Math.min(far, within(from[k] + way[k], lo, crib.hi[k], thick) - from[k]))
+    if (most === way[k]) continue
+    const o = 1 - k, spare = Math.max(0, far * far - most * most - way[o] * way[o]) * (lifts ? 1 - smooth(Math.abs(way[o]) / (far * .6)) : 0), up = Math.sqrt(way[2] * way[2] + spare)
+    way[2] = way[2] < 0 ? way[2] + (up - way[2]) * smooth(spare / (.0012 + 4 * way[2] * way[2])) : up
+    way[k] = most
+    way[o] = (way[o] < 0 ? -1 : 1) * Math.sqrt(Math.max(0, all - most * most - way[2] * way[2]))
+  }
+  return add(from, way)
+}
+
 /** One leg from the hip down: where its knee and ankle come, and how its two long bones are turned. */
-function legOf(hips: V, pelvis: Q, leg: Leg, i: number, floor: number) {
+function legOf(hips: V, pelvis: Q, leg: Leg, i: number, floor: number, crib?: Crib) {
   const { side, k, knee } = limbs[i], [under, below] = leg.low ?? [floor, floor], hip = add(hips, turned(pelvis, sub(from.get('thigh' + side)!, from.get('hips')!))), out = turned(pelvis, [0, k, 0])
-  const kneeAt = resting(hip, leg.knee, thigh, under + .039, out), ankle = resting(kneeAt, leg.ankle, shin, below + .035, out), thighWay = unit(sub(kneeAt, hip)), shinWay = unit(sub(ankle, kneeAt))
+  const kneeAt = inCrib(hip, resting(hip, leg.knee, thigh, under + .039, out), .045, crib), ankle = inCrib(kneeAt, resting(kneeAt, leg.ankle, shin, below + .035, out), .040, crib, true), thighWay = unit(sub(kneeAt, hip)), shinWay = unit(sub(ankle, kneeAt))
   // The knee points where the leg folds; a leg that is all but straight has it to the front.
   const fold = unit(add(sub(thighWay, shinWay), turned(pelvis, knee), .12))
   // Its toes lie along the mattress rather than go into it.
-  const least = Math.max(-.95, Math.min(.5, (below + toe - ankle[2]) / foot)), level = Math.hypot(leg.toes[0], leg.toes[1]), flat = Math.sqrt(1 - least * least), to = unit(leg.toes), toes: V = to[2] >= least || level < 1e-6 ? to : [leg.toes[0] / level * flat, leg.toes[1] / level * flat, least]
+  const least = Math.max(-.95, Math.min(.5, (below + toe - ankle[2]) / foot)), level = Math.hypot(leg.toes[0], leg.toes[1]), flat = Math.sqrt(1 - least * least), to = unit(leg.toes), lie: V = to[2] >= least || level < 1e-6 ? to : [leg.toes[0] / level * flat, leg.toes[1] / level * flat, least], toes = crib ? unit(sub(inCrib(ankle, add(ankle, lie, foot), .030, crib), ankle)) : lie
   return { hip, kneeAt, ankle, shinWay, toes, thighTurn: frames(way('thigh' + side), knee, thighWay, fold), shinTurn: frames(way('shin' + side), knee, shinWay, fold) }
 }
 
+/** m a shoulder can come forward after something. */
+const shrug = .035
+/** A hand and its fingers, kept between the sides of the crib. */
+function handIn(arm: Arm, crib: Crib): Arm {
+  const wrist: V = [within(arm.wrist[0], crib.lo[0], crib.hi[0], .030), within(arm.wrist[1], crib.lo[1], crib.hi[1], .030), arm.wrist[2]], long = .105 - .03 * arm.curl
+  return { ...arm, wrist, fingers: unit(sub(inCrib(wrist, add(wrist, unit(arm.fingers), long), .018, crib), wrist)) }
+}
+/** Which way an elbow stands out, turned about the line from its shoulder to its wrist no further than it takes to have it between the sides of the crib. */
+function elbowIn(middle: V, aim: V, square: V, off: number, crib: Crib): V {
+  for (const k of [0, 1]) for (const s of [1, -1]) {
+    // `n` is into the crib. Of that, what the elbow can turn to.
+    const n: V = k ? [0, s, 0] : [s, 0, 0], room = s > 0 ? middle[k] - crib.lo[k] - .042 : crib.hi[k] - .042 - middle[k], level = sub(n, aim.map(v => v * dot(n, aim)) as V), can = size(level)
+    if (can < .05 || off < 1e-4 || room + off * dot(square, n) >= 0) continue
+    const inward = unit(level), least = Math.max(-1, Math.min(1, -room / (off * can))), aside = sub(square, inward.map(v => v * dot(square, inward)) as V)
+    square = unit(add(inward.map(v => v * least) as V, unit(aside), Math.sqrt(1 - least * least)))
+  }
+  return square
+}
+
 /** From a pose to every joint, bone by bone from the hips out. */
-function jointsOf(pose: Pose, gaze: [number, number], floor: number): Joints {
+function jointsOf(pose: Pose, gaze: [number, number], floor: number, crib?: Crib): Joints {
   const at: V[] = [], turn: Q[] = []
   const put = (name: string, p: V, q: Q) => { const i = index.get(name)!; at[i] = p; turn[i] = q; return p }
   const out = (name: string, parent: string): V => { const i = index.get(parent)!; return add(at[i], turned(turn[i], sub(from.get(name)!, from.get(parent)!))) }
@@ -97,13 +141,15 @@ function jointsOf(pose: Pose, gaze: [number, number], floor: number): Joints {
   put('neck', out('neck', 'chest'), slerp(pose.chest, pose.head, .5))
   put('head', out('head', 'neck'), pose.head)
   limbs.forEach(({ side, k, fingers, back, elbow, sole }, i) => {
-    const arm = pose.arms[i], shoulder = put('upperArm' + side, out('upperArm' + side, 'chest'), pose.chest)
+    const free = pose.free?.[i] ?? 0, bars = crib && wider(crib, free * .4), arm = bars ? handIn(pose.arms[i], bars) : pose.arms[i], socket = out('upperArm' + side, 'chest')
+    // After something it can only just get to, its shoulder comes forward between the bars.
+    const shoulder = put('upperArm' + side, free ? add(socket, unit(sub(arm.wrist, socket)), free * Math.max(0, Math.min(shrug, size(sub(arm.wrist, socket)) - (upper + fore) * .985))) : socket, pose.chest)
     // Two bones to the wrist: how far the elbow stands out is all there is to choose.
     const wish = sub(arm.wrist, shoulder), d = Math.max(.07, Math.min((upper + fore) * .997, size(wish))), aim = unit(wish)
-    const along = (upper ** 2 - fore ** 2 + d * d) / (2 * d), off = Math.sqrt(Math.max(0, upper ** 2 - along ** 2)), square = unit(sub(arm.elbow, aim.map(v => v * dot(arm.elbow, aim)) as V))
-    const bend = add(add(shoulder, aim, along), square, off), wrist = add(shoulder, aim, d)
-    turn[index.get('upperArm' + side)!] = frames(way('upperArm' + side), elbow, sub(bend, shoulder), arm.elbow)
-    const palmTurn = frames(fingers, back, arm.fingers, arm.back), bare = frames(way('foreArm' + side), elbow, sub(wrist, bend), arm.elbow)
+    const along = (upper ** 2 - fore ** 2 + d * d) / (2 * d), off = Math.sqrt(Math.max(0, upper ** 2 - along ** 2)), plain = unit(sub(arm.elbow, aim.map(v => v * dot(arm.elbow, aim)) as V)), square = bars ? elbowIn(add(shoulder, aim, along), aim, plain, off, bars) : plain
+    const bend = add(add(shoulder, aim, along), square, off), wrist = add(shoulder, aim, d), plane = bars ? square : arm.elbow
+    turn[index.get('upperArm' + side)!] = frames(way('upperArm' + side), elbow, sub(bend, shoulder), plane)
+    const palmTurn = frames(fingers, back, arm.fingers, arm.back), bare = frames(way('foreArm' + side), elbow, sub(wrist, bend), plane)
     // A forearm rolls over with its hand, as the two bones in one do: it takes half of the twist between them, so that neither
     // its wrist nor its elbow is wrung.
     const shaft = unit(sub(wrist, bend)), between = mul(palmTurn, [-bare[0], -bare[1], -bare[2], bare[3]]), twist = 2 * Math.atan2(between[0] * shaft[0] + between[1] * shaft[1] + between[2] * shaft[2], between[3])
@@ -115,7 +161,7 @@ function jointsOf(pose: Pose, gaze: [number, number], floor: number): Joints {
     put('fingers' + side, out('fingers' + side, 'hand' + side), close(arm.curl * 1.05))
     put('tips' + side, out('tips' + side, 'fingers' + side), close(arm.curl * 2.2))
     put('thumb' + side, out('thumb' + side, 'hand' + side), mul(palmTurn, mul(about(fingers, -k * arm.curl * .75), about(hinge, arm.curl * .4))))
-    const { hip, kneeAt, ankle, shinWay, toes, thighTurn, shinTurn } = legOf(pose.hips, pose.pelvis, pose.legs[i], i, floor)
+    const { hip, kneeAt, ankle, shinWay, toes, thighTurn, shinTurn } = legOf(pose.hips, pose.pelvis, pose.legs[i], i, floor, crib)
     put('thigh' + side, hip, thighTurn)
     put('shin' + side, kneeAt, shinTurn)
     put('foot' + side, ankle, frames(way('foot' + side), sole, toes, [-shinWay[0], -shinWay[1], -shinWay[2]]))
@@ -148,7 +194,7 @@ function sitting(place: BabyPlace, floor: number, t: number, id: number, jolt?: 
   const hands = (which: number, i: 0 | 1, side: 1 | -1): Arm => {
     const rest: Arm = { wrist: at([.035, side * .118, .150]), elbow: to([-.5, side * .8, -.5]), fingers: to([.75, side * -.25, -.6]), back: to([.5, side * .2, .8]), curl: .35 }
     if (which === 1 && i === Math.floor(chance(id) * 2)) return { wrist: at([.03, side * (.175 + .02 * wave(t, .55)), .39]), elbow: to([-.2, side * .9, -.6]), fingers: to([.1, side * (.15 + .35 * wave(t, .55)), 1]), back: to([-1, 0, .1]), curl: .12 }
-    if (which === 2) { const c = .5 + .5 * wave(t, .62); return { wrist: at([.105, side * (.021 + .079 * c), .235 + .012 * c]), elbow: to([-.55, side * .45, -.7]), fingers: to([.62, side * (-.14 + .0 * c), .68]), back: to([.25, side * 1, .05]), curl: .32 } }
+    if (which === 2) { const c = .5 + .5 * wave(t, .62); return { wrist: at([.105, side * (.0135 + .0865 * c), .235 + .012 * c]), elbow: to([-.55, side * .45, -.7]), fingers: to([.62, side * (-.015 + .1 * c), .68]), back: to([.25, side * 1, .05]), curl: .32 } }
     if (which === 3 && i === Math.floor(chance(id + 3) * 2)) return { wrist: at([.095, side * .055, .315]), elbow: to([.1, side * .8, -.8]), fingers: to([-.45, side * -.45, .8]), back: to([.85, side * .2, .4]), curl: .75 }
     if (which === 4) return { wrist: at([.115, side * .135, .085 + .035 * Math.max(0, wave(t, .7, i / 2))]), elbow: to([-.5, side * .8, -.2]), fingers: to([.9, side * -.05, -.35]), back: to([.35, 0, .95]), curl: .12 }
     return rest
@@ -254,7 +300,7 @@ function blend(a: Pose, b: Pose, k: number, floor: number): Pose {
   }
   return {
     hips, pelvis, chest: slerp(a.chest, b.chest, k), head: slerp(a.head, b.head, k), arms: both((_, i) => blendArm(a.arms[i], b.arms[i], k)),
-    legs: both((_, i) => leg(i)), lids: a.lids + (b.lids - a.lids) * k,
+    legs: both((_, i) => leg(i)), lids: a.lids + (b.lids - a.lids) * k, free: both((_, i) => (a.free?.[i] ?? 0) * (1 - k) + (b.free?.[i] ?? 0) * k),
   }
 }
 
@@ -265,19 +311,53 @@ function onItsWay(act: BabyAct, spec: BabySpec) {
   const { a, b } = act, { far, first, last, setOff, arrive, over, all } = crossing(a, b), { pen } = spec, dx = b.x - a.x, dy = b.y - a.y, off = { x: (pen.x0 + pen.x1) / 2 - (a.x + b.x) / 2, y: (pen.y0 + pen.y1) / 2 - (a.y + b.y) / 2 }
   const bow = Math.min(1, (Math.abs(first) + Math.abs(last)) / 2) * .45
   const spun = (s: number) => [setOff ? smooth(s / setOff) : 1, arrive ? smooth((s - all + arrive) / arrive) : 1], run = (s: number) => { const u = Math.max(0, Math.min(1, (s - setOff / 2) / over)); return smooth(u) * .5 + u * .5 }
-  const there = (s: number): BabyPlace => { const [f, l] = spun(s), r = run(s), out = Math.sin(Math.PI * r) ** 2 * bow; return keptIn({ x: a.x + dx * r + off.x * out, y: a.y + dy * r + off.y * out, heading: a.heading + first * f + last * l }, spec, 110, 165, 46 + 22 * Math.min(1, 4 * r * (1 - r) + 4 * l * (1 - l))) }
+  const there = (s: number): BabyPlace => { const [f, l] = spun(s), r = run(s), out = Math.sin(Math.PI * r) ** 2 * bow; return keptIn({ x: a.x + dx * r + off.x * out, y: a.y + dy * r + off.y * out, heading: a.heading + first * f + last * l }, spec, 110, 215, 50, 80) }
   const goneBy = (s: number) => { const [f, l] = spun(s); return far * run(s) / metre + (Math.abs(first) * f + Math.abs(last) * l) * .14 }
   /** The other way about: where it is once it has gone this far. */
   const where = (gone: number) => { let lo = 0, hi = all; if (gone <= 0) return there(0); for (let i = 0; i < 14; i++) { const s = (lo + hi) / 2; if (goneBy(s) < gone) lo = s; else hi = s } return there(hi) }
   const at = (t: number) => { const s = Math.max(0, Math.min(all, t - crawlRests / 2)), [f, l] = spun(s); return { place: there(s), gone: goneBy(s), settled: Math.max(0, Math.min(1, t < crawlRests / 2 ? 1 - t / (crawlRests / 2) : (t - all - crawlRests / 2) / (crawlRests / 2))), going: smooth(s / .25) * smooth((all - s) / .25), ahead: -(first * f * (1 - f) * 2 + last * l * (1 - l) * 2) } }
   return { at, where }
 }
-/** Moves it in from the bars by as much as its head or its feet would go through them. */
-function keptIn(place: BabyPlace, { pen }: BabySpec, before: number, behind: number, edge = 46): BabyPlace {
-  const c = Math.cos(place.heading), s = Math.sin(place.heading), ends = [[place.x + c * before, place.y + s * before], [place.x - c * behind, place.y - s * behind]]
+/** Moves it in from the bars by as much as its head, its feet or its elbows, `side` to either side of it, would go through them. */
+function keptIn(place: BabyPlace, { pen }: BabySpec, before: number, behind: number, edge = 46, side = 0): BabyPlace {
+  const c = Math.cos(place.heading), s = Math.sin(place.heading), ends = [[place.x + c * before, place.y + s * before], [place.x - c * behind, place.y - s * behind], ...side ? [[place.x - s * side, place.y + c * side], [place.x + s * side, place.y - c * side]] : []]
   const push = (v: number[], lo: number, hi: number) => Math.max(0, lo + edge - Math.min(...v)) - Math.max(0, Math.max(...v) - hi + edge)
   return { ...place, x: place.x + push(ends.map(e => e[0]), pen.x0, pen.x1), y: place.y + push(ends.map(e => e[1]), pen.y0, pen.y1) }
 }
+/** How thick it is: the middle of each of these and how far its skin is from there, along, to the side and upwards, as its joints are at rest. */
+const thick: [string, V, V][] = [['hips', [.005, 0, -.006], [.105, .118, .072]], ['spine', [.014, 0, .035], [.097, .122, .055]], ['chest', [.018, 0, .032], [.091, .128, .093]], ['head', [.012, 0, .117], [.106, .094, .111]]]
+/** How far its body, its legs, its head and the elbows it leans on are into the sides of the crib, and so which way it has to move. `swing`, 0 to 1, is how much
+ *  its feet and its elbows count, which is while they come round from one thing it does to the next; `free` is as for a pose. */
+function crowded({ at, turn }: Joints, crib: Crib, swing: number, free?: [number, number]): V {
+  const most = [0, 0], least = [0, 0]
+  for (const [name, middle, half] of thick) {
+    const i = index.get(name)!, q = turn[i], c = add(at[i], turned(q, middle)), rail = name === 'head' ? .008 : 0
+    for (const k of [0, 1]) {
+      const n = turned([-q[0], -q[1], -q[2], q[3]], k ? [0, 1, 0] : [1, 0, 0]), r = Math.hypot(n[0] * half[0], n[1] * half[1], n[2] * half[2]) + rail
+      // The bolster is low, and its head is over it.
+      if (k || name !== 'head') most[k] = Math.max(most[k], crib.lo[k] + r - c[k])
+      least[k] = Math.max(least[k], c[k] + r - crib.hi[k])
+    }
+  }
+  // For a leg it gives way only so far: the rest is for the leg to fold.
+  const some = (v: number) => v > 0 ? v / (1 + v / .08) : v
+  limbs.forEach(({ side }, i) => {
+    for (const [name, r, much] of [['shin', .045, 1], ['foot', .040, swing]] as const) for (const k of [0, 1]) {
+      const p = at[index.get(name + side)!]
+      most[k] = Math.max(most[k], much * some((k ? crib.lo[1] : bolster(crib, p[2], r)) + r - p[k]))
+      least[k] = Math.max(least[k], much * some(p[k] + r - crib.hi[k]))
+    }
+    // It takes more than that to move an elbow, as the hand stays where it is.
+    const elbow = at[index.get('foreArm' + side)!], much = 1.5 * swing * (1 - (free?.[i] ?? 0))
+    for (const k of [0, 1]) { most[k] = Math.max(most[k], much * (crib.lo[k] + .042 - elbow[k])); least[k] = Math.max(least[k], much * (elbow[k] + .042 - crib.hi[k])) }
+  })
+  return [most[0] - least[0], most[1] - least[1], 0]
+}
+/** All of it moved, but for a hand that is out. */
+const shifted = (pose: Pose, by: V): Pose => ({
+  ...pose, hips: add(pose.hips, by), arms: both((_, i) => ({ ...pose.arms[i], wrist: add(pose.arms[i].wrist, by, 1 - (pose.free?.[i] ?? 0)) })),
+  legs: both((_, i) => ({ ...pose.legs[i], knee: add(pose.legs[i].knee, by), ankle: add(pose.legs[i].ankle, by) })),
+})
 /** How far open its fingers are round a car. */
 const gripped = .30
 const point = (p: { x: number; y: number; z: number }): V => [p.x / metre, -p.y / metre, p.z / metre]
@@ -285,24 +365,35 @@ const point = (p: { x: number; y: number; z: number }): V => [p.x / metre, -p.y 
 export type Holding = { x: number; y: number; z: number; /** 0 for an open hand to 1 for one closed round a car. */ grip?: number }
 /** The baby at one moment. `watching` is what it looks at if that is not far off, `holding` where its hand is when it has hold of a car, or is on its way to or from one. */
 export function babyRig(spec: BabySpec, life: BabyLife) {
-  const floor = spec.floor / metre
+  const floor = spec.floor / metre, { pen, spots } = spec, end = spots.find(({ out }) => out[0] < 0)
+  // The campaign's baby, once it is out, has the whole floor and no bars.
+  const crib: Crib | undefined = spots.some(({ out, rail }) => out[1] < 0 && rail[1] === pen.y0) ? { lo: [(end ? end.rail[0] - 3 : pen.x0 + 11) / metre, -(pen.y1 - 11) / metre], hi: [(pen.x1 - 11) / metre, -(pen.y0 + 11) / metre], low: floor + .065 } : undefined
+  /** As far as it has the mattress to itself: up to the bolster. */
+  const own = crib ? { ...spec, pen: { ...pen, x0: crib.lo[0] * metre } } : spec
   let onNow: { act: BabyAct; across: Crossing } | undefined
   /** The pose for this act alone, `t` seconds into it. */
   function alone(act: BabyAct, t: number, time: number): Pose {
     const id = Math.round(act.from * 10)
-    if (act.kind === 'sit') return sitting(keptIn(act.a, spec, 60, 70), floor, t, id, act.jolt)
-    if (act.kind === 'nap') return napping(keptIn(act.a, spec, 130, 130), floor, t, id)
+    if (act.kind === 'sit') return sitting(keptIn(act.a, own, 60, 130, 46, 150), floor, t, id, act.jolt)
+    if (act.kind === 'nap') return napping(keptIn(act.a, own, 130, 130), floor, t, id)
     if (act.kind === 'crawl' && act.path) return crawling(act.path, floor, t)
     if (act.kind === 'crawl') {
-      if (onNow?.act !== act) onNow = { act, across: onItsWay(act, spec) }
+      if (onNow?.act !== act) onNow = { act, across: onItsWay(act, own) }
       return crawling(onNow.across, floor, t)
     }
     const last = act.spots.length - 1, k = Math.max(0, Math.min(last, Math.floor((t - lieDown) / eachGo))), s = t - lieDown - k * eachGo, on = k < last ? smooth((s - go.in) / (eachGo - go.in)) : 0
     const { place } = act.spots[k], next = act.spots[Math.min(last, k + 1)].place, here = { x: place.x + (next.x - place.x) * on, y: place.y + (next.y - place.y) * on, heading: place.heading + turnBy(place.heading, next.heading) * on }
     const pose = stretched(here, floor, time, act.arm), hand = handAt(spec, life, act.from + Math.max(lieDown + 1e-6, Math.min(t, act.long - getUp - 1e-4)))!
     // Between one go and the next the hand slides along inside the bars with the rest of it.
-    const slide: V = [(next.x - place.x) * on / metre, -(next.y - place.y) * on / metre, 0]
-    return reaching(pose, act.arm, add(point(hand), slide), hand.open, [hand.spot.out[0], -hand.spot.out[1], 0])
+    const slide: V = [(next.x - place.x) * on / metre, -(next.y - place.y) * on / metre, 0], [ox, oy] = hand.spot.out, out: V = [ox, -oy, 0]
+    // It comes out between the bars once it has lain down, and is back in before it moves along or gets up.
+    const inside = t < lieDown ? 1 - smooth((t / lieDown - .55) / .45) : Math.max(smooth((t - act.long + getUp) / getUp), next === place ? 0 : Math.sin(Math.PI * Math.max(0, Math.min(1, (s - go.in) / (eachGo - go.in)))) ** 2)
+    // At the road's end it goes over the bolster.
+    const over = ox < 0 ? .042 * smooth(1 - Math.abs(hand.x - hand.spot.rail[0] + 22) / 62) : 0
+    const i = act.arm === 1 ? 1 : 0, lies = placed(here, floor), reached = reaching(pose, act.arm, add(add(point(hand), slide), [0, 0, 1], over), hand.open, out), arms = [...reached.arms] as [Arm, Arm], free: [number, number] = [0, 0]
+    arms[i] = blendArm(reached.arms[i], { ...pose.arms[i], wrist: lies.at([.085, i ? -.145 : .145, .032]), elbow: lies.way([.3, i ? -.3 : .3, .9]) }, inside)
+    free[i] = 1 - inside
+    return { ...reached, arms, free }
   }
   /** Puts the middle of the reaching palm there, its fingers pointing out and down over the road. */
   function reaching(pose: Pose, arm: 1 | -1, spot: V, open: number, out: V, lifted = 0): Pose {
@@ -319,10 +410,20 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
     const { act, before, t } = life.actAt(time), turnInto = act.kind === 'crawl' ? (before?.kind === 'sit' ? 1.4 : 1) : act.kind === 'reach' ? lieDown : 1      // from sitting on to all fours takes a baby longer
     let pose = alone(act, t, time)
     if (before && t < turnInto) pose = blend(alone(before, before.long - 1e-4, time), pose, smooth(t / turnInto), floor)
-    // A foot that comes round by the bars stays on its own side of them.
-    const { x0, x1, y0, y1 } = spec.pen, inside = (v: V): V => [Math.max(x0 / metre + .045, Math.min(x1 / metre - .045, v[0])), Math.max(-y1 / metre + .045, Math.min(-y0 / metre - .045, v[1])), v[2]]
-    pose = { ...pose, legs: both((_, i) => ({ ...pose.legs[i], ankle: inside(pose.legs[i].ankle) })) }
-    if (holding && act.kind === 'reach') { const { spot } = act.spots[Math.max(0, Math.min(act.spots.length - 1, Math.floor((t - lieDown) / eachGo)))]; const grip = holding.grip ?? 1; pose = reaching(pose, act.arm, point(holding), .88 + (gripped - .88) * grip, [spot.out[0], -spot.out[1], 0], smooth((holding.z - 17 - spot.grab.z) / 40)) }
+    const { x0, x1, y0, y1 } = pen
+    if (holding && act.kind === 'reach') {
+      const { spot } = act.spots[Math.max(0, Math.min(act.spots.length - 1, Math.floor((t - lieDown) / eachGo)))]; const grip = holding.grip ?? 1, has = reaching(pose, act.arm, point(holding), .88 + (gripped - .88) * grip, [spot.out[0], -spot.out[1], 0], smooth((holding.z - 17 - spot.grab.z) / 40)), out = (i: 0 | 1) => Math.max(pose.free?.[i] ?? 0, (act.arm === 1) === (i === 1) ? grip : 0)
+      // While it has hold of a car its hand is out with that, whatever it would be doing by now.
+      pose = { ...has, arms: both((_, i) => blendArm(pose.arms[i], has.arms[i], out(i))), free: both((_, i) => out(i)) }
+    }
+    // All of it but the arm that reaches stays between the bars. It rocks along them after its hand, or that would be out of its reach.
+    const arm = act.arm === 1 ? 1 : 0, freed = pose.free?.[arm] ?? 0
+    if (crib && freed && act.kind === 'reach') {
+      const { ahead } = act.spots[0].spot, along: V = [ahead[0], -ahead[1], 0], shoulder = add(pose.hips, turned(pose.chest, [0, arm ? -.082 : .082, .231]))
+      pose = { ...pose, hips: add(pose.hips, along, dot(sub(pose.arms[arm].wrist, shoulder), along) * .5 * freed) }
+    }
+    const into = before ? Math.min(1, t / turnInto) : 1, swing = smooth(4 * into * (1 - into)), squeeze = () => { if (crib) pose = shifted(pose, crowded(jointsOf(pose, [0, 0], floor), crib, swing, pose.free)) }
+    squeeze()
     // It looks at what goes by: first with its eyes, then with its head, no further round than a neck goes.
     let gaze: [number, number] = [.10 * wave(time, 5.3) * wave(time, 1.7), .04 * wave(time, 4.1)]
     const aim = { yaw: 0, tip: 0, eyeYaw: 0, eyeTip: 0 }
@@ -337,20 +438,21 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
     // Its face stays inside the bars: by them it turns its head only as far as there is room, and looks the rest of the way with its eyes.
     const skull = add(pose.hips, turned(pose.chest, [.03, 0, .37])), lying = pose.head, headAt = (k: number) => mul(mul(about([0, 0, 1], turnedTo.yaw * k), lying), about([0, 1, 0], turnedTo.tip * k))
     const near = Math.min(skull[0] - x0 / metre, x1 / metre - skull[0], skull[1] + y1 / metre, -y0 / metre - skull[1]) < .26
-    const roomAt = (head: Q) => { const nose = add(near ? jointsOf({ ...pose, head }, [0, 0], floor).at[headBone] : skull, turned(head, [.105, 0, .02])); return Math.min(nose[0] - x0 / metre, x1 / metre - nose[0], nose[1] + y1 / metre, -y0 / metre - nose[1]) }, room = (k: number) => roomAt(headAt(k))
+    const roomAt = (head: Q) => { const nose = add(near ? jointsOf({ ...pose, head }, [0, 0], floor, crib).at[headBone] : skull, turned(head, [.105, 0, .02])); return Math.min(nose[0] - x0 / metre, x1 / metre - nose[0], nose[1] + y1 / metre, -y0 / metre - nose[1]) }, room = (k: number) => roomAt(headAt(k))
     let far = 1
     if (room(1) < .034) { let none = 0; for (let i = 0; i < 12; i++) { const mid = (none + far) / 2; if (room(mid) < .034) far = mid; else none = mid } far = none }
     // Lying up against them it has its cheek to the bars, not its nose through them.
     let aside = 0
     if (room(far) < .034) for (let e = .1; e <= 1.21 && !aside; e += .1) for (const k of [Math.sign(turnedTo.yaw) || 1, -(Math.sign(turnedTo.yaw) || 1)]) if (!aside && roomAt(mul(about([0, 0, 1], k * e), headAt(far))) >= .034) aside = k * e
     pose = { ...pose, head: mul(about([0, 0, 1], aside), headAt(far)) }
+    squeeze()
     gaze = [gaze[0] * .4 + Math.max(-.6, Math.min(.6, turnedTo.eyeYaw + turnedTo.yaw * (1 - far) * .5)), gaze[1] * .4 + turnedTo.eyeTip]
     // A blink every few seconds, now and then two.
     const n = Math.floor(time / 3.4), s = time - n * 3.4 - 2.2 * chance(n), blink = (v: number) => Math.max(0, 1 - Math.abs(v - .09) / .09), shut = Math.max(blink(s), chance(n + .5) < .25 ? blink(s - .32) : 0)
     // Its mouth is shut asleep, and awake opens now and then as it babbles.
     // With its dummy in, it stays shut round that.
     const dummy = life.sucks === undefined ? 0 : smooth((time - life.sucks) / .15), babble = Math.max(0, Math.sin(time * 1.3) * Math.sin(time * .37 + 1)), mouth = Math.min(1, babble * 1.8) * Math.min(1, pose.lids * 2) * (1 - dummy)
-    return jointsOf({ ...pose, lids: pose.lids * (1 - shut), mouth }, gaze, floor)
+    return jointsOf({ ...pose, lids: pose.lids * (1 - shut), mouth }, gaze, floor, crib)
   }
   return { at }
 }

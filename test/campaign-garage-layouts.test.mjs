@@ -228,7 +228,7 @@ test('there is a way past everything on it: wide enough for a car, or open for l
   const times = Array.from({ length: 1000 }, (_, k) => heaves(0, k / 1000 * racks.every)), up = times.filter(({ lift }) => lift > 20).length / 1000 * racks.every, shut = times.filter(({ lift }) => lift < 16).length / 1000 * racks.every
   assert.ok(up > 1.4 && shut > .5, `${up} ${shut}`)
   // All of it is on the road.
-  for (const [x, y] of [...plates.x.map(x => [x, plates.y]), ...racks.x.map(x => [x, racks.y]), ...weave.x.map(x => [x, weave.y]), [jump.x, jump.rows[0]], ...beam.bells, ...circuit.mats]) { const p = task.track.points[near(x, y)]; assert.ok(Math.hypot(p[0] - x, p[1] - y) < 16, `${x}, ${y}`) }
+  for (const [x, y] of [...plates.y.map(y => [plates.x, y]), ...racks.x.map(x => [x, racks.y]), ...weave.x.map(x => [x, weave.y]), [jump.rows[0], jump.y], ...beam.bells, ...circuit.mats]) { const p = task.track.points[near(x, y)]; assert.ok(Math.hypot(p[0] - x, p[1] - y) < 16, `${x}, ${y}`) }
 })
 
 test('who drives it with care gets their stars in a minute or so, and who drives straight on gets none', () => {
@@ -256,6 +256,16 @@ test('on an upright phone the dumbbells of the weave and the racks come from the
   }
 })
 
+test('on an upright phone the plates that roll come from the top right, clear of the controls, three quarters of a second and more ahead', () => {
+  // The pedals start at 503 down a screen 664 high and the steering pad at 495. Wherever it is in its roll, at least half of it shows, flat out and slower.
+  for (const speed of [300, 400, 448]) for (const y of plates.y) for (const off of [-plates.far, 0, plates.far]) for (const k of [.3, .5, .75]) {
+    const at = onScreen({ x: plates.x, y: y + 27 + speed * k }, -Math.PI / 2, speed, { x: plates.x + off, y }, 664)
+    assert.ok(at.y > 60 && at.y < 440 && at.x > 145 && at.x < 390 + workout.plate.radius, `${speed} units/s, ${k} s, ${off}: ${at.x.toFixed(0)}, ${at.y.toFixed(0)}`)
+  }
+  // The ramp along the gym floor is down there, so its arrows begin well before it.
+  assert.ok(task.things.filter(({ kind }) => kind === 'pointer').some(({ x }) => x < jump.from - 300))
+})
+
 test('a car that runs into a dumbbell of the weave is stopped by it, shoves it off the road and drives on without backing up', () => {
   const game = campaignEvent('garage', 'task', { seed: 3 }), drive = campaignPilot(game), { car } = game.me, [x] = weave.x, y = weave.y - weave.off, gas = { left: false, right: false, gas: true, brake: false }
   while (!(car.y > 1500 && car.x < 1790)) game.step(drive())
@@ -270,7 +280,7 @@ test('a car that runs into a dumbbell of the weave is stopped by it, shoves it o
 })
 
 test('the ramp wants the boost: without it the car comes down in the dumbbells, is slowed by them, and gets on', () => {
-  const on = ({ car }) => car.x > jump.x - 110 && car.x < jump.x + 110 && car.y < jump.from + 200 && car.y > jump.rows[1] - 200
+  const on = ({ car }) => car.y > jump.y - 110 && car.y < jump.y + 110 && car.x > jump.from - 200 && car.x < jump.rows[1] + 200
   const leap = (speed, boost) => {
     let before, after, slowest = Infinity
     gym({}, 6, (game, controls) => {
@@ -278,8 +288,8 @@ test('the ramp wants the boost: without it the car comes down in the dumbbells, 
       const { car } = game.me, v = Math.hypot(car.vx, car.vy), { reps } = game.rule.tally()
       before ??= reps
       after = reps
-      if (car.y < jump.lip) slowest = Math.min(slowest, v)
-      return { ...controls, gas: v < speed || boost, brake: !boost && v > speed + 20, boost: boost && car.y > jump.lip }
+      if (car.x > jump.lip) slowest = Math.min(slowest, v)
+      return { ...controls, gas: v < speed || boost, brake: !boost && v > speed + 20, boost: boost && car.x < jump.lip }
     })
     return { won: after - before, slowest }
   }
