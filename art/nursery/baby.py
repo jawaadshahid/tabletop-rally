@@ -616,6 +616,26 @@ def build():
     """Every part, with its colours and its joints' shares."""
     limbs = lambda *names: {n + s for n in names for s in "LR"}
     parts = []
+    if os.path.exists(BODY):
+        parts, skin = modelled()
+        for side, k in (("L", 1), ("R", -1)):
+            obj, material, paint, _ = hand(side, k)
+            # Its wrist stops just inside the cuff, and its hands are the colour of the ones the model came with.
+            wrist, fore = JOINT["hand" + side][2], (JOINT["hand" + side][2] - JOINT["foreArm" + side][2]).normalized()
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co - wrist).dot(fore) < -.022], context="VERTS")
+            bm.to_mesh(obj.data)
+            bm.free()
+            parts.append((obj, material, (lambda paint: lambda p, n: paint(p, n) * skin / rgb(SKIN))(paint), relaxed(obj, hand_shares(obj, side), 3)))
+        # The model's head and sleepsuit are two shells, which part when it sits up: a neck of its own joins them.
+        neck = thinned(melted(limb(Vector((.020, 0, .350)), Vector((-.010, 0, .240)), .050, .062), .004, 4), 700)
+        p, _ = arrays(neck.data)
+        v = np.zeros((len(p), len(ALL)))
+        up, low = np.clip((p[:, 2] - .285) / .05, 0, 1), np.clip((.283 - p[:, 2]) / .03, 0, 1)
+        v[:, INDEX["head"]], v[:, INDEX["neck"]], v[:, INDEX["chest"]] = up, (1 - up) * (1 - low), (1 - up) * low
+        parts.append((neck, "skin", lambda p, n: np.tile(skin, (len(p), 1)), v))
+        return parts
     first = suit()
     cloth = first[0][0]
     allowed = {"hips", "spine", "chest", "neck"} | limbs("upperArm", "foreArm", "thigh", "shin", "foot")
@@ -645,6 +665,165 @@ def build():
             v[:, INDEX[bone]] = 1
         parts.append((obj, material, paint, v))
     return parts
+
+
+BODY = os.path.join(HERE, "baby-body.glb")
+# Where its joints are inside baby-body.glb, which is modelled crawling: turned to face +x, in the file's own units, left-hand ones.
+# Middle joints have where they are and how far their part leans forward from upright, in degrees; the others where they start and end.
+CRAWL = {"size": .30, "head size": .25,
+         "hips": ((-.27, 0, -.40), 47), "spine": ((-.12, 0, -.26), 47), "chest": ((.076, 0, -.08), 47), "neck": ((.27, 0, .10), 20), "head": ((.464, 0, .044), 0),
+         "upperArm": ((.27, .36, .02), (.38, .52, -.42)), "foreArm": ((.38, .52, -.42), (.57, .52, -.80)),
+         "thigh": ((-.30, .20, -.36), (-.12, .22, -.74)), "shin": ((-.12, .22, -.74), (-.76, .20, -.66)), "foot": ((-.76, .20, -.66), (-.88, .17, -.92))}
+
+
+def mesh_of(points, faces, name):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([tuple(q) for q in points], [], [tuple(int(i) for i in f) for f in faces])
+    mesh.update()
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def crawling():
+    """baby-body.glb as corners, their colours off its picture, and faces: facing +x, in metres, still crawling. Its face is cut finer,
+    as the colours are kept at corners. The hands it came with are left out: the baby's own have fingers that bend."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=BODY)
+    obj = next(o for o in set(bpy.data.objects) - before if o.type == "MESH")
+    for o in set(bpy.data.objects) - before - {obj}:
+        bpy.data.objects.remove(o)
+    mesh = obj.data
+    image = next(n.image for n in mesh.materials[0].node_tree.nodes if n.type == "TEX_IMAGE" and n.image and "diffuse" in n.image.name)
+    wide, high = image.size
+    picture = np.empty(wide * high * 4, np.float32)
+    image.pixels.foreach_get(picture)
+    picture = picture.reshape(high, wide, 4)[:, :, :3]
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.transform(Matrix.Rotation(math.pi / 2, 4, "Z") @ obj.matrix_world)
+    face = lambda q: q.x > .62 and .08 < q.z < .66 and abs(q.y) < .34
+    detail = lambda q: q.x > .70 and ((.36 < q.z < .56 and .05 < abs(q.y) < .26) or (.14 < q.z < .30 and abs(q.y) < .16))
+    for near in (face, detail):
+        edges = {e for f in bm.faces if near(f.calc_center_median()) for e in f.edges}
+        bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+    uv = bm.loops.layers.uv.active
+    where, tone, faces = {}, [], []
+    # Corners in one place are one corner, whatever part of the picture they are cut from; the colour is the mean.
+    for f in bm.faces:
+        ring = []
+        for loop in f.loops:
+            key = tuple(round(v, 5) for v in loop.vert.co)
+            i = where.setdefault(key, len(where))
+            if i == len(tone):
+                tone.append([np.zeros(3), 0])
+            u, v = loop[uv].uv
+            tone[i][0] += picture[min(high - 1, max(0, int(v % 1 * high))), min(wide - 1, max(0, int(u % 1 * wide)))]
+            tone[i][1] += 1
+            ring.append(i)
+        if len(set(ring)) == 3:
+            faces.append(ring)
+    bm.free()
+    bpy.data.objects.remove(obj)
+    points, tone, faces = np.array(list(where)), np.array([t / c for t, c in tone]), np.array(faces)
+    cloth = tone[:, 2] > tone[:, 0] + .02
+    hands = ~cloth & (points[:, 2] < -.55) & (points[:, 0] > .3)
+    faces = faces[~hands[faces].any(1)]
+    return points * CRAWL["size"], tone, faces, cloth, tone[hands].mean(0)
+
+
+def fitted():
+    """For each joint, what takes its part of the baby as modelled (baby-bones.json) to where that part is in the crawling one."""
+    size, lean = CRAWL["size"], lambda deg: np.array(Matrix.Rotation(math.radians(deg), 3, "Y"))
+    out, ends = {}, {}
+    def put(name, turn, stretch, rest, crawl):
+        m = np.eye(4)
+        m[:3, :3] = turn @ stretch
+        m[:3, 3] = np.array(crawl) - m[:3, :3] @ np.array(rest)
+        out[name] = m
+    body = lean(CRAWL["hips"][1])
+    long = np.linalg.norm(np.array(CRAWL["neck"][0]) - np.array(CRAWL["hips"][0])) * size / (JOINT["neck"][2] - JOINT["hips"][2]).length
+    for name in ("hips", "spine", "chest", "neck", "head"):
+        at, deg = CRAWL[name]
+        z = np.array([0, 0, 1.0])
+        stretch = np.eye(3) * (size / CRAWL["head size"]) if name == "head" else np.eye(3) + (long - 1) * np.outer(z, z) if name != "neck" else np.eye(3)
+        put(name, lean(deg), stretch, JOINT[name][2], np.array(at) * size)
+        ends[name] = (np.array(at) * size, np.array(at) * size + lean(deg) @ stretch @ np.array(JOINT[name][3] - JOINT[name][2]))
+    for side, k in (("L", 1), ("R", -1)):
+        for name in ("upperArm", "foreArm", "thigh", "shin", "foot"):
+            a, b = (np.array(q) * (1, k, 1) * size for q in CRAWL[name])
+            ra, rb = np.array(JOINT[name + side][2]), np.array(JOINT[name + side][3])
+            d, to = (rb - ra) / np.linalg.norm(rb - ra), (b - a) / np.linalg.norm(b - a)
+            # As little turning as takes it there from how the body lies: nothing says how a sleeve is twisted.
+            turn = np.array(Vector(body @ d).rotation_difference(Vector(to)).to_matrix()) @ body
+            put(name + side, turn, np.eye(3) + (np.linalg.norm(b - a) / np.linalg.norm(rb - ra) - 1) * np.outer(d, d), ra, a)
+            ends[name + side] = (a, b)
+    return out, ends
+
+
+def modelled():
+    """The baby out of baby-body.glb, made to sit as baby-bones.json has it: each corner goes back by what its joints did to it.
+    Its sleepsuit and its skin, each with the joints' shares."""
+    points, tone, faces, cloth, hands = crawling()
+    fit, ends = fitted()
+    whole = mesh_of(points, faces, "Crawling")
+    w = np.zeros((len(points), len(ALL)))
+    for name, (a, b) in ends.items():
+        if name == "head":
+            continue
+        d = b - a
+        t = np.clip(((points - a) @ d) / (d @ d), 0, 1)
+        off = np.linalg.norm(points - a - t[:, None] * d, axis=1)
+        r = JOINT[name][4]
+        w[:, INDEX[name]] = np.exp(-np.minimum(60, 5.5 * (off / r) ** 2)) + 1e-30 * np.exp(-off * 50)
+        if name[-1] in "LR" and name[:-1] in ("upperArm", "foreArm", "thigh", "shin", "foot"):
+            w[:, INDEX[name]] *= np.clip(points[:, 1] * (1 if name[-1] == "L" else -1) / .02 + .5, 0, 1)
+    # Whatever is not sleepsuit is its head, and turns with it whole.
+    w[~cloth] = 0
+    w[~cloth, INDEX["head"]] = 1
+    w /= np.maximum(1e-300, w.sum(1, keepdims=True))
+    w = relaxed(whole, w, 10)
+    # Its neck gives between the two; from its chin and the nape of its neck up, its head is one piece.
+    hard = ~cloth & (points[:, 2] > CRAWL["head"][0][2] * CRAWL["size"] + .045 - .25 * (points[:, 0] - CRAWL["head"][0][0] * CRAWL["size"]))
+    w[hard] = 0
+    w[hard, INDEX["head"]] = 1
+    # Its collar stays on its shoulders: cloth does not go up with its head.
+    w[cloth, INDEX["head"]] = 0
+    w /= np.maximum(1e-300, w.sum(1, keepdims=True))
+    # Its neck was folded away under its chin and its hair as it crawled, in their shadow: sitting up, it is plain skin.
+    size = CRAWL["size"]
+    bare = np.median(tone[~cloth & (points[:, 0] > .74 * size) & (points[:, 2] > .10 * size) & (points[:, 2] < .20 * size) & (np.abs(points[:, 1]) > .12 * size)], 0)
+    tone = tone.copy()
+    tone[~cloth & ~hard] = bare
+    # Its collar stays on its shoulders: cloth does not go up with its head.
+    w[cloth, INDEX["head"]] = 0
+    w /= np.maximum(1e-300, w.sum(1, keepdims=True))
+    # Its neck was folded away under its chin and its hair as it crawled, in their shadow: sitting up, it is plain skin.
+    size = CRAWL["size"]
+    bare = np.median(tone[~cloth & (points[:, 0] > .74 * size) & (points[:, 2] > .10 * size) & (points[:, 2] < .20 * size) & (np.abs(points[:, 1]) > .12 * size)], 0)
+    tone = tone.copy()
+    tone[~cloth & ~hard] = bare
+    pairs = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    pairs, near = np.concatenate([pairs, pairs[:, ::-1]]), cloth.copy()
+    for _ in range(3):
+        near[pairs[near[pairs[:, 0]], 1]] = True
+    tone[near & ~cloth] = bare
+    bpy.data.objects.remove(whole)
+    blend = np.zeros((len(points), 4, 4))
+    for name, m in fit.items():
+        blend += w[:, INDEX[name], None, None] * m
+    rest = np.einsum("nij,nj->ni", np.linalg.inv(blend), np.concatenate([points, np.ones((len(points), 1))], 1))[:, :3]
+    parts = []
+    for look, mine in (("suit", cloth), ("skin", ~cloth)):
+        keep = faces[mine[faces].all(1)]                                # a face between cloth and skin is neither: it only stretches
+        used, back = np.unique(keep, return_inverse=True)
+        obj, colours = mesh_of(rest[used], back.reshape(-1, 3), "Baby " + look), tone[used]
+        colours = np.clip(colours * 1.25, 0, 1) if look == "suit" else colours    # its knitting darkens the cloth
+        parts.append((obj, look, (lambda c: lambda p, n: c)(colours), w[used]))
+    return parts, hands
 
 
 def hand_shares(obj, side):
