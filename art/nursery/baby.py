@@ -617,24 +617,34 @@ def build():
     limbs = lambda *names: {n + s for n in names for s in "LR"}
     parts = []
     if os.path.exists(BODY):
-        parts, skin = modelled()
+        parts, skin, blue = modelled()
         for side, k in (("L", 1), ("R", -1)):
             obj, material, paint, _ = hand(side, k)
-            # Its wrist stops just inside the cuff, and its hands are the colour of the ones the model came with.
+            # Its hands are the colour of the ones the model came with.
             wrist, fore = JOINT["hand" + side][2], (JOINT["hand" + side][2] - JOINT["foreArm" + side][2]).normalized()
             bm = bmesh.new()
             bm.from_mesh(obj.data)
-            bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co - wrist).dot(fore) < -.022], context="VERTS")
+            # Its forearm goes on up inside the sleeve, a little thinner there so that it does not show through the cloth.
+            for v in bm.verts:
+                back = -(v.co - wrist).dot(fore)
+                if back > 0:
+                    on = wrist - fore * back
+                    v.co = on + (v.co - on) * (1 - .22 * min(1, back / .015))
             bm.to_mesh(obj.data)
             bm.free()
             parts.append((obj, material, (lambda paint: lambda p, n: paint(p, n) * skin / rgb(SKIN))(paint), relaxed(obj, hand_shares(obj, side), 3)))
         # The model's head and sleepsuit are two shells, which part when it sits up: a neck of its own joins them.
-        neck = thinned(melted(limb(Vector((.020, 0, .350)), Vector((-.010, 0, .240)), .050, .062), .004, 4), 700)
+        neck = thinned(melted(limb(Vector((.024, 0, .352)), Vector((.012, 0, .240)), .043, .052), .004, 4), 700)
         p, _ = arrays(neck.data)
         v = np.zeros((len(p), len(ALL)))
         up, low = np.clip((p[:, 2] - .285) / .05, 0, 1), np.clip((.283 - p[:, 2]) / .03, 0, 1)
         v[:, INDEX["head"]], v[:, INDEX["neck"]], v[:, INDEX["chest"]] = up, (1 - up) * (1 - low), (1 - up) * low
         parts.append((neck, "skin", lambda p, n: np.tile(skin, (len(p), 1)), v))
+        # Inside its collar, round its neck, is the sleepsuit and not a way in.
+        inside = thinned(melted([(Vector((-.014, 0, .274)), (.056, .066, .013))], .004, 3), 300)
+        v = np.zeros((len(inside.data.vertices), len(ALL)))
+        v[:, INDEX["chest"]] = 1
+        parts.append((inside, "suit", lambda p, n: np.tile(blue * .8, (len(p), 1)), v))
         return parts
     first = suit()
     cloth = first[0][0]
@@ -793,6 +803,9 @@ def modelled():
     # Its collar stays on its shoulders: cloth does not go up with its head.
     w[cloth, INDEX["head"]] = 0
     w /= np.maximum(1e-300, w.sum(1, keepdims=True))
+    # Its collar stays on its shoulders: cloth does not go up with its head.
+    w[cloth, INDEX["head"]] = 0
+    w /= np.maximum(1e-300, w.sum(1, keepdims=True))
     # Its neck was folded away under its chin and its hair as it crawled, in their shadow: sitting up, it is plain skin.
     size = CRAWL["size"]
     bare = np.median(tone[~cloth & (points[:, 0] > .74 * size) & (points[:, 2] > .10 * size) & (points[:, 2] < .20 * size) & (np.abs(points[:, 1]) > .12 * size)], 0)
@@ -823,7 +836,7 @@ def modelled():
         obj, colours = mesh_of(rest[used], back.reshape(-1, 3), "Baby " + look), tone[used]
         colours = np.clip(colours * 1.25, 0, 1) if look == "suit" else colours    # its knitting darkens the cloth
         parts.append((obj, look, (lambda c: lambda p, n: c)(colours), w[used]))
-    return parts, hands
+    return parts, hands, np.median(tone[cloth], 0) * 1.25
 
 
 def hand_shares(obj, side):

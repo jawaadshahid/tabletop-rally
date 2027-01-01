@@ -118,6 +118,10 @@ its time: up to five grabs at each side, then across the mattress to another, wi
   Its head is `art/nursery/baby-head.glb`, which `baby.py` fits to the body: "Baby Head Model" from Mint's free library
   (https://mint.gg/free-3d-models/baby-head-model), under CC0 1.0 Universal, no credit required, as its page said on 1 January 2027.
   The file is unchanged from the download (1,294,072 bytes) and carries no licence of its own, so this line is the record.
+  Its body is `art/nursery/baby-body.glb`: "Realistic Baby" from the same library (https://mint.gg/free-3d-models/realistic-baby),
+  CC0 1.0 Universal, no credit required, as its page said on 1 January 2027; unchanged from the download (1,406,620 bytes). It is
+  modelled crawling and has no skeleton: `CRAWL` in `baby.py` says where the baby's joints are in it, and `modelled()` sits it up.
+  While that file is there it is the whole baby but its hands, and `baby-head.glb` is not used.
 - Keep the crib empty: it crawls over all of it.
 - `handAt` says where the hand drifts and `inDanger` how near it is dangerous. A car it has taken hangs in its fingers: `grip` in `nursery-render.ts`
   says how the hand sits on it.
