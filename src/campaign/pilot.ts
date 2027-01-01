@@ -19,7 +19,11 @@ export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false 
     const pose = course.pose(sample), side = off(wrap(sample))
     return { ...pose, x: pose.x - Math.sin(pose.heading) * side, y: pose.y + Math.cos(pose.heading) * side }
   } }, 5, pace)
+  let caught = 0
   return () => {
+    // The Beach's jellyfish lets go of a car that boosts: it does as the race's own drivers do (beach-drivers.ts).
+    caught = me.car.caught ? caught + 1 : 0
+    if (caught > 84 && !careless) return { ...mind.drive(me), gas: true, brake: false, boost: true }
     // The Study's paper is driven against, not along (paper-feed.ts). Off it, as round the long way back, the car drives as on any road.
     const own = !careless && (rule?.advice?.drive?.() ?? game.paper?.drive(pace))
     if (own) return own
