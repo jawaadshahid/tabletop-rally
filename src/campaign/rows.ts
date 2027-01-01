@@ -6,8 +6,8 @@ import type { Paving } from './paving.ts'
 
 type Spot3 = readonly [x: number, y: number, z: number]
 /** A box round a thing in the room's model, in game units: its middle and its foot, how long, deep and high it is, which way its length lies,
- *  and how big the copies are if not as big as the others. */
-export type Piece = readonly [x: number, y: number, z: number, long: number, deep: number, high: number, turn: number, scale?: number]
+ *  how big the copies are if not as big as the others, and the most triangles in one if that is not by its length. */
+export type Piece = readonly [x: number, y: number, z: number, long: number, deep: number, high: number, turn: number, scale?: number, most?: number]
 export type RowLook = {
   pieces: readonly Piece[]
   /** Which of the room's materials keep their picture. The rest are drawn in one go, in their colours alone. */
@@ -18,12 +18,16 @@ export type RowLook = {
   ground?: readonly string[]
   /** How big they are beside those in the race. A row of the race's stands in a box 30 deep. */
   scale: number
+  /** How far off its shape in the race a thing may be to be lighter to draw, in units as it stands in the row, and about the most triangles
+   *  that one 40 long is drawn in, a longer one having more (thin.ts). They keep a whole road's rows under 40,000. */
+  slight: number
+  most: number
 }
 const scale = .8
 
 export const rowLooks: Record<string, RowLook> = {
   // Books, crayons, blocks, foam bars, a xylophone, a boat, a bolster, a duck.
-  nursery: { pictures: ['timber', 'knit'], scale, pieces: [
+  nursery: { pictures: ['timber', 'knit'], scale, slight: 2.6, most: 230, pieces: [
     [991.4, 1360.9, 0, 190, 30, 46, 0], [1187.5, 1360.9, 0, 190, 30, 26, 0], [-60.6, 85.3, 0, 76, 30, 46, 0.3805], [-1623.9, 1360.9, 0, 110, 30, 46, 0],
     [813.7, -1435, 0, 110, 30, 38, 3.1416], [1340.1, 1360.9, 0, 76, 30, 38, 0], [-448.7, 846.7, 0, 76, 30, 38, 3.1104], [-1231.6, 1360.9, 0, 110, 30, 32, 0],
     [1660.6, 1006.9, 0, 76, 30, 38, -1.5708], [-1292.1, 381.1, 0, 76, 30, 38, 2.2191], [-1406.1, 736.9, 0, 76, 30, 46, 1.8307], [757.9, -77.8, 0, 30, 30, 46, -2.3963],
@@ -33,7 +37,7 @@ export const rowLooks: Record<string, RowLook> = {
     [86.7, 239.7, 0, 30, 30, 26, 1.3628], [104.3, -415.7, 0, 26, 26, 24, -3.1122], [1927.2, 908.8, 0, 26, 26, 34, -1.5708], [737.4, -1433, 0, 26, 26, 28, 3.1416],
   ] },
   // Towels, sponges, tissues, a whale, nail polish, bottles, a crab, an octopus.
-  bathroom: { pictures: ['terry', 'sponge'], scale, pieces: [
+  bathroom: { pictures: ['terry', 'sponge'], scale, slight: 3, most: 145, pieces: [
     [1362.9, 699.9, 0, 84, 26, 44, -1.57], [196.9, 972.4, 0, 84, 26, 34, -3.12], [1362.9, 569, 0, 84, 26, 22, -1.57], [1362.9, 438.2, 0, 84, 26, 44, -1.57],
     [-635.3, -113.9, 0, 84, 26, 44, 1.57], [805.8, -571.9, 0, 84, 26, 34, 0], [1580.2, 634.5, 0, 84, 26, 34, -1.57], [1195.5, -424.4, 0, 84, 26, 44, 1.09],
     [-462.9, -48.8, 0, 84, 26, 22, -1.57], [1427.7, 1231, 0, 84, 26, 34, -0.65], [-871.6, 453.1, 0, 84, 26, 34, 1.57], [-1204.8, 844.4, 0, 84, 26, 34, 3.14],
@@ -46,7 +50,7 @@ export const rowLooks: Record<string, RowLook> = {
     [1133.8, 1346.7, 0, 22, 22, 34, 0], [1607.2, 242, 0, 22, 22, 28, 0],
   ] },
   // Packets, tins, bread, fruit, eggs, rolled cloths, blocks.
-  kitchen: { pictures: ['print', 'food', 'cloth'], scale, pieces: [
+  kitchen: { pictures: ['print', 'food', 'cloth'], scale, slight: 1.9, most: 400, pieces: [
     [1161.5, -1281.2, 490.5, 84, 28, 46, -0.04], [1624.3, -1281.4, 490.5, 110, 28, 38, 0], [804.2, 1175.8, 0, 110, 28, 26, 3.09], [-636.9, 26.6, 0, 110, 28, 38, 0],
     [-215.8, -845.1, 0, 110, 28, 46, -0.05], [1753.3, -425.4, 0, 110, 28, 38, 1.2], [-631.7, -10.2, 403.6, 110, 28, 26, 3.14], [-973.9, 26.6, 403.6, 110, 28, 26, 0],
     [-712.2, 26.6, 403.6, 110, 28, 32, 0], [-1482.7, 1034.9, 0, 110, 28, 32, 3.14], [-1314.3, 760.8, 0, 110, 28, 46, -1.24], [-1301.9, 246.4, 0, 110, 28, 46, -1.57],
@@ -58,7 +62,7 @@ export const rowLooks: Record<string, RowLook> = {
     [1512.8, -378.7, 0, 30, 28, 46, 0.27], [1549, -345.8, 0, 30, 28, 26, 1.2], [-1942.6, 314.1, 490.5, 30, 28, 46, -2.85],
   ] },
   // Logs, bricks, stones, stumps, flowerpots.
-  garden: { pictures: ['bark', 'rock', 'brick', 'clay', 'sawn'], scale, pieces: [
+  garden: { pictures: ['bark', 'rock', 'brick', 'clay', 'sawn'], scale, slight: 1.5, most: 250, pieces: [
     [2060.4, 1495.1, 43.6, 110, 30, 26, 1.98], [1871.3, 1683.2, 43.6, 110, 30, 32, 2.81], [1727.9, 1701.2, 43.6, 110, 30, 46, 3.14], [1466.3, 1701.2, 43.6, 110, 30, 38, 3.14],
     [1204.8, 1701.2, 43.6, 110, 30, 46, 3.14], [594.5, 1701.2, 0, 110, 30, 46, 3.14], [-190.1, 1701.2, 0, 110, 30, 38, 3.14], [-320.9, 1701.2, 0, 110, 30, 32, 3.14],
     [-1018.4, 1661.2, 0, 110, 30, 26, 3.14], [-1149.1, 1661.2, 0, 110, 30, 38, 3.14], [422.6, 354.1, 0, 110, 30, 26, 0.56], [614.6, 568.3, 0, 110, 30, 32, 0.97],
@@ -68,20 +72,20 @@ export const rowLooks: Record<string, RowLook> = {
     [-822.2, 1345.4, 0, 110, 30, 32, 3.14], [-260, 1167.3, 0, 110, 30, 46, -0.16], [2151.7, 315.9, 0, 56, 30, 26, 1.57],
   ] },
   // What has come off the shelves: tins, milk, juice, yoghurt, cheese, eggs, fruit.
-  supermarket: { pictures: ['label'], scale, pieces: [
-    [1740, -714.3, 234.9, 40.1, 40.1, 39.3, 0.4189, 0.583], [112, -1540, 163.5, 49.3, 49.3, 115.6, 3.0892, 0.261], [663.9, -1679.2, 163.5, 41, 41, 107.4, 0.0524, 0.262], [662.7, -1609.3, 359.7, 34.8, 33.2, 31.1, 0.6283, 0.708],
+  supermarket: { pictures: ['label'], scale, slight: 2.2, most: 46, pieces: [
+    [1740, -714.3, 234.9, 40.1, 40.1, 39.3, 0.4189, 0.583, 84], [112, -1540, 163.5, 49.3, 49.3, 115.6, 3.0892, 0.261], [663.9, -1679.2, 163.5, 41, 41, 107.4, 0.0524, 0.262], [662.7, -1609.3, 359.7, 34.8, 33.2, 31.1, 0.6283, 0.708],
     [50.5, -1724.4, 534.1, 34.9, 33.2, 31.1, 0, 0.708], [2321.7, 457.8, 303, 38.6, 38.6, 51.8, 0.576, 0.476], [1298.1, -1652, 359.7, 71.5, 36.7, 14.8, 0.0524, 0.688], [1534.5, -1613.5, 359.7, 82.4, 42.2, 28.4, 3.0892, 0.536],
     [-2057.6, -1024.8, 279.5, 39.7, 39.7, 26.9, 0.2618, 0.589], [-2059.1, -507.3, 279.2, 41.9, 32.5, 17.6, 2.9322, 0.732], [-2146.6, -249.7, 317.1, 37.2, 37.2, 25.3, 1.5184, 0.619], [-2104.6, 792.4, 300.5, 40.3, 40, 23.3, 0.3665, 0.661],
     [-2231.8, -247.3, 426.5, 51.9, 35.5, 14.5, 0.733, 0.745],
   ] },
   // What the day's visitors have brought and the sea has left: buckets, balls, bottles, shells, rocks, urchins.
-  beach: { ground: ['sand', 'packed', 'terry', 'chalk', 'drawn', 'pool'], pictures: ['rock', 'pages'], scale, pieces: [
+  beach: { ground: ['sand', 'packed', 'terry', 'chalk', 'drawn', 'pool'], pictures: ['rock', 'pages'], scale, slight: 1.5, most: 250, pieces: [
     [-1495.9, 171.3, -3.4, 31.1, 27.5, 22.7, 0.8378, 0.74], [-1731.7, 499.1, 0.1, 24, 14.9, 8.1, 1.4137, 1.062], [-536, -1550.2, 4.9, 80.7, 24, 23.5, 0, 0.59], [109, -767.1, 0, 116.1, 113.8, 85.9, 2.1468, 0.204],
     [735.7, -479.6, 4.2, 34.8, 34.8, 25.2, 2.1468, 0.622], [146.3, 607.5, -1, 29, 18.1, 12.5, 2.8798, 1.026], [1288.2, 1228.4, -9.6, 90.6, 90.3, 39.5, 1.5708, 0.296], [1536.6, 559.2, 22.4, 19, 18.8, 6.1, 2.9845, 1.294],
     [1630.3, 1127.7, 20.8, 20.6, 20.1, 6, 0.1047, 1.229],
   ] },
   // Traffic cones, dumbbells, a carton, a tub, a wedge, a jerry can.
-  garage: { model: 'Garage', pictures: ['Cardboard'], scale, pieces: [
+  garage: { model: 'Garage', pictures: ['Cardboard'], scale, slight: 1.3, most: 220, pieces: [
     [-1730.4, -1465, 338.2, 186, 98, 74.7, 3.0892, 0.208], [-1535.3, -1461.7, 337.9, 52.3, 52.1, 61.1, 1.5184, 0.382], [1545.1, -272.5, 0, 110.8, 110.8, 178.3, 3.0892, 0.183], [-555.9, 566.8, 0, 110.9, 50.9, 35.6, 1.4137, 0.399],
     [-327, 419.6, 0, 110.9, 50.9, 35.6, 1.7279, 0.399], [763, 343.4, 0, 119.8, 87.2, 42.1, 1.5708, 0.306], [-1616.5, 133.3, -2.2, 187.9, 121.3, 186.5, 1.2043, 0.155],
   ] },
