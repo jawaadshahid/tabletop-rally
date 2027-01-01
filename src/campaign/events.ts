@@ -44,8 +44,10 @@ import { layPads, padSurfaces } from './lava-boss.ts'
 import { studyLayouts } from './layouts.ts'
 import { roomLayouts } from './room-layouts.ts'
 import { solidRows } from './rows.ts'
+import { circuit } from './layouts/garage.ts'
 import { shoppingSpots } from './layouts/supermarket.ts'
 import type { Layout } from './layouts.ts'
+import { onBoards } from './on-boards.ts'
 import { paperFeed, paperStart } from './paper-feed.ts'
 import { down, roomRules, starts } from './rules.ts'
 import type { Hit, Outcome, Played, Rule, Thing } from './rules.ts'
@@ -203,7 +205,11 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
         } }
     }, sample => study.edges[sample])
     : routed && room === 'kitchen' ? kitchenRace(routed) : routed && room === 'garden' ? gardenRace(routed) : routed && room === 'supermarket' ? supermarketRace(seed, routed) : routed && room === 'beach' ? beachRace(seed, routed)
-    : room === 'garage' && (boss || routed) ? trackRace(routed ? { ...routed.track, gym: robotless.gym } : robotless, undefined, routed && (sample => routed.edges[sample])) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
+    : room === 'garage' && routed && !boss ? trackRace({ ...routed.track, gym: robotless.gym }, () => ({
+      // Knocked off the boards of the gym circuit, a car is put back on them (on-boards.ts).
+      step() {}, clear: () => true, moving: true, state: () => ({}), driver: session => onBoards(session, circuit.beam.bells.map(([x, y]) => ({ x, y, z: circuit.beam.high }))),
+    }), sample => routed.edges[sample])
+    : room === 'garage' && boss ? trackRace(routed ? { ...routed.track, gym: robotless.gym } : robotless, undefined, routed && (sample => routed.edges[sample])) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
   const { n, finishSample } = race.course
   const sides = room !== 'nursery' ? [] : [...new Set(nursery.hazards.baby.spots.map(spot => spot.side))].map(side => {
     const here = nursery.hazards.baby.spots.filter(spot => spot.side === side), { grab } = here[Math.floor(here.length / 2)]

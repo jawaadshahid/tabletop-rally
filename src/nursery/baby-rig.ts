@@ -100,15 +100,30 @@ function inCrib(from: V, end: V, thick: number, crib?: Crib, lifts = false): V {
   return add(from, way)
 }
 
+/** How far an ankle bends a foot up towards the shin, as an angle from the line of the shin: a third of a right angle past square. */
+const mostFlexed = 2 * Math.PI / 3
+/** The way these toes point, or as near to it as an ankle goes. */
+function flexed(shinWay: V, toes: V): V {
+  const c = dot(shinWay, toes)
+  if (c >= Math.cos(mostFlexed)) return toes
+  return add(shinWay.map(v => v * Math.cos(mostFlexed)) as V, unit(sub(toes, shinWay.map(v => v * c) as V)), Math.sin(mostFlexed))
+}
 /** One leg from the hip down: where its knee and ankle come, and how its two long bones are turned. */
 function legOf(hips: V, pelvis: Q, leg: Leg, i: number, floor: number, crib?: Crib) {
   const { side, k, knee } = limbs[i], [under, below] = leg.low ?? [floor, floor], hip = add(hips, turned(pelvis, sub(from.get('thigh' + side)!, from.get('hips')!))), out = turned(pelvis, [0, k, 0])
-  const kneeAt = inCrib(hip, resting(hip, leg.knee, thigh, under + .039, out), .045, crib), ankle = inCrib(kneeAt, resting(kneeAt, leg.ankle, shin, below + .035, out), .040, crib, true), thighWay = unit(sub(kneeAt, hip)), shinWay = unit(sub(ankle, kneeAt))
+  const wish = resting(hip, leg.knee, thigh, under + .039, out), kneeAt = inCrib(hip, wish, .045, crib), ankle = inCrib(kneeAt, resting(kneeAt, leg.ankle, shin, below + .035, out), .040, crib, true), thighWay = unit(sub(kneeAt, hip)), shinWay = unit(sub(ankle, kneeAt))
   // The knee points where the leg folds; a leg that is all but straight has it to the front.
-  const fold = unit(add(sub(thighWay, shinWay), turned(pelvis, knee), .12))
+  const foldOf = (thighWay: V, shinWay: V) => unit(add(sub(thighWay, shinWay), turned(pelvis, knee), .12)), fold = foldOf(thighWay, shinWay), shinTurn = frames(way('shin' + side), knee, shinWay, fold)
+  // Where the bars turn its shin, its foot goes round with it: held where it was, it would be folded back against the shin.
+  let toesTo = leg.toes
+  if (crib) {
+    const free = unit(sub(resting(wish, leg.ankle, shin, below + .035, out), wish)), was = frames(way('shin' + side), knee, free, foldOf(unit(sub(wish, hip)), free))
+    toesTo = turned(mul(shinTurn, [-was[0], -was[1], -was[2], was[3]]), unit(toesTo))
+  }
   // Its toes lie along the mattress rather than go into it.
-  const least = Math.max(-.95, Math.min(.5, (below + toe - ankle[2]) / foot)), level = Math.hypot(leg.toes[0], leg.toes[1]), flat = Math.sqrt(1 - least * least), to = unit(leg.toes), lie: V = to[2] >= least || level < 1e-6 ? to : [leg.toes[0] / level * flat, leg.toes[1] / level * flat, least], toes = crib ? unit(sub(inCrib(ankle, add(ankle, lie, foot), .030, crib), ankle)) : lie
-  return { hip, kneeAt, ankle, shinWay, toes, thighTurn: frames(way('thigh' + side), knee, thighWay, fold), shinTurn: frames(way('shin' + side), knee, shinWay, fold) }
+  const least = Math.max(-.95, Math.min(.5, (below + toe - ankle[2]) / foot)), level = Math.hypot(toesTo[0], toesTo[1]), flat = Math.sqrt(1 - least * least), to = unit(toesTo), lie: V = to[2] >= least || level < 1e-6 ? to : [toesTo[0] / level * flat, toesTo[1] / level * flat, least], kept = crib ? unit(sub(inCrib(ankle, add(ankle, lie, foot), .030, crib, true), ankle)) : lie
+  const toes = flexed(shinWay, kept)
+  return { hip, kneeAt, ankle, shinWay, toes, thighTurn: frames(way('thigh' + side), knee, thighWay, fold), shinTurn }
 }
 
 /** m a shoulder can come forward after something. */

@@ -1,4 +1,5 @@
 // Every hazard in the Nursery: it warns, it does something, there is a way past, and nobody is trapped by it.
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cameraPitch } from '../src/isometric.ts'
@@ -7,7 +8,7 @@ import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { awakeBaby } from '../src/campaign/awake-baby.ts'
 import { ballPit, inPocket } from '../src/nursery/balls.ts'
 import { babyLife, calm, crawlSpeed, eachGo, go, handAt, inDanger, lieDown, lullabyAgain, lullabyAt, shoulder } from '../src/nursery/baby.ts'
-import { armReach, babyRig, boneNames, fore, shin, thigh, upper } from '../src/nursery/baby-rig.ts'
+import { armReach, babyRig, boneNames, fore, shin, thigh, turned as spun, upper } from '../src/nursery/baby-rig.ts'
 import { bubblesAt, horseAt, inBalls, mobileAt, nurseryHazards, onRails, rockersLow, trainAt } from '../src/nursery/hazards.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
 
@@ -244,6 +245,25 @@ test('the baby is on top of its mattress whatever it does: nothing of it lies de
       for (const [name, r] of Object.entries(thick)) if (!/hand/.test(name) || act.kind === 'sit' || act.kind === 'nap') assert.ok(at[bone(name)][2] - floor > r, `seed ${seed}, ${name} at ${t.toFixed(1)}: ${(at[bone(name)][2] - floor).toFixed(3)} while it ${act.kind}s`)
       // On its front by the bars, its bottom used to be 27 mm in it.
       if (act.kind === 'reach' && into > lieDown) assert.ok(at[bone('hips')][2] - floor > .105)
+    }
+  }
+})
+
+test('its feet bend at the ankle no further than a baby’s do, by the bars too, and do not flick round', () => {
+  const { sides } = JSON.parse(readFileSync(new URL('../src/nursery/baby-bones.json', import.meta.url), 'utf8')), { at: heel, to: tip } = sides.find(({ name }) => name === 'foot'), foot = tip.map((v, i) => v - heel[i]), step = 1 / 60
+  for (const seed of [1, 2, 3, 4]) {
+    const day = babyLife(spec.baby, seed), rig = babyRig(spec.baby, day), was = {}
+    for (let t = 0; t < 300; t += step) {
+      const { at, turn } = rig.at(t), { act, t: into } = day.actAt(t)
+      for (const side of ['L', 'R']) {
+        const knee = at[boneNames.indexOf('shin' + side)], i = boneNames.indexOf('foot' + side), shin = at[i].map((v, k) => v - knee[k]), toes = spun(turn[i], side === 'L' ? foot : [foot[0], -foot[1], foot[2]])
+        // From the line of the shin: 90 is square to it, and 120 is a foot pulled up by a third of that again. Folded up by the bars it came to 146.
+        const bend = Math.acos(shin.reduce((sum, v, k) => sum + v * toes[k], 0) / Math.hypot(...shin) / Math.hypot(...toes)) * 180 / Math.PI, what = `seed ${seed}, ${side} at ${t.toFixed(2)} while it ${act.kind}s`
+        assert.ok(bend < (act.kind === 'reach' && into > lieDown ? 100 : 120.1), `${what}: ${bend.toFixed(0)}`)
+        const end = at[i].map((v, k) => v + toes[k]), speed = was[side] ? Math.hypot(...end.map((v, k) => v - was[side][k])) / step : 0
+        assert.ok(speed < 6, `${what}: its toes go ${speed.toFixed(1)} m/s`)
+        was[side] = end
+      }
     }
   }
 })
