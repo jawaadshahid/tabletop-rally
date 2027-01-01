@@ -578,6 +578,23 @@ test('on the air hockey table the car is soon at speed both ways, far quicker ba
   assert.ok(slid > 30 && slid < 250, 'slid at ' + slid)
 })
 
+test('on the air hockey table the puck leaves the car as fast as it was hit: gently from a gentle touch', () => {
+  const hit = top => {
+    const { rule, me: { car }, step } = campaignEvent('games', 'task', { seed: 1, again: true, from: { mine: 0, theirs: 0 } })
+    for (let k = 0, before = rule.goal(); k < 30 * 120; k++) {
+      const off = Math.atan2(before.y - car.y, before.x - car.x) - car.heading, pace = Math.hypot(car.vx, car.vy)
+      step({ ...idle, gas: pace < top, steering: Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(off), Math.cos(off)))) })
+      const now = rule.goal(), fast = Math.hypot(now.x - before.x, now.y - before.y) * 120
+      if (fast > 20 && rule.clock() < hockeyRules.clock) { step(idle); const next = rule.goal(); return { pace, fast: Math.hypot(next.x - now.x, next.y - now.y) * 120 } }
+      before = now
+    }
+    assert.fail('never reached it')
+  }
+  const shots = [50, 120, 240].map(hit)
+  for (const { pace, fast } of shots) assert.ok(fast > pace && fast < pace * (hockeyRules.spring + .2), `${fast} from ${pace}`)
+  assert.ok(shots[2].fast > shots[0].fast * 3)
+})
+
 test('a table seen square on: up the screen is towards the far end when held upright and to the right when held sideways, for the stick as well', () => {
   const table = { x: 0, y: 0, z: 0, long: 300, wide: 190 }, off = angle => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)))
   for (const [upright, push] of [[true, [0, -1]], [false, [1, 0]]]) {

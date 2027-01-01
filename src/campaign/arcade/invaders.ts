@@ -15,11 +15,11 @@ export const invaderRules = {
   /** A tile, how far apart they stand, and s before the next one goes. */
   tile: { wide: 18, high: 34, apart: 27, row: 46, passes: .07 },
   /** How they march: points/s with all of them there and with the last one, and how far down each time. They must not come below `line`. */
-  march: { slow: 24, fast: 105, down: 13, line: 402, back: 100 },
+  march: { slow: 30, fast: 115, down: 13, line: 402, back: 100 },
   /** What they drop: points/s, and s between, wave by wave. */
-  drops: { speed: 150, every: [2.6, 1.9, 2.2] },
+  drops: { speed: 175, every: [1.9, 1.4, 1.6] },
   /** Domino, behind the last wave: hits to go, points/s, s between throws and how fast they come down. */
-  domino: { hits: 4, speed: 95, every: 2.3, throws: 205, y: 44, half: 22 },
+  domino: { hits: 4, speed: 95, every: 1.9, throws: 205, y: 44, half: 22 },
   /** So few tiles that the lights fire quickly for good. */
   few: 3,
   /** s that a hit car cannot be hit again, and between waves. */
