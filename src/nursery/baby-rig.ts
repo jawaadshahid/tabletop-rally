@@ -148,7 +148,7 @@ function sitting(place: BabyPlace, floor: number, t: number, id: number, jolt?: 
   const hands = (which: number, i: 0 | 1, side: 1 | -1): Arm => {
     const rest: Arm = { wrist: at([.035, side * .118, .150]), elbow: to([-.5, side * .8, -.5]), fingers: to([.75, side * -.25, -.6]), back: to([.5, side * .2, .8]), curl: .35 }
     if (which === 1 && i === Math.floor(chance(id) * 2)) return { wrist: at([.03, side * (.175 + .02 * wave(t, .55)), .39]), elbow: to([-.2, side * .9, -.6]), fingers: to([.1, side * (.15 + .35 * wave(t, .55)), 1]), back: to([-1, 0, .1]), curl: .12 }
-    if (which === 2) { const c = .5 + .5 * wave(t, .62); return { wrist: at([.105, side * (.021 + .079 * c), .235 + .012 * c]), elbow: to([-.55, side * .45, -.7]), fingers: to([.62, side * (-.14 + .0 * c), .68]), back: to([.25, side * 1, .05]), curl: .32 } }
+    if (which === 2) { const c = .5 + .5 * wave(t, .62); return { wrist: at([.105, side * (.0135 + .0865 * c), .235 + .012 * c]), elbow: to([-.55, side * .45, -.7]), fingers: to([.62, side * (-.015 + .1 * c), .68]), back: to([.25, side * 1, .05]), curl: .32 } }
     if (which === 3 && i === Math.floor(chance(id + 3) * 2)) return { wrist: at([.095, side * .055, .315]), elbow: to([.1, side * .8, -.8]), fingers: to([-.45, side * -.45, .8]), back: to([.85, side * .2, .4]), curl: .75 }
     if (which === 4) return { wrist: at([.115, side * .135, .085 + .035 * Math.max(0, wave(t, .7, i / 2))]), elbow: to([-.5, side * .8, -.2]), fingers: to([.9, side * -.05, -.35]), back: to([.35, 0, .95]), curl: .12 }
     return rest
