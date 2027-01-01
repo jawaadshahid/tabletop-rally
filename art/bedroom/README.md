@@ -102,8 +102,17 @@ Each is in `src/bedroom/hazards.ts`, placed by the `hazards` block that `build-b
 - The duvet's cover is one 1.44 m picture (`duvet` in `make_textures.py`), quiet enough for the tape to read first.
 - The duvet is not in the room model: see above. It is one whole duvet, as wide as the bed, that has slid off the foot to the right: more of it is past the foot on that side
   (`layout` in `duvet_sim.py`). All of it is ground, on the road and beside it; a side that is too steep to drive up stops a car (`stepFolds`), and it gives under one (`press` in `duvet-view.ts`).
-- The sleeper is `sleeper_body.py`: skin, T-shirt and hair sculpted by script, each one surface, bent by six joints (his hair is ribbons that wear a picture of strands, `bedroom-hair.webp`) in `src/bedroom/sleeper-model.ts`. `sleeper.ts` (`framesOf`)
-  and `armAt` say where the joints are, so cars hit the arm that is seen. Run `python3 art/bedroom/run.py art/bedroom/sleeper_body.py`; add `-- --look out.png face` for a picture only.
+- **The sleeper is `sleeper.blend`. Edit that.** Everything in it can be changed by hand: sculpt `Head`, paint on its picture (*Sleeper skin*, kept inside the file), move or comb the
+  locks of `Hair` (each is a strip by itself: `L` over one in Edit Mode picks it), or use the sliders on `Head` (Object Data, Shape Keys: mouth, smile, lips, nose, cheeks, jaw, chin;
+  the hair and lashes do not follow them). `Joints` can be posed to see how he bends; the export ignores the pose. Then, with the file saved:
+
+      /Applications/Blender.app/Contents/MacOS/Blender -b art/bedroom/sleeper.blend -P art/bedroom/export_sleeper.py
+
+  It writes `bedroom-sleeper.bin`, `bedroom-sleeper.webp` and `bedroom-hair.webp`, and never changes the .blend; `-- --look out.png` only takes a picture. It stops if something
+  hangs on no joint or is too heavy for a phone. Whatever is given the custom property `look` (`skin`, `hair` or `shirt`) is part of him.
+- `sleeper_body.py` made the first `sleeper.blend`, with the head from `sleeper_head.py`. That takes the face and the shape of the hair from a supplied model,
+  `teenage-boy-character.glb`, shuts the eyes and sculpts ears and a neck. **It starts again from nothing**, so it refuses to run over a `sleeper.blend` without `--fresh`.
+- The game bends him by six joints in `src/bedroom/sleeper-model.ts`. `sleeper.ts` (`framesOf`) and `armAt` say where they are, so cars hit the arm that is seen.
   After moving a joint run `duvet-bodies.mjs` and `duvet_sim.py` again, so that the cloth lies over it.
 - `weather()` in `build_bedroom_art.py` greys, mottles and wears everything a little, and plain plastic, paint and varnish share the `scuffed` picture. `backs()` turns over whatever was laid
   the wrong way round, which the game would not draw; `-- --backs` lists what is left.

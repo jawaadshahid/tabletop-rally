@@ -131,7 +131,7 @@ export function bodyOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side' | 'knee
     return { ax: spec.x + ax * metre, ay: ay * metre, az: (az + rise) * metre, bx: spec.x + bx * metre, by: by * metre, bz: (bz + rise) * metre, r: r * metre }
   })
 }
-/** Where a sculpted sleeper's joints are, as art/bedroom/sleeper_body.py has them: lying on their back, in metres, x from the middle of the head towards the feet, y to
+/** Where a sculpted sleeper's joints are, as art/bedroom/sleeper.blend has them: lying on their back, in metres, x from the middle of the head towards the feet, y to
  *  their left and z up. `pivot` is how far up their chest the line is that they roll about. */
 export const joints = { neck: [.105, 0, .074], shoulder: [.232, .168, .064], elbow: [.232, .452, .064], wrist: [.232, .702, .068], pivot: .06, face: .104 } as const
 export const armLong = { upper: (joints.elbow[1] - joints.shoulder[1]) * metre, fore: (joints.wrist[1] - joints.elbow[1]) * metre, palm: 48 }
