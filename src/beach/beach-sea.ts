@@ -16,6 +16,21 @@ const sun = track.toSun as number[], bright = Math.hypot(...sun), toSun = sun.ma
 const deepest = .16
 const f = (v: number, digits = 5) => v.toFixed(digits)
 
+/** The froth on the sea. It needs `seaNoise` and `seaTime`. */
+export const frothShader = /* glsl */`  // Froth is torn, not punched: ridges of noise that has itself been pulled about by noise, thick where much is 1, drawn out into
+  // threads and then specks as it goes. Three sizes of it, from a hand across to a fingertip.
+  float seaRidge(vec2 p) { return 1.0 - abs(2.0 * seaNoise(p) - 1.0); }
+  float seaFroth(vec2 p, float much) {
+    vec2 pull = vec2(seaNoise(p * 9.0 + seaTime * .22), seaNoise(p * 9.0 + 17.0 - seaTime * .19)) - .5;
+    vec2 q = p + pull * .075;
+    q += (vec2(seaNoise(q * 31.0 - seaTime * .3), seaNoise(q * 31.0 + 9.0)) - .5) * .022;
+    float a = seaRidge(q * 13.0), b = seaRidge(q * 29.0 + 4.0 + seaTime * .13), c = seaRidge(q * 67.0 - seaTime * .21);
+    float net = a * a * .46 + b * b * .34 + c * .20;
+    float least = mix(.92, .06, pow(much, .62));
+    return smoothstep(least, least + .20 + .10 * much, net);
+  }
+`
+
 /** What works the sea out for one point of its sheet: `seaLook`, and what it needs. */
 export const seaShader = /* glsl */`
   uniform sampler2D seaRipples;
@@ -49,19 +64,7 @@ export const seaShader = /* glsl */`
     }
     return 1.0 - clamp((sqrt(next) - sqrt(near)) / .55, 0.0, 1.0);
   }
-  // Froth is torn, not punched: ridges of noise that has itself been pulled about by noise, thick where much is 1, drawn out into
-  // threads and then specks as it goes. Three sizes of it, from a hand across to a fingertip.
-  float seaRidge(vec2 p) { return 1.0 - abs(2.0 * seaNoise(p) - 1.0); }
-  float seaFroth(vec2 p, float much) {
-    vec2 pull = vec2(seaNoise(p * 9.0 + seaTime * .22), seaNoise(p * 9.0 + 17.0 - seaTime * .19)) - .5;
-    vec2 q = p + pull * .075;
-    q += (vec2(seaNoise(q * 31.0 - seaTime * .3), seaNoise(q * 31.0 + 9.0)) - .5) * .022;
-    float a = seaRidge(q * 13.0), b = seaRidge(q * 29.0 + 4.0 + seaTime * .13), c = seaRidge(q * 67.0 - seaTime * .21);
-    float net = a * a * .46 + b * b * .34 + c * .20;
-    float least = mix(.92, .06, pow(much, .62));
-    return smoothstep(least, least + .20 + .10 * much, net);
-  }
-  // The edge of a wave is in rounded tongues with points between them, as tongues() in hazards.ts: x in metres.
+${frothShader}  // The edge of a wave is in rounded tongues with points between them, as tongues() in hazards.ts: x in metres.
   float seaTongue(float x, float turn) {
     float u = x * ${f(track.unitsPerMetre, 1)};
     vec2 swing = sin(vec2(u * .00524 + turn * 2.4, u * .01153 + turn * 4.1 + 1.3)), arcs = sqrt(swing * swing + .05) - .667;
@@ -245,7 +248,7 @@ void getOpacity() {` },
 ] as const
 
 /** Little waves, from a few sines that fit the picture, so that it repeats without a seam. Red and green are how steep the water is. */
-function ripples(device: GraphicsDevice) {
+export function ripples(device: GraphicsDevice) {
   const size = 128, waves = [[2, 3, .9, 0], [-3, 2, .8, 1.7], [5, -2, .45, 4], [4, 5, .4, 2.6], [-7, 3, .25, 5.1], [6, -8, .2, .6], [9, 5, .13, 2.2], [-5, 11, .11, 3.9]]
   const texture = new Texture(device, { name: 'Sea ripples', width: size, height: size, format: PIXELFORMAT_RGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR })
   const pixels = texture.lock() as Uint8Array

@@ -16,6 +16,11 @@ for (const filename of ['ledge.webmanifest', 'ledge-192.png', 'ledge-512.png']) 
 }
 const index = await readFile(new URL('index.html', dist))
 const garage = await readFile(new URL('garage-shed.html', dist))
+// The campaign's mower chase in rough, in two versions, to try on a phone from a hosted preview. No menu leads to either.
+const mowerChase = await readFile(new URL('mower-chase.html', dist))
+const longGrass = await readFile(new URL('long-grass.html', dist))
+// The campaign in rough, for the same reason.
+const campaign = await readFile(new URL('campaign.html', dist))
 const approved = new Set((process.env.RALLY_R2_KEYS ?? '').split(',').filter(Boolean))
 const commit = process.env.RALLY_RELEASE_SHA ?? process.env.RENDER_GIT_COMMIT ?? ''
 const automatic = process.env.RALLY_R2_AUTO === '1' && !approved.size && /^[a-f0-9]{40}$/.test(commit)
@@ -74,8 +79,8 @@ const server = createServer((request, response) => profile(request, response, ()
       'Content-Length': asset.content.length,
       'Cache-Control': 'public, max-age=31536000, immutable',
     }).end(isHead ? undefined : asset.content)
-  } else if (path === '/' || path === '/index.html' || path === '/garage-shed.html') {
-    const page = path === '/garage-shed.html' ? garage : index
+  } else if (path === '/' || path === '/index.html' || path === '/garage-shed.html' || path === '/mower-chase.html' || path === '/long-grass.html' || path === '/campaign.html') {
+    const page = path === '/garage-shed.html' ? garage : path === '/mower-chase.html' ? mowerChase : path === '/long-grass.html' ? longGrass : path === '/campaign.html' ? campaign : index
     response.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Length': page.length,

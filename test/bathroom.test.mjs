@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { restartCar } from '../server/laps.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { bathroom, bathroomSession } from '../src/bathroom/bathroom-course.ts'
 import { cycle } from '../src/bathroom/hazards.ts'
+import { matchesGenerator } from './track-generator.mjs'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -54,9 +53,7 @@ test('the game knows the Bathroom by the same road, and its lab page stays out o
 })
 
 test('the Bathroom track file is what its generator writes', () => {
-  const file = new URL('../src/assets/bathroom/bathroom-track.json', import.meta.url), before = readFileSync(file, 'utf8')
-  execFileSync(process.execPath, [fileURLToPath(new URL('../art/bathroom/build-bathroom.mjs', import.meta.url))])
-  assert.equal(readFileSync(file, 'utf8'), before)
+  matchesGenerator('bathroom', ['src/assets/bathroom/bathroom-track.json'])
 })
 
 test('the lap is 40 to 53 m long, on five levels', () => {

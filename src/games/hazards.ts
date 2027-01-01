@@ -26,7 +26,12 @@ export type GamesHazards = {
   bridge: { x0: number; y0: number; y1: number; z: number; cell: number; loose: [number, number][] }
 }
 /** `toppled` is how long ago the dominoes were set off, `shaken` how long ago each loose block was first driven on; `seed` picks the blocks. */
-export type GamesClock = { time: number; toppled: number; shaken: number[]; seed: number }
+export type GamesClock = { time: number; toppled: number; shaken: number[]; seed: number
+  /** In the campaign's match the puck is wherever the players have knocked it, and leaves cars to them. */
+  puck?: { x: number; y: number }
+  /** And so are the pool balls, in the order of the break, with the cue behind whichever way it points. */
+  pool?: PoolNow }
+export type PoolNow = { cue: { x: number; y: number; heading: number; pull: number; shown: boolean }; balls: ({ x: number; y: number; vx: number; vy: number } | undefined)[] }
 
 export const gamesCycle = 24
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
@@ -48,6 +53,9 @@ export function poolAt({ balls, every }: GamesHazards['pool'], time: number) {
       return { x: ax + (bx - ax) * (at - i), y: ay + (by - ay) * (at - i), vx: (bx - ax) * moving, vy: (by - ay) * moving }
     }) }
 }
+/** The same for the campaign's game, when there is one. */
+export const poolNow = (spec: GamesHazards['pool'], { time, pool }: GamesClock): ReturnType<typeof poolAt> =>
+  pool ? { size: 1, pull: pool.cue.pull, warning: false, rolling: true, balls: pool.balls } : poolAt(spec, time)
 const diceEvery = 8, diceShake = .6, diceThrow = 2.4, diceFall = .26, diceRoll = 1.15, diceLift = 5.4, diceGone = 5.8
 export type Die = { x: number; y: number; vx: number; vy: number; /** 0 on the board, 1 up in the cup. */ up: number; /** Still in the cup, out of sight. */ held: boolean; /** How far it has tumbled, in quarter turns, and the way it rolls. */ turns: number; way: number; solid: boolean }
 /** The two dice: shaken in their cup over the board (`shaking`), thrown, lying where they stopped for a moment, and picked up again. None while the hand is away.
@@ -98,6 +106,8 @@ export function playerAt(buttons: GamesHazards['buttons'], set: number, time: nu
   return { x: now.x + (next.x - now.x) * over, y: now.y + (next.y - now.y) * over, z: now.z,
     reach: smooth(t / handOver) - smooth((t - handLets - .05) / .4), high: 1 - smooth((t - handPress) / .08) + smooth((t - handLets) / .12) }
 }
+/** The campaign's match has a smaller puck than the one that runs loose: this much of its size. */
+export const matchPuck = .8
 const puckLong = 6, puckWide = 24 / 7          // seconds there and back, along the table and across it: together they come round every 24
 /** Back and forth at one speed between -1 and 1, and whether it has just turned round. */
 function between(time: number, every: number, ahead = 0) {
@@ -259,9 +269,9 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1, l
     clock.time = (clock.time + fixedStep) % gamesCycle
     clock.toppled = Math.min(toppleAgain, clock.toppled + fixedStep)
     clock.shaken.forEach((t, i) => { clock.shaken[i] = Math.min(99, t + fixedStep) })
-    const { time } = clock, table = poolAt(pool, time), thrown = diceAt(dice, time), spinning = topAt(top, time), disc = puckAt(puck, time)
+    const { time } = clock, table = poolNow(pool, clock), thrown = diceAt(dice, time), spinning = topAt(top, time), disc = puckAt(puck, time)
     // A ball that meets a cube of chalk sends it off.
-    if (table.rolling) for (const { item } of light) if (!item.fallen && Math.abs(item.z0 - pool.z) < 4) for (const ball of table.balls) {
+    if (table.rolling && !clock.pool) for (const { item } of light) if (!item.fallen && Math.abs(item.z0 - pool.z) < 4) for (const ball of table.balls) {
       if (!ball || !(ball.vx || ball.vy) || Math.hypot(item.x - ball.x, item.y - ball.y) > pool.radius + item.halfX) continue
       const dx = item.x - ball.x, dy = item.y - ball.y, away = Math.hypot(dx, dy) || 1, push = Math.hypot(ball.vx, ball.vy) * 1.1
       item.vx = dx / away * push
@@ -272,7 +282,7 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1, l
       if (mine) for (const [what, left] of mine) mine.set(what, left - fixedStep)
       if (car.phase === 'crashed') { before.delete(car); continue }
       brushAside(car)
-      if (Math.abs(car.z - pool.z) < 2 * pool.radius && table.size > .9) for (const ball of table.balls) if (ball) noteHit(world, 'Ball', shove(car, { ...ball, radius: pool.radius }, ballKnock)?.knock ?? 0, car)
+      if (!clock.pool && Math.abs(car.z - pool.z) < 2 * pool.radius && table.size > .9) for (const ball of table.balls) if (ball) noteHit(world, 'Ball', shove(car, { ...ball, radius: pool.radius }, ballKnock)?.knock ?? 0, car)
       if (Math.abs(car.z - dice.z) < 20) for (const die of thrown.dice) if (die.solid) noteHit(world, 'Die', shove(car, { ...die, radius: dice.half * 1.2 }, diceKnock)?.knock ?? 0, car)
       // The top throws a car off the way it is spinning, as well as away from itself.
       if (Math.abs(car.z - top.z) < 20) {
@@ -280,11 +290,11 @@ export function gamesHazards(spec: GamesHazards, world: GarageWorld, seed = 1, l
         noteHit(world, 'Top', struck?.knock ?? 0, car)
         if (struck && once(car, 'top', .6)) { car.vx -= struck.ny * topFlick; car.vy += struck.nx * topFlick }
       }
-      if (Math.abs(car.z - puck.z) < 20) flick(car, disc)
+      if (!clock.puck && Math.abs(car.z - puck.z) < 20) flick(car, disc)
       // A hand holding a button down is in the way of a car, for the moment it is there.
       for (const [i, { x, y, z }] of spec.buttons.entries()) if (Math.abs(car.z - z) < 12 && buttonAt(i, time).pressed) noteHit(world, 'Hand', shove(car, { x, y, vx: 0, vy: 0, radius: handWide }, handKnock)?.knock ?? 0, car)
       if (!onGround(car)) continue
-      if (onAir(puck, car)) float(car, time)
+      if (!clock.puck && onAir(puck, car)) float(car, time)
       const speed = Math.hypot(car.vx, car.vy), forward = car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading)
       for (const [i, button] of spec.buttons.entries()) {
         if (Math.abs(car.z - button.z) > 6 || Math.hypot(car.x - button.x, car.y - button.y) > button.radius + 8 || buttonAt(i, time).up < .3 || !once(car, 'button' + i)) continue

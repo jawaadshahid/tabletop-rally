@@ -132,7 +132,7 @@ export function livingEffects(app: AppBase, spec: LivingHazards, { thing, model,
     seenAt = time
     const near = (x: number, y: number, r: number) => cars.some(car => Math.hypot(car.x - x, car.y - y) < r)
 
-    const at = vacuumAt(vacuum, time), ahead = vacuumAt(vacuum, time + 1.2)
+    const at = vacuumAt(vacuum, time, clock.parked), ahead = vacuumAt(vacuum, time + 1.2, clock.parked)
     place(robot, at.x, at.y, 0, at.heading)
     // Its lamp turns red, and shines on the floor ahead of it, as it comes up to the tape.
     const crossing = Math.abs(ahead.vy) > Math.abs(ahead.vx) || Math.abs(at.vy) > Math.abs(at.vx)

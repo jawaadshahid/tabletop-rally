@@ -14,6 +14,8 @@ export type GarageVacuum = { name: string; x: number; y: number; z: number; mout
 /** A disc this wide and tall that drives round `path` for ever, turning on the spot at each corner. brush is where its side brush
  *  sits: ahead of the middle and to its right. */
 export type GarageRobot = { name: string; radius: number; height: number; path: [number, number][]; brush: { name: string; ahead: number; right: number } }
+/** The robot off its round and after somebody, which only the campaign does. `lit` is how brightly its light burns red, 0 to 1. */
+export type RogueRobot = { x: number; y: number; z: number; heading: number; pitch: number; lit: number }
 export type GarageGym = { treadmill: GarageTreadmill; kettlebell: GarageKettlebell; vacuum: GarageVacuum; robot: GarageRobot }
 type GymCar = { x: number; y: number; z: number; heading: number; vx: number; vy: number; phase: string }
 
@@ -34,6 +36,13 @@ const robotShove = 6                // units a step, the most it moves a car out
 export const onward = (clock: number, seconds: number) => (clock + seconds) % gymCycle
 /** The clock part of the way from one snapshot to the next, which may have started the cycle again. */
 export const between = (from: number, to: number, progress: number) => onward(from, ((to - from + gymCycle) % gymCycle) * progress)
+
+export function rogueBetween(from: RogueRobot | undefined, to: RogueRobot | undefined, progress: number): RogueRobot | undefined {
+  // Thrown back down the road, it is there at once.
+  if (!from || !to || Math.hypot(to.x - from.x, to.y - from.y) > 60) return to ?? from
+  const mix = (a: number, b: number) => a + (b - a) * progress, turn = to.heading - from.heading
+  return { x: mix(from.x, to.x), y: mix(from.y, to.y), z: mix(from.z, to.z), pitch: mix(from.pitch, to.pitch), lit: to.lit, heading: from.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * progress }
+}
 
 /** How fast the belt carries a car back along x and y at this spot. */
 export function beltAt(belt: GarageTreadmill, x: number, y: number): [number, number] {

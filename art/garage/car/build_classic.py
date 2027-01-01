@@ -1,4 +1,4 @@
-"""The Garage Shed's red classic: classic.blend, garage-car-classic.glb and its menu picture.
+"""The Garage Shed's red classic, number 9: classic.blend, garage-car-classic.glb and its menu picture.
 
 An original design with no maker's badges. sculpt.py explains how to build, export and change it.
 """
@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sculpt import Builder, Shape, colour, materials, run, strip  # noqa: E402
+from sculpt import Builder, Shape, colour, ellipse, materials, run, strip  # noqa: E402
 
 
 class Classic(Shape):
@@ -24,6 +24,11 @@ class Classic(Shape):
     ease = 2.4
     rear = 1
     roofline = [(-17, 6.4), (-10.6, 9.4), (-5.4, 12.0), (-0.4, 12.2), (6.8, 6.9)]
+
+
+# A racing 9, across and up from its middle, with a stroke NINE_WIDTH wide.
+NINE = [(-1.1, -1.6), (.65, -1.6), (1, -1.25), (1, 1.25), (.65, 1.6), (-.65, 1.6), (-1, 1.25), (-1, .15), (-.65, -.2), (1, -.2)]
+NINE_WIDTH = .85
 
 
 def build_car(col):
@@ -45,6 +50,11 @@ def build_car(col):
     b.boxes("Tail rim", "rubber", [(-19, -18.0, -6.5, 6.5, 8.2, 9.3)]
             + [(-18.6, -14.6, *sorted((s * 5.9, s * 6.6)), 7.9, 8.9, -7) for s in (1, -1)], .25)
     b.boxes("Tail edge", "cream", [(-19.05, -18.55, -6.3, 6.3, 9.2, 9.55)], .1)
+    # Its number, the right way up seen from in front of the car, as the menus show it. show_classic.py puts it on the doors.
+    spots = ((12.0, 2.6, .93), (-2.9, 2.5, .9))
+    b.patch("Roundels", [ellipse(x, 0, r, r, n=36) for x, r, _ in spots], "cream", lift=.09, mirror=False, cell=.5)
+    b.patch("Numbers", [piece for x, _, size in spots for piece in strip([(x - v * size, u * size) for u, v in NINE], NINE_WIDTH * size)],
+            "rubber", lift=.15, mirror=False, cell=.5)
     b.lip("rubber")
     b.boxes("Diffuser", "rubber", [(-18.6, -16.8, -5.6, 5.6, 2.0, 3.0)])
     b.boxes("Skirts", "rubber", [(-7.2, 6.6, *sorted((s * 8.0, s * 9.0)), 1.8, 2.5) for s in (1, -1)], .15)

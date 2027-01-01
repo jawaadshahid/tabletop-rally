@@ -5,12 +5,14 @@ import { supermarket } from '../src/supermarket/supermarket-course.ts'
 import { packSupermarket } from '../src/supermarket/supermarket-motion.ts'
 import { officeUnstick } from '../src/office/unstick.ts'
 import { trackRace } from './garage-race.ts'
+import type { Laid } from './garage-race.ts'
 
 /** Before a race everything runs on for this long after the last car has stopped, and then the room goes quiet. */
 const lingers = 4
 
 /** `seed` makes the same freezer lids open each time, for the tests. */
-export const supermarketRace = (seed?: number) => trackRace(supermarket.track, ({ world, props, course }) => {
+/** `laid` is the campaign's: the same room with another road through it (src/campaign/layouts.ts). */
+export const supermarketRace = (seed?: number, laid?: Laid) => trackRace(laid?.track ?? supermarket.track, ({ world, props, course }) => {
   let r = (seed ?? 0) * 7919 + 13
   const random = seed === undefined ? Math.random : () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
   const hazards = supermarketHazards(supermarket.hazards, world, props, random)
@@ -32,4 +34,4 @@ export const supermarketRace = (seed?: number) => trackRace(supermarket.track, (
     get moving() { return left > 0 },
     state: () => ({ supermarket: packSupermarket(hazards.clock) }),
   }
-}, sample => supermarket.edges[sample])
+}, sample => (laid?.edges ?? supermarket.edges)[sample])

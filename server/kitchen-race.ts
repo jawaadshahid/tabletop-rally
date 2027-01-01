@@ -5,11 +5,13 @@ import { kitchen } from '../src/kitchen/kitchen-course.ts'
 import { packKitchen } from '../src/kitchen/kitchen-motion.ts'
 import { officeUnstick } from '../src/office/unstick.ts'
 import { trackRace } from './garage-race.ts'
+import type { Laid } from './garage-race.ts'
 
 /** Before a race everything runs on for this long after the last car has stopped, and then the room goes quiet. */
 const lingers = 4
 
-export const kitchenRace = () => trackRace(kitchen.track, ({ world, props, course }) => {
+/** `laid` is the campaign's: the same room with another road through it (src/campaign/layouts.ts). */
+export const kitchenRace = (laid?: Laid) => trackRace(laid?.track ?? kitchen.track, ({ world, props, course }) => {
   const hazards = kitchenHazards(kitchen.hazards, world, props)
   let left = 0
   return {
@@ -29,4 +31,4 @@ export const kitchenRace = () => trackRace(kitchen.track, ({ world, props, cours
     get moving() { return left > 0 },
     state: () => ({ kitchen: packKitchen(hazards.clock) }),
   }
-}, sample => kitchen.edges[sample])
+}, sample => (laid?.edges ?? kitchen.edges)[sample])

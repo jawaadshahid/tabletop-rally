@@ -2,11 +2,13 @@
 import { BoundingBox, CULLFACE_NONE, Color, Entity, GraphNode, Mat4, Mesh, MeshInstance, SEMANTIC_BLENDINDICES, SEMANTIC_BLENDWEIGHT, Skin, SkinInstance, StandardMaterial, TYPE_FLOAT32, TYPE_UINT8, Vec3 } from 'playcanvas'
 import type { Application } from 'playcanvas'
 import type { BabyLife, BabySpec } from './baby.ts'
-import { babyRig, boneNames, restAt } from './baby-rig.ts'
-import type { Holding } from './baby-rig.ts'
+import { about, add, babyRig, boneNames, mul, restAt, turned } from './baby-rig.ts'
+import type { Holding, V } from './baby-rig.ts'
 
 type Look = { look: 'suit' | 'skin' | 'eye'; corners: number; indices: number; low: [number, number, number]; size: number }
 const metre = 545
+/** Where its mouth is from the joint of its head, m: ahead of it and up. */
+const mouth = [.118, .046, 0] as const
 
 /** The file: how long its heading is, the heading (JSON), then for each look its corners (0 to 65535 across `size`), the ways they
  *  face, colours, joints and their shares, where the knitting lies (the sleepsuit's only), and triangles; each starts on a fourth byte. */
@@ -71,15 +73,36 @@ export function babyModel(app: Application, file: ArrayBuffer, knit: StandardMat
     return { instance, solid, glass: seeThrough(solid) }
   })
   root.addComponent('render', { meshInstances: parts.map(p => p.instance), castShadows: true })
+  /** Its dummy, in its mouth: only the campaign's baby has one. */
+  let dummy: Entity | undefined
+  function suck(on: boolean) {
+    if (!on) { if (dummy) dummy.enabled = false; return }
+    if (!dummy) {
+      dummy = new Entity('Dummy', app)
+      const plastic = (r: number, g: number, b: number) => { const m = new StandardMaterial(); m.diffuse = new Color(r, g, b); m.gloss = .8; m.update(); return m }
+      const blue = plastic(.18, .55, .9), white = plastic(.95, .95, .92)
+      const piece = (type: 'cylinder' | 'sphere' | 'torus', material: StandardMaterial, size: number[], at: number[], turn = [0, 0, 0]) => { const node = new Entity(type, app); node.addComponent('render', { type, material }); node.setLocalScale(size[0], size[1], size[2]); node.setLocalPosition(at[0], at[1], at[2]); node.setLocalEulerAngles(turn[0], turn[1], turn[2]); dummy!.addChild(node) }
+      // Along x, out of the mouth: the shield, its boss and the ring that hangs from it.
+      piece('sphere', blue, [.016, .046, .068], [0, 0, 0])
+      piece('sphere', white, [.020, .024, .024], [.008, 0, 0])
+      piece('torus', white, [.040, .034, .040], [.016, -.014, 0], [0, 0, 78])
+      bones[boneNames.indexOf('head')].addChild(dummy)
+      dummy.setLocalPosition(...mouth)
+    }
+    dummy.enabled = true
+  }
   let rig: ReturnType<typeof babyRig> | undefined, whose: BabyLife | undefined, thin = 0, drawnAt = 0
   /** `faint` is how see-through it should be, 0 to 1, when a car is behind or under it. */
-  function draw(spec: BabySpec, life: BabyLife, time: number, watching: Holding, holding: Holding | undefined, faint: number) {
+  /** `tip` tips all of it head down, by so many radians, about a spot under its middle (units) and across the way it faces: for the campaign's baby, going over the side of its crib. */
+  function draw(spec: BabySpec, life: BabyLife, time: number, watching: Holding, holding: Holding | undefined, faint: number, lift = 0, tip?: { by: number; x: number; y: number; z: number; heading: number }) {
     if (!rig || whose !== life) { rig = babyRig(spec, life); whose = life }
     const now = performance.now(), { at, turn } = rig.at(time, watching, holding)
     root.setPosition((spec.pen.x0 + spec.pen.x1) / 2 / metre, spec.floor / metre, (spec.pen.y0 + spec.pen.y1) / 2 / metre)
+    // The joints are given with y the other way round from the room's.
+    const over = tip?.by ? about([Math.sin(tip.heading), Math.cos(tip.heading), 0], tip.by) : undefined, hub: V = tip ? [tip.x / metre, -tip.y / metre, tip.z / metre] : [0, 0, 0]
     for (let i = 0; i < bones.length; i++) {
-      bones[i].setPosition(at[i][0], at[i][2], -at[i][1])
-      const [x, y, z, w] = turn[i]
+      const spot = over ? add(hub, turned(over, add(at[i], hub, -1))) : at[i], [x, y, z, w] = over ? mul(over, turn[i]) : turn[i]
+      bones[i].setPosition(spot[0], spot[2] + lift, -spot[1])
       bones[i].setRotation(x, z, -y, w)
     }
     const step = Math.min(1, (now - drawnAt) / 200)
@@ -97,5 +120,5 @@ export function babyModel(app: Application, file: ArrayBuffer, knit: StandardMat
     }
     root.enabled = amount < .95
   }
-  return { draw, applyFade }
+  return { draw, applyFade, suck }
 }

@@ -45,6 +45,7 @@ import { brightness, groundLight, sunLines, sunReaching } from './ground-light.t
 import { frameWatch } from './frame-watch.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { gymCycle, robotAt, vacuumAt } from './gym.ts'
+import type { RogueRobot } from './gym.ts'
 import { gymScene } from './gym-render.ts'
 import { drawEverything, inside } from './warm-up.ts'
 import { washerSpray } from './washer-spray.ts'
@@ -60,7 +61,7 @@ export type GarageCarPose = { x: number; y: number; z: number; lift?: number; he
 export type GarageLoosePose = { name: string; x: number; y: number; z0: number; heading: number; fallen: boolean }
 export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater
   /** The home gym's clock, in seconds (gym.ts). */
-  gym?: number }
+  gym?: number; rogue?: RogueRobot; belt?: number }
 /** 'high' is for desktops, 'phone' for touch screens, and 'low' for a phone that cannot keep 'phone' smooth. */
 export type GarageQuality = 'high' | 'phone' | 'low'
 // ratio: most canvas pixels drawn per CSS pixel. samples: MSAA, which smooths the edges.
@@ -628,17 +629,17 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
         sound('swing', scene.gym % 1.2 < .25, view, track.gym.kettlebell, 950, 290, .35, true)
         // The vacuum pulls for longer than its start lasts. The treadmill's motor and the robot's never stop.
         const { treadmill: belt, robot } = track.gym, along = Math.max(0, Math.min(belt.length, (view.x - belt.x) * Math.cos(belt.heading) + (view.y - belt.y) * Math.sin(belt.heading)))
-        const beside = { x: belt.x + along * Math.cos(belt.heading), y: belt.y + along * Math.sin(belt.heading) }, round = robotAt(robot, scene.gym)
+        const beside = { x: belt.x + along * Math.cos(belt.heading), y: belt.y + along * Math.sin(belt.heading) }, mad = scene.rogue, round = mad ? { ...mad, turning: true } : robotAt(robot, scene.gym)
         hold('suck', .4 * vacuumAt(scene.gym).pull, view, track.gym.vacuum, 1300)
         hold('belt', .22, view, beside, 640)
         hold('motor', .07, view, beside, 118, 'buzz')
-        hold('robot', round.turning ? .09 : .06, view, round, round.turning ? 262 : 214, 'buzz')
+        hold('robot', mad ? .16 * mad.lit + .03 : round.turning ? .09 : .06, view, round, round.turning ? 262 : 214, 'buzz')
         hold('brushes', .1, view, round, 1900)
       }
       if (bladeNode && track.spinner) place(bladeNode, track.spinner.x, track.spinner.y, track.spinner.z, scene.blade?.angle ?? 0)
       if (pedalNode && track.washer) place(pedalNode, track.washer.x, track.washer.y, scene.water?.pressed ? -1.6 : 0, 0)
       if (scene.water) spray?.(scene.water, .8)
-      gym?.draw(scene.gym ?? 0, delta)
+      gym?.draw(scene.gym ?? 0, delta, scene.rogue, scene.belt)
       camera.camera!.fov = trackFov(w, h, shared, effect?.zoom)
       focus.set(view.x * metres, view.z * metres, view.y * metres)
       const angle = orbit + (effect?.orbit ?? 0)

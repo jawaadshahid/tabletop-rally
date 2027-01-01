@@ -1,0 +1,209 @@
+// Draws what the campaign's rules put on the road (rules.ts): rings and cushions, and the trolley, the puck's goals and the rest. All of it
+// is out of plain boxes, balls and discs, to find out what is fun before anything is modelled.
+import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture, TorusGeometry, CylinderGeometry } from 'playcanvas'
+import type { AppBase } from 'playcanvas'
+import type { Mark, Thing, ThingKind } from './rules.ts'
+import { lostNine } from './lost-nine.ts'
+import { roadView, timbers } from './road-view.ts'
+import { realMower } from './real-mower.ts'
+
+type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'hoop' | 'disc'
+/** `size` and `at` are in units: along, up and across. */
+type Part = { shape: Shape; colour: number; size: [number, number, number]; at?: [number, number, number]; turn?: [number, number, number]; opacity?: number; flat?: boolean }
+const wheel = (x: number, y: number, z: number, r = 11): Part => ({ shape: 'cylinder', colour: 0x23272f, size: [r * 2, 6, r * 2], at: [x, y, z], turn: [90, 0, 0] })
+const bar = (at: [number, number, number], size: [number, number, number], colour = 0xc3ccd6): Part => ({ shape: 'box', colour, size, at })
+const models: Partial<Record<ThingKind, Part[]>> = {
+  trolley: [wheel(-20, 11, -34), wheel(-20, 11, 34), wheel(-120, 11, -34), wheel(-120, 11, 34), bar([-70, 32, 0], [120, 5, 66], 0x8d96a8),
+    ...[-34, -11, 12, 35].map(z => bar([-70, 72, z], [128, 4, 4])), ...[-8, -46, -84, -132].map(x => bar([x, 66, 0], [4, 70, 74])), ...[-37, 37].flatMap(z => [44, 64, 84, 101].map(y => bar([-70, y, z], [128, 4, 4]))),
+    bar([-6, 101, 0], [5, 5, 78], 0xd3222c), bar([-150, 112, 0], [9, 9, 80], 0xd3222c), { shape: 'box', colour: 0xe0a326, size: [44, 52, 30], at: [-50, 62, -14] }, { shape: 'box', colour: 0x5fc3a4, size: [30, 64, 26], at: [-96, 68, 14] }],
+  // A honey bee: a striped tail, a furry chest, a dark head and two pairs of wings.
+  bee: [{ shape: 'sphere', colour: 0xe2a21c, size: [13, 8.5, 8.5], at: [-5, 0, 0] }, ...[-9, -5.4, -1.8].map((x, i): Part => ({ shape: 'cylinder', colour: 0x241a10, size: [[6.6, 8.6, 8.4][i], 1.7, [6.6, 8.6, 8.4][i]], at: [x, 0, 0], turn: [0, 0, 90] })),
+    { shape: 'sphere', colour: 0xb98428, size: [8, 7.6, 7.6], at: [4, .6, 0] }, { shape: 'sphere', colour: 0x1c1610, size: [5, 5.4, 6], at: [9, 0, 0] },
+    ...[-1, 1].flatMap((z): Part[] => [{ shape: 'sphere', colour: 0xe9f1f6, size: [7, .7, 14], at: [1, 4.6, z * 8], turn: [0, z * 22, 0], opacity: .5, flat: true }, { shape: 'sphere', colour: 0xe9f1f6, size: [5, .6, 9], at: [-3, 4.2, z * 6], turn: [0, z * -24, 0], opacity: .45, flat: true }])],
+  rope: [{ shape: 'box', colour: 0xf0dfb4, size: [1, 1, 1] }],
+  pointer: [{ shape: 'box', colour: 0xffc83d, size: [30, 5, 11], at: [-9, 0, 0], flat: true }, ...[-1, 1].map((z): Part => ({ shape: 'box', colour: 0xffc83d, size: [30, 5, 11], at: [6, 0, z * 9], turn: [0, z * 45, 0], flat: true }))],
+  tin: [{ shape: 'cylinder', colour: 0xd3222c, size: [42, 50, 42], at: [0, 25, 0] }, { shape: 'cylinder', colour: 0xd9dfe6, size: [43, 5, 43], at: [0, 50, 0] }, { shape: 'cylinder', colour: 0xfff8eb, size: [43, 16, 43], at: [0, 25, 0] }],
+  // The baby's toys: a painted wooden block with a raised face on every side, a rubber duck, a rattle, and what it really wants.
+  block: [{ shape: 'box', colour: 0xe8635a, size: [30, 30, 30], at: [0, 15, 0] }, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]): Part => ({ shape: 'box', colour: 0xfff3d6, size: [x ? 1.4 : 23, 23, z ? 1.4 : 23], at: [x * 15, 15, z * 15] })), { shape: 'box', colour: 0xfff3d6, size: [23, 1.4, 23], at: [0, 30, 0] },
+    { shape: 'cylinder', colour: 0x5d95d3, size: [14, 1.6, 14], at: [0, 31, 0] }, ...[1, -1].map((x): Part => ({ shape: 'cylinder', colour: 0x5fb37c, size: [14, 1.6, 14], at: [x * 16, 15, 0], turn: [0, 0, 90] })), ...[1, -1].map((z): Part => ({ shape: 'cylinder', colour: 0xf3c046, size: [14, 1.6, 14], at: [0, 15, z * 16], turn: [90, 0, 0] }))],
+  duck: [{ shape: 'sphere', colour: 0xffcf33, size: [42, 27, 32], at: [0, 14, 0] }, { shape: 'sphere', colour: 0xffcf33, size: [24, 24, 24], at: [12, 34, 0] }, { shape: 'cone', colour: 0xffcf33, size: [15, 18, 18], at: [-20, 21, 0], turn: [0, 0, 50] }, { shape: 'sphere', colour: 0xf07d23, size: [15, 5, 12], at: [25, 32, 0] },
+    ...[1, -1].flatMap((z): Part[] => [{ shape: 'sphere', colour: 0x1b1f27, size: [4, 5, 4], at: [20, 38, z * 7.5] }, { shape: 'sphere', colour: 0xf5bd1f, size: [24, 14, 7], at: [-4, 17, z * 14] }])],
+  rattle: [{ shape: 'cylinder', colour: 0xf4efe4, size: [7, 40, 7], at: [-14, 16, 0], turn: [0, 0, 90] }, { shape: 'sphere', colour: 0xe0567a, size: [30, 30, 30], at: [16, 16, 0] }, { shape: 'cylinder', colour: 0xf4efe4, size: [31, 5, 31], at: [16, 16, 0] }, { shape: 'torus', colour: 0x5fc3a4, size: [22, 24, 22], at: [-42, 16, 0], turn: [90, 0, 0] }],
+  dummy: [{ shape: 'sphere', colour: 0x2f8be6, size: [9, 28, 40], at: [0, 14, 0] }, { shape: 'sphere', colour: 0xf4c89a, size: [20, 13, 13], at: [-10, 14, 0] }, { shape: 'sphere', colour: 0xffffff, size: [11, 14, 14], at: [4, 14, 0] }, { shape: 'torus', colour: 0xffffff, size: [24, 26, 24], at: [12, 6, 0], turn: [0, 0, 76] }],
+  ticket: [{ shape: 'box', colour: 0xffd34d, size: [40, 26, 3], at: [0, 34, 0], flat: true }, { shape: 'box', colour: 0xffffff, size: [24, 4, 4], at: [0, 38, 0], flat: true }, { shape: 'box', colour: 0xffffff, size: [16, 4, 4], at: [-4, 30, 0], flat: true }],
+  // The tune: its five notes, where they land on the piano, and the strings.
+  note0: [{ shape: 'box', colour: 0xff4d5e, size: [1, 1, 1], opacity: .96, flat: true }], note1: [{ shape: 'box', colour: 0xff9a2e, size: [1, 1, 1], opacity: .96, flat: true }], note2: [{ shape: 'box', colour: 0xffdf3d, size: [1, 1, 1], opacity: .96, flat: true }], note3: [{ shape: 'box', colour: 0x35d07f, size: [1, 1, 1], opacity: .96, flat: true }], note4: [{ shape: 'box', colour: 0x3aa0ff, size: [1, 1, 1], opacity: .96, flat: true }],
+  landing: [{ shape: 'box', colour: 0x1c2740, size: [1, 1, 1], opacity: .16, flat: true }], landingOn: [{ shape: 'box', colour: 0x1c2740, size: [1, 1, 1], opacity: .42, flat: true }], string: [{ shape: 'box', colour: 0xf6e3b4, size: [1, 1, 1], opacity: .85, flat: true }],
+  // The pool table: where the cue ball will go, the same just before the shot, and the way of the ball it meets.
+  aimLine: [{ shape: 'box', colour: 0xffffff, size: [1, 1, 1], opacity: .38, flat: true }], shotLine: [{ shape: 'box', colour: 0xff3a2a, size: [1, 1, 1], opacity: .7, flat: true }], potLine: [{ shape: 'box', colour: 0xffd23d, size: [1, 1, 1], opacity: .55, flat: true }], missLine: [{ shape: 'box', colour: 0xffffff, size: [1, 1, 1], opacity: .2, flat: true }],
+  // The air hockey table, once it is shut: its ends, whose goal is whose, and the line down the middle.
+  board: [{ shape: 'box', colour: 0xd5493f, size: [1, 1, 1], at: [0, .5, 0] }], ourGoal: [{ shape: 'box', colour: 0x2f8bff, size: [1, 1, 1], opacity: .55, flat: true }],
+  theirGoal: [{ shape: 'box', colour: 0xff3a2a, size: [1, 1, 1], opacity: .55, flat: true }], line: [{ shape: 'box', colour: 0xd5493f, size: [1, 1, 1], opacity: .7, flat: true }],
+  // A room laid out again for one event (layouts.ts): paper to drive on with lines printed across it, a board, and rulers and pencils for fences.
+  paper: [{ shape: 'box', colour: 0xf6f3ea, size: [1, 1, 1] }], print: [{ shape: 'box', colour: 0x7d8fb0, size: [1, 1, 1], opacity: .55, flat: true }], plank: [{ shape: 'box', colour: 0xb98a55, size: [1, 1, 1] }],
+  ruler: [{ shape: 'box', colour: 0xf2c744, size: [1, 1, 1] }], pencil: [{ shape: 'box', colour: 0xe0523f, size: [1, 1, 1] }],
+  // What rides the paper to the shredder with the pieces: a stapler lying across it and a rubber. Then the stripes before the slot, and strips of car.
+  stapler: [{ shape: 'box', colour: 0x2b3038, size: [86, 9, 26], at: [0, 4.5, 0] }, { shape: 'box', colour: 0xd3222c, size: [84, 11, 22], at: [0, 16, 0] }, { shape: 'box', colour: 0xc3ccd6, size: [22, 6, 23], at: [-30, 10, 0] }],
+  rubber: [{ shape: 'box', colour: 0xf08aa0, size: [24, 15, 20], at: [-5, 7.5, 0] }, { shape: 'box', colour: 0x4a78c8, size: [10, 15.4, 20.4], at: [12, 7.5, 0] }],
+  hazard: [{ shape: 'box', colour: 0xff3a2a, size: [1, 1, 1], opacity: .85, flat: true }], shred: [{ shape: 'box', colour: 0xff9809, size: [1, 1, 1], flat: true }], strip: [{ shape: 'box', colour: 0xfffaf0, size: [1, 1, 1], flat: true }],
+  bed: [{ shape: 'box', colour: 0x343a44, size: [1, 1, 1], flat: true }], bedPale: [{ shape: 'box', colour: 0xd9d2c3, size: [1, 1, 1], flat: true }], bedSand: [{ shape: 'box', colour: 0xa98a5c, size: [1, 1, 1], flat: true }],
+  kerbRed: [{ shape: 'box', colour: 0xd5392f, size: [1, 1, 1] }], kerbWhite: [{ shape: 'box', colour: 0xf4efe4, size: [1, 1, 1] }],
+  // The Beach's own roads: bleached boards on dark bearers, and a boulder with a paler top and a patch of weed.
+  deck: [{ shape: 'box', colour: 0xe9dcbb, size: [1, 1, 1], flat: true }], bearer: [{ shape: 'box', colour: 0x5a4632, size: [1, 1, 1], flat: true }],
+  boulder: [{ shape: 'sphere', colour: 0x77726a, size: [1, .62, 1], at: [0, .16, 0] }, { shape: 'sphere', colour: 0x9a948a, size: [.7, .4, .66], at: [.06, .36, -.05] }, { shape: 'sphere', colour: 0x4f6a2c, size: [.4, .2, .34], at: [-.2, .42, .16] }],
+  lane: [{ shape: 'box', colour: 0xffd23d, size: [1, 1, 1], opacity: .92, flat: true }], grid: [{ shape: 'box', colour: 0xffffff, size: [1, 1, 1], opacity: .9, flat: true }],
+  // The Kitchen's egg, lying on a car's roof: whole, cracked once and twice, and what is left of it on the road or in the pan.
+  egg: eggShell(0), eggCracked: eggShell(1), eggCracked2: eggShell(2),
+  yolk: [{ shape: 'cylinder', colour: 0xfffdf4, size: [46, 1.4, 38], at: [0, .7, 0] }, { shape: 'cylinder', colour: 0xfffdf4, size: [24, 1.4, 22], at: [-17, .7, 13] }, { shape: 'sphere', colour: 0xffb11f, size: [17, 8, 17], at: [4, 2.6, -2] },
+    { shape: 'sphere', colour: 0xf0cfa0, size: [13, 9, 11], at: [-25, 3, -15], turn: [0, 30, 160] }, { shape: 'sphere', colour: 0xf0cfa0, size: [10, 7, 9], at: [21, 2.5, 19], turn: [0, 70, 200] }],
+}
+/** A brown egg on its side, with this many cracks across the top of it. */
+function eggShell(cracks: number): Part[] {
+  const crack = (x: number, z: number, turn: number, long: number): Part => ({ shape: 'box', colour: 0x4a3222, size: [long, 1.2, 1.3], at: [x, 12.4 - Math.abs(x) * .16 - Math.abs(z) * .3, z], turn: [0, turn, 0], flat: true })
+  return [{ shape: 'sphere', colour: 0xf0cfa0, size: [18, 13.5, 13.5], at: [0, 6.75, 0] }, { shape: 'sphere', colour: 0xf0cfa0, size: [12, 12.5, 12.5], at: [-4, 6.5, 0] },
+    ...cracks > 0 ? [crack(2, 0, 35, 6), crack(5.5, 1.6, -40, 5), crack(-1.5, -1.6, -30, 5)] : [], ...cracks > 1 ? [crack(-5, 1.5, 50, 6), crack(-8, -.5, -35, 5), crack(1, 3.4, 80, 4.5), crack(7.5, -1.5, 60, 4)] : []]
+}
+const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], dig: [0xffe34d, .95], pounce: [0xff3a2a, .9], ghost: [0xffffff, .9], pot: [0xffd23d, .95],
+  park: [0x4fe08f, .95], count: [0xff3a2a, .95], reach: [0xff3a2a, .5] }
+
+/** The baby's own. */
+const toys = new Set(['block', 'duck', 'rattle', 'dummy'])
+
+/** `room` is whose room it is, for one whose boards are painted (road-view.ts). */
+export function thingView(app: AppBase, metres: number, room = '') {
+  const timber = timbers[room]
+  const skins = new Map<string, StandardMaterial>()
+  /** `lit` is how much of its colour shows where no light falls: toys are never black. */
+  function skin(colour: number, opacity = 1, flat = false, lit = 0) {
+    const name = colour + '/' + opacity + '/' + flat + '/' + lit
+    if (!skins.has(name)) {
+      const material = new StandardMaterial(), c = new Color((colour >> 16 & 255) / 255, (colour >> 8 & 255) / 255, (colour & 255) / 255)
+      Object.assign(material, { diffuse: c, gloss: .4, useSkybox: false })
+      if (lit) material.emissive = new Color(c.r * lit, c.g * lit, c.b * lit)
+      if (flat) Object.assign(material, { useLighting: false, diffuse: new Color(0, 0, 0), emissive: c })
+      if (opacity < 1) Object.assign(material, { opacity, blendType: BLEND_NORMAL, depthWrite: false })
+      material.update()
+      skins.set(name, material)
+    }
+    return skins.get(name)!
+  }
+  /** Wood for a board: `long` is one that a car drives the length of, planks side by side; `cross` is one plank of a walk, lying across it. */
+  function wood(look: string) {
+    if (!skins.has('wood/' + look)) {
+      const long = look === 'long', wide = long ? 256 : 64, high = 128, canvas = document.createElement('canvas'), chance = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
+      canvas.width = wide
+      canvas.height = high
+      const pen = canvas.getContext('2d')!
+      pen.fillStyle = timber ?? '#bd8e58'
+      pen.fillRect(0, 0, wide, high)
+      // Each plank a shade of its own, then the grain: along a long board, across a walk.
+      if (long) for (let k = 0; k < 4; k++) { pen.fillStyle = ['rgba(255,236,200,.1)', 'rgba(70,40,10,.1)', 'rgba(255,236,200,.04)', 'rgba(70,40,10,.16)'][k]; pen.fillRect(0, k * high / 4, wide, high / 4) }
+      for (let i = 0; i < 90; i++) {
+        pen.fillStyle = i % 3 ? 'rgba(96,60,24,.22)' : 'rgba(255,232,190,.2)'
+        if (long) pen.fillRect(chance(i) * wide, chance(i + .5) * high, 30 + 90 * chance(i + .2), 1)
+        else pen.fillRect(chance(i) * wide, chance(i + .5) * high, 1, 20 + 60 * chance(i + .2))
+      }
+      pen.fillStyle = 'rgba(52,30,10,.75)'
+      if (long) for (let k = 1; k < 4; k++) pen.fillRect(0, k * high / 4 - 1, wide, 2)
+      // Its edges are darker, so that one board shows against the next.
+      for (const [x, y, w, h] of long ? [[0, 0, wide, 3], [0, high - 3, wide, 3], [0, 0, 2, high], [wide - 2, 0, 2, high]] : [[0, 0, 5, high], [wide - 5, 0, 5, high], [0, 0, wide, 2], [0, high - 2, wide, 2]]) { pen.fillStyle = 'rgba(52,30,10,.5)'; pen.fillRect(x, y, w, h) }
+      const texture = new Texture(app.graphicsDevice, { name: 'Board ' + look, width: wide, height: high, format: PIXELFORMAT_SRGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, anisotropy: 4 })
+      texture.setSource(canvas)
+      const material = new StandardMaterial()
+      Object.assign(material, { diffuseMap: texture, emissiveMap: texture, emissive: new Color(.3, .3, .3), gloss: .3, useSkybox: false })
+      material.update()
+      skins.set('wood/' + look, material)
+    }
+    return skins.get('wood/' + look)!
+  }
+  let hoop: Mesh | undefined, disc: Mesh | undefined
+  const root = new Entity('Campaign things', app), pools = new Map<string, Entity[]>()
+  app.root.addChild(root)
+  function part(on: Entity, { shape, colour, size, at = [0, 0, 0], turn = [0, 0, 0], opacity, flat }: Part, shadows = false, lit = 0, grain = '') {
+    const node = new Entity(shape, app)
+    // A shadow means drawing it again for the sun.
+    if (shape === 'hoop') {
+      // The engine's own ring is as fat as a doughnut.
+      hoop ??= Mesh.fromGeometry(app.graphicsDevice, new TorusGeometry({ ringRadius: .46, tubeRadius: .04, segments: 40, sides: 8 }))
+      node.addComponent('render', { meshInstances: [new MeshInstance(hoop, skin(colour, opacity, flat, lit))], castShadows: false, receiveShadows: false })
+    } else if (shape === 'disc') {
+      // Nor is its own cylinder round enough to lie under everything on the road.
+      disc ??= Mesh.fromGeometry(app.graphicsDevice, new CylinderGeometry({ radius: .5, height: 1, heightSegments: 1, capSegments: 56 }))
+      node.addComponent('render', { meshInstances: [new MeshInstance(disc, skin(colour, opacity, flat, lit))], castShadows: false, receiveShadows: false })
+    } else node.addComponent('render', { type: shape, material: grain ? wood(grain) : skin(colour, opacity, flat, lit), castShadows: shadows, receiveShadows: !!grain })
+    node.setLocalScale(size[0] * metres, size[1] * metres, size[2] * metres)
+    node.setLocalPosition(at[0] * metres, at[1] * metres, at[2] * metres)
+    node.setLocalEulerAngles(...turn)
+    on.addChild(node)
+    return node
+  }
+  function build(kind: string) {
+    const node = new Entity('Thing ' + kind, app), [what, tone] = kind.split(':')
+    root.addChild(node)
+    if (what === 'mark') {
+      const [colour, opacity] = tones[tone as Mark['tone']]
+      if (tone === 'safe') { part(node, { shape: 'cylinder', colour: 0xc9485b, size: [2, 9, 2], at: [0, 1, 0] }); part(node, { shape: 'cylinder', colour, size: [1.7, 10, 1.7], at: [0, 1.5, 0] }) }
+      // A hoop on top of the balls, with an arrow over it: a disc would look like one more ball.
+      else if (tone === 'dig') { part(node, { shape: 'hoop', colour, size: [2, 60, 2], at: [0, 3, 0], opacity, flat: true }); part(node, { shape: 'cone', colour, size: [.42, 34, .42], at: [0, 62, 0], turn: [180, 0, 0], opacity, flat: true }) }
+      else if (tone === 'pounce') { part(node, { shape: 'disc', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity: .26, flat: true }); part(node, { shape: 'hoop', colour, size: [2.1, 40, 2.1], at: [0, 3, 0], opacity, flat: true }) }
+      // Somewhere to stop: a green ring with a little green in it.
+      else if (tone === 'park') { part(node, { shape: 'disc', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity: .16, flat: true }); part(node, { shape: 'hoop', colour, size: [2.1, 40, 2.1], at: [0, 3, 0], opacity, flat: true }) }
+      else if (tone === 'ghost' || tone === 'pot' || tone === 'count' || tone === 'reach') part(node, { shape: 'hoop', colour, size: [2, tone === 'reach' ? 16 : 24, 2], at: [0, tone === 'count' ? 4 : 2, 0], opacity, flat: true })
+      else part(node, { shape: 'disc', colour, size: [2, 1.5, 2], at: [0, 2, 0], opacity, flat: true })
+      return node
+    }
+    const simple = what === 'plank' && timber ? models.plank!.map(each => ({ ...each, colour: parseInt(timber.slice(1), 16) })) : models[what as ThingKind]!
+    simple.forEach((each, i) => { const made = part(node, each, i === 0 && !each.opacity && !each.flat, toys.has(what) ? .34 : 0, what === 'plank' ? tone : ''); if (simple.length === 1 && each.size[0] === 1) made.setLocalScale(1, 1, 1) })
+    return node
+  }
+  /** The next one of its kind that is not in use. */
+  const used = new Map<string, number>()
+  function take(kind: string) {
+    const pool = pools.get(kind) ?? pools.set(kind, []).get(kind)!, i = used.get(kind) ?? 0
+    used.set(kind, i + 1)
+    return pool[i] ??= build(kind)
+  }
+  let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked = false, mowing = false, nine: Awaited<ReturnType<typeof lostNine>> | undefined, called = false, found = false
+  const deg = 180 / Math.PI
+  const drawRoad = roadView(app, metres)
+  return (things: readonly Thing[], marks: readonly Mark[], seconds: number) => {
+    used.clear()
+    mowing = found = false
+    drawRoad(things.find(thing => thing.kind === 'road')?.road)
+    for (const { kind, x, y, z, heading, tilt = 0, size } of things) {
+      if (kind === 'mower') {
+        if (!asked) { asked = true; void realMower(app, metres).then(made => { mower = made }) }
+        mower?.place(x, y, Math.max(0, z), heading)
+        mowing = true
+        continue
+      }
+      if (kind === 'nine') {
+        if (!called) { called = true; void lostNine(app, metres).then(made => { nine = made }) }
+        nine?.place({ x, y, z, heading })
+        found = true
+        continue
+      }
+      if (!models[kind]) continue
+      // A board is wood: planks side by side if a car drives the length of it, one plank if it lies across the way. A post is plain.
+      const node = take(kind === 'plank' && size ? size[0] > size[1] * 2.5 ? 'plank:long' : size[2] > size[0] ? kind : 'plank:cross' : kind)
+      node.enabled = true
+      node.setLocalPosition(x * metres, z * metres, y * metres)
+      node.setLocalEulerAngles(0, -heading * deg, 0)
+      if (tilt) node.rotateLocal(0, 0, -tilt * deg)
+      if (kind === 'ticket') { node.setLocalEulerAngles(-38, -45 + 24 * Math.sin(seconds * 2.2), 0); node.translate(0, 5 * Math.sin(seconds * 3) * metres, 0) }
+      // The first ones are stretched to a size in units; what is made of several parts is made bigger.
+      if (size) { const k = models[kind]!.length > 1 ? 1 : metres; node.setLocalScale(size[0] * k, size[2] * k, size[1] * k) }
+      else node.setLocalScale(1, 1, 1)
+    }
+    for (const { x, y, z, radius, tone, climb = 0, heading = 0, long = 1 } of marks) {
+      const node = take('mark:' + tone), beat = tone === 'warn' || tone === 'hot' || tone === 'dig' ? 1 + .07 * Math.sin(seconds * 11) : 1
+      node.enabled = true
+      node.setLocalPosition(x * metres, z * metres, y * metres)
+      node.setLocalEulerAngles(0, -heading * deg, climb * deg)
+      node.setLocalScale(radius * beat * long, 1, radius * beat)
+    }
+    for (const [kind, pool] of pools) for (let i = used.get(kind) ?? 0; i < pool.length; i++) pool[i].enabled = false
+    if (!found) nine?.place()
+    if (mower && !mowing) mower.place(0, 0, -5000, 0)
+  }
+}

@@ -2,7 +2,7 @@
 import { Color, Entity, Mesh, MeshInstance, StandardMaterial } from 'playcanvas'
 import type { AppBase, RenderComponent } from 'playcanvas'
 import { beltSpeed, gymCycle, kettlebellAt, robotAt, vacuumAt } from './gym.ts'
-import type { GarageGym } from './gym.ts'
+import type { GarageGym, RogueRobot } from './gym.ts'
 import { castShade, castShadow } from './contact-shadow.ts'
 import { plain, softDot } from './washer-spray.ts'
 
@@ -23,17 +23,17 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
   const beltMaterials = belt ? materialsOf(belt) : [], lampMaterials = lamp ? materialsOf(lamp) : []
   for (const material of lampMaterials) material.emissive = new Color(1, .3, .01)
   const signal = cleaner ? materialsOf(cleaner).filter(material => material.name === 'Robot vacuum light') : []
-  const steady = new Color(.04, .55, 1), turning = new Color(1, .42, 0)
+  const steady = new Color(.04, .55, 1), turning = new Color(1, .42, 0), angry = new Color(1, .02, .01)
 
   // Nothing real-time falls on the baked floor, so a round thing's shadow is a disc that fades out past its rim.
   // `rings`: how far out (in radii) and how dark there.
-  const roundShadow = (name: string, radius: number, rings: number[][]) => {
+  const roundShadow = (name: string, radius: number, rings: number[][], [r, g, b] = [0, 0, 0]) => {
     const shade = new Mesh(app.graphicsDevice), rim = 40
     shade.setPositions(rings.flatMap(([r]) => Array.from({ length: rim }, (_, i) => {
       const w = 2 * Math.PI * i / rim, out = r * radius * scale
       return [out * Math.cos(w), 0, out * Math.sin(w)]
     }).flat()))
-    shade.setColors32(rings.flatMap(([, alpha]) => Array.from({ length: rim }, () => [0, 0, 0, alpha]).flat()))
+    shade.setColors32(rings.flatMap(([, alpha]) => Array.from({ length: rim }, () => [r, g, b, alpha]).flat()))
     shade.setIndices(rings.slice(1).flatMap((_, k) => Array.from({ length: rim }, (_, i) => {
       const a = k * rim + i, b = k * rim + (i + 1) % rim
       return [a, b, a + rim, b, b + rim, a + rim]
@@ -55,6 +55,9 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
   bellShade.setEulerAngles(0, -Math.atan2(fall[1], fall[0]) * 180 / Math.PI, 0)
   bellShade.enabled = bellUnder.enabled = !!bell
   shadeNode.enabled = robotCast.node.enabled = !!cleaner
+  // The red of its light on the floor round it, when it has gone rogue.
+  const alarm = roundShadow('Robot alarm', robot.radius, [[0, 0], [.9, 170], [1.15, 120], [1.6, 50], [2.3, 0]], [255, 26, 10])
+  alarm.enabled = false
 
   const cloud = new Mesh(app.graphicsDevice)
   cloud.clear(true, false, motes * 6)
@@ -75,8 +78,8 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
 
   let run = 0, lit = -1, blink = -1
   /** `delta` is in milliseconds; the belt stands still while the game does. */
-  function draw(clock: number, delta: number) {
-    run = (run + beltSpeed * delta / 1000 / treadmill.tile) % 1
+  function draw(clock: number, delta: number, rogue?: RogueRobot, quicker = 0) {
+    run = (run + (beltSpeed + quicker) * delta / 1000 / treadmill.tile) % 1
     for (const material of beltMaterials) {
       material.diffuseMapOffset.x = material.normalMapOffset.x = material.glossMapOffset.x = run
       material.metalnessMapOffset.x = material.aoMapOffset.x = run
@@ -99,20 +102,25 @@ export function gymScene(app: AppBase, gym: GarageGym, props: Entity, scale: num
       }
     }
     // The robot. Its light is steady while it drives, and blinks amber while it turns: watch which way it settles.
-    const { x, y, heading, turning: turns } = robotAt(robot, clock)
+    const { x, y, heading, turning: turns } = rogue ? { ...rogue, turning: false } : robotAt(robot, clock), z = rogue?.z ?? 0, tilt = (rogue?.pitch ?? 0) * 180 / Math.PI
     const cos = Math.cos(heading), sin = Math.sin(heading), { ahead, right } = robot.brush
-    cleaner?.setPosition(x * scale, 0, y * scale)
+    cleaner?.setPosition(x * scale, z * scale, y * scale)
     cleaner?.setEulerAngles(0, -heading * 180 / Math.PI, 0)
-    brush?.setPosition((x + ahead * cos - right * sin) * scale, 0, (y + ahead * sin + right * cos) * scale)
-    brush?.setEulerAngles(0, clock * 900 % 360, 0)
-    shadeNode.setPosition(x * scale, .0025, y * scale)
-    robotCast.lay(x, y, 1.2, heading)
-    const shine = !turns ? 2 : Math.floor(clock * 6) % 2
+    cleaner?.rotateLocal(0, 0, tilt)
+    brush?.setPosition((x + ahead * cos - right * sin) * scale, (z + ahead * Math.sin(rogue?.pitch ?? 0)) * scale, (y + ahead * sin + right * cos) * scale)
+    brush?.setEulerAngles(0, clock * (rogue ? 2100 : 900) % 360, 0)
+    shadeNode.setPosition(x * scale, z * scale + .0025, y * scale)
+    for (const node of [shadeNode, alarm]) { node.setEulerAngles(0, -heading * 180 / Math.PI, 0); node.rotateLocal(0, 0, tilt) }
+    robotCast.lay(x, y, z + 1.2, heading)
+    robotCast.node.enabled = !!cleaner && Math.abs(tilt) < 4
+    alarm.enabled = !!cleaner && !!rogue?.lit
+    if (rogue?.lit) { alarm.setPosition(x * scale, z * scale + .004, y * scale); alarm.setLocalScale(.8 + .2 * rogue.lit, 1, .8 + .2 * rogue.lit) }
+    const shine = rogue ? 10 + rogue.lit : !turns ? 2 : Math.floor(clock * 6) % 2
     if (shine !== blink) {
       blink = shine
       for (const material of signal) {
-        material.emissive = turns ? turning : steady
-        material.emissiveIntensity = shine ? .75 : .001
+        material.emissive = rogue ? angry : turns ? turning : steady
+        material.emissiveIntensity = rogue ? .001 + 1.1 * rogue.lit : shine ? .75 : .001
         material.update()
       }
     }

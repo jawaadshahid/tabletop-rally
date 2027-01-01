@@ -5,11 +5,13 @@ import { packGarden } from '../src/garden/garden-motion.ts'
 import { gardenHazards, hazardFree } from '../src/garden/hazards.ts'
 import { gardenUnstick } from '../src/garden/unstick.ts'
 import { trackRace } from './garage-race.ts'
+import type { Laid } from './garage-race.ts'
 
 /** Before a race everything runs on for this long after the last car has stopped, and then the room goes quiet. */
 const lingers = 4
 
-export const gardenRace = () => trackRace(garden.track, ({ world, course }) => {
+/** `laid` is the campaign's: the same room with another road through it (src/campaign/layouts.ts). */
+export const gardenRace = (laid?: Laid) => trackRace(laid?.track ?? garden.track, ({ world, course }) => {
   const hazards = gardenHazards(garden.hazards, world, course, garden.edges)
   let left = 0
   return {
@@ -29,4 +31,4 @@ export const gardenRace = () => trackRace(garden.track, ({ world, course }) => {
     get moving() { return left > 0 },
     state: () => ({ garden: packGarden(hazards.clock) }),
   }
-}, sample => garden.edges[sample])
+}, sample => (laid?.edges ?? garden.edges)[sample])

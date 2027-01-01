@@ -915,8 +915,27 @@ export function garageCourse(track: GarageTrack) {
   })
   /** Nearest point on the centreline, weighing height so the run under the bench
    *  and the bench top above it stay apart. Searches a window around `around`. */
+  // Where the last few whole searches ended. Something near one of those places is at most as far from the road as it is from the road
+  // there, so a search can start by leaving out all that is further off. That changes how long it takes and never what it finds.
+  const found: { x: number; y: number; at: number }[] = []
+  let oldest = 0
+  function limitFrom(x: number, y: number, z: number) {
+    let near: (typeof found)[number] | undefined, far = 90000
+    for (const spot of found) {
+      const d = (spot.x - x) ** 2 + (spot.y - y) ** 2
+      if (d < far) { far = d; near = spot }
+    }
+    if (!near) return { near, limit: Infinity }
+    let limit = Infinity
+    for (let k = near.at - 1 + n; k <= near.at + 1 + n; k++) {
+      const p = points[k % n]
+      limit = Math.min(limit, Math.hypot(x - p.x, y - p.y) + 2.5 * Math.abs(z - p.z))
+    }
+    return { near, limit }
+  }
   function locate(x: number, y: number, z: number, around?: number, window = 16) {
     let best = Infinity, sample = 0, lateral = 0, dz = 0
+    const { near, limit } = around === undefined ? limitFrom(x, y, z) : { near: undefined, limit: Infinity }
     const from = around === undefined ? 0 : Math.floor(around) - window + n
     const to = around === undefined ? n - 1 : Math.floor(around) + window + n
     for (let k = from; k <= to; k++) {
@@ -924,7 +943,7 @@ export function garageCourse(track: GarageTrack) {
       // Keep ties in course order and leave the short, wrapping window search alone.
       if (around === undefined && k % groupSize === 0) {
         const box = bounds[k / groupSize]
-        const radius = best + 1e-6
+        const radius = Math.min(best, limit) + 1e-6
         if (x < box.left - radius || x > box.right + radius || y < box.top - radius || y > box.bottom + radius) {
           k += groupSize - 1
           continue
@@ -943,6 +962,12 @@ export function garageCourse(track: GarageTrack) {
         lateral = ((x - px) * -ey + (y - py) * ex) / len
         dz = v
       }
+    }
+    if (around === undefined) {
+      const spot = near ?? (found.length < 12 ? found[found.push({ x, y, at: 0 }) - 1] : found[oldest = (oldest + 1) % 12])
+      spot.x = x
+      spot.y = y
+      spot.at = Math.floor(sample) % n
     }
     return { sample: sample % n, lateral, dz, score: best }
   }

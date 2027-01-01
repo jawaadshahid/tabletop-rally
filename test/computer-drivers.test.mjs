@@ -20,6 +20,15 @@ import { addComputerDrivers, attachRooms, computerPaces, handleRoomAction, start
 import { decodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
 
 const second = 120 // steps
+
+/** The game makes up the baby's day and the mole's anew for every race, and now and then one of them holds a computer driver up for long
+ *  enough to spoil a comparison of their paces. Here chance runs the same way each time. */
+function sameChance(seed = 7) {
+  let r = seed * 7919 + 13
+  Math.random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
+}
+sameChance()
+
 const races = { garage: garageRace, desk: officeRace, games: () => gamesRace(7), bathroom: bathroomRace, garden: gardenRace, kitchen: kitchenRace, nursery: () => nurseryRace(7), bedroom: () => bedroomRace(7), living: () => livingRace(7), supermarket: () => supermarketRace(7), beach: () => beachRace(7) }
 
 test('automated laps: on every track three computer drivers finish a three-lap race round a car left parked on the grid', () => {
@@ -73,12 +82,13 @@ test('each computer driver has a pace of its own: one to chase, one to race and 
       for (const slot of [1, 2, 3]) if (made.players.get(slot).laps >= raceLaps && !home.some(([driver]) => driver === slot)) home.push([slot, tick / second])
     }
     assert.deepEqual(home.map(([slot]) => slot), [1, 2, 3], track)
-    assert.ok(home[1][1] - home[0][1] > 8 && home[2][1] - home[1][1] > 8, track + ': ' + home.map(([, at]) => Math.round(at)).join(', ') + ' s')
+    assert.ok(home[1][1] - home[0][1] > 8 && home[2][1] - home[1][1] > 8, track + ': ' + home.map(([, at]) => at.toFixed(1)).join(', ') + ' s')
   }
 })
 
 /** A room as the tests of rooms make one: a person in the host's place and, after a first grid, computer drivers in the rest. */
 function room(track, mode = 'laps', computers = 3) {
+  sameChance()
   const made = { lastSnapshotTick: 0, snapshotDirty: false, mode: 'laps', phase: 'practice', startTick: 0, round: 0, order: [], interrupted: false,
     setup: { mode, track, revision: 0, ready: [] }, players: new Map([[0, { slot: 0, laps: 0, nextGate: 0, controls: idleControls, inputExpires: 0, car: {} }]]) }
   startRace(made, 0, mode)

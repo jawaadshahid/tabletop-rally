@@ -297,7 +297,7 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
 | Thunder Seven: endurance classic, pale blue and orange | `car/endurance.blend` | `car/build_endurance.py` | `garage-car-endurance.glb`, `-picture.webp`, `-shadow.png` |
 | Razorback: striped wedge | `car/wedge.blend` | `car/build_wedge.py` | `garage-car-wedge.glb`, `-picture.webp`, `-shadow.png` |
 | Shadowstrike: satin supercar | `car/stealth.blend` | `car/build_stealth.py` | `garage-car-stealth.glb`, `-picture.webp`, `-shadow.png` |
-| Redline: red classic | `car/classic.blend` | `car/build_classic.py` | `garage-car-classic.glb`, `-picture.webp`, `-shadow.png` |
+| Redline: red classic, number 9 | `car/classic.blend` | `car/build_classic.py` | `garage-car-classic.glb`, `-picture.webp`, `-shadow.png` |
 | Riptide: open-top, turquoise | `car/speedster.blend` | `car/build_speedster.py` | `garage-car-speedster.glb`, `-picture.webp`, `-shadow.png` |
 | Quicksilver: silver fin | `car/fin.blend` | `car/build_fin.py` | `garage-car-fin.glb`, `-picture.webp`, `-shadow.png` |
 | Backfire: white and orange box-arch rally car | `car/rally.blend` | `car/build_rally.py` | `garage-car-rally.glb`, `-picture.webp`, `-shadow.png` |

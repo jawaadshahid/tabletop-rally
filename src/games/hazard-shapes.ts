@@ -1,8 +1,9 @@
 // Draws the Games Room's hazards, and the signs they give before they do anything. Their models come from
 // art/games/build_games_things.py, the pool table's from pool-things.ts; the timing is in hazards.ts.
+import { bridgeHandMesh } from './cue-hand.ts'
 import { Quat, Vec3 } from 'playcanvas'
 import type { Entity } from 'playcanvas'
-import { blockAt, buttonAt, diceAt, dominoAt, playerAt, poolAt, puckAt, topAt, toppleAgain } from './hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, matchPuck, playerAt, poolNow, puckAt, topAt, toppleAgain } from './hazards.ts'
 import type { gamesHazards, GamesHazards } from './hazards.ts'
 
 type Tools = {
@@ -31,6 +32,13 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
     part.setLocalPosition(-gripBack, 0, 0)
     part.setLocalEulerAngles(0, 0, 0)
   }
+  let cueRest: Entity | undefined
+  const bridgeOf = (flat: Entity) => {
+    const made = flat.clone(), [skin] = made.render!.meshInstances
+    skin.mesh = bridgeHandMesh(skin.mesh!.device)
+    flat.parent!.addChild(made)
+    return made
+  }
   for (const part of rest) place(part, cueX - Math.cos(pool.aim) * restBack, cueY - Math.sin(pool.aim) * restBack, pool.z + railHigh, pool.aim)
 
   const thrown = [0, 1].map(n => ({ die: model(`thrown_die.${n}`, 'estate'), under: shadowOf('Die', dice.half * 1.5) }))
@@ -55,7 +63,7 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
   for (const block of painted) lay(block.entity, block)
 
   function draw(faded: (g: string) => boolean) {
-    const { time } = clock, now = poolAt(pool, time)
+    const { time } = clock, now = poolNow(pool, clock)
     rolling.forEach(({ node, roll, foot }, i) => {
       const ball = now.balls[i], solid = !!ball && now.size > .02
       show(node, solid)
@@ -68,9 +76,21 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
       place(foot, ball.x, ball.y, pool.z + .4)
     })
     const under = faded('pool')
-    for (const part of [...grip, ...rest]) show(part, !under)
+    const { cue: match } = clock.pool ?? {}, { x: tipX, y: tipY, heading: aim } = match ?? { x: cueX, y: cueY, heading: pool.aim }
+    show(cue, !match || match.shown)
+    for (const part of [...grip, ...rest]) show(part, !under && (!match || match.shown))
+    // In the campaign the hand goes round the table with the cue: on the cloth, or up on the rail.
+    if (match) {
+      const { bed } = pool, handX = tipX - Math.cos(aim) * restBack, handY = tipY - Math.sin(aim) * restBack, inside = Math.abs(handX - bed.x) < bed.halfX - 75 && Math.abs(handY - bed.y) < bed.halfY - 75
+      for (const part of rest) place(part, handX, handY, pool.z + (inside ? 1 : railHigh), aim)
+      // And it is a bridge that the cue lies in (cue-hand.ts), in place of the hand that lies flat beside it.
+      cueRest ??= bridgeOf(rest[0])
+      show(rest[0], false)
+      show(cueRest, !under && match.shown)
+      place(cueRest, handX, handY, pool.z + (inside ? 1 : railHigh), aim)
+    }
     const back = pool.radius + 4 + now.pull * 75
-    place(cue, cueX - Math.cos(pool.aim) * back, cueY - Math.sin(pool.aim) * back, pool.z + pool.radius + now.pull * 9, pool.aim, -.12)
+    place(cue, tipX - Math.cos(aim) * back, tipY - Math.sin(aim) * back, pool.z + pool.radius + now.pull * 9, aim, -.12)
 
     // The dice: shaken in their cup over the board, its shadow under it, then thrown, tumbling until they lie flat.
     const roll = diceAt(dice, time), reach = 210, held = roll.cup && !faded('estate') ? roll.cup : undefined
@@ -139,8 +159,10 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
       place(row[i], d.x, d.y, over * 5, d.heading, -over * Math.PI / 2 + (wait ? Math.sin(clock.toppled * 60 + i) * .05 : 0))
     })
     show(strip, clock.toppled >= toppleAgain)
-    const slid = puckAt(puck, time)
+    const slid = clock.puck ?? puckAt(puck, time)
     place(disc, slid.x, slid.y, puck.z)
+    const across = clock.puck ? matchPuck : 1
+    disc.setLocalScale(across, 1, across)
 
     const loose = blocks()
     for (const { row, half, entity } of painted) show(entity, !loose.some(b => b.row === row && b.half === half))

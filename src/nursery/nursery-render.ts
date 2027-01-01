@@ -2,7 +2,7 @@
 // the sun is live, so whatever moves throws a true shadow. How the baked light, the two suns and the fading work is Home Office's
 // (office-render.ts). The bubbles, the balls, the monitor's lights and the lullaby's button are made here.
 import { looseBooks } from '../garage/loose-books-view.ts'
-import {
+import { BUFFER_STATIC, INDEXFORMAT_UINT16, INDEXFORMAT_UINT32, IndexBuffer, PRIMITIVE_TRIANGLES,
   ADDRESS_CLAMP_TO_EDGE, Application, BLEND_NORMAL, BUFFER_DYNAMIC, BoundingBox, Color, DEVICETYPE_WEBGL2, Entity, FILTER_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, Layer,
   MASK_AFFECT_DYNAMIC, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_R8, PIXELFORMAT_RGBA8, Quat, SEMANTIC_POSITION, SHADOW_PCF3_32F, StandardMaterial, TEXTUREPROJECTION_EQUIRECT,
   TEXTURETYPE_RGBM, TONEMAP_NEUTRAL, Texture, Vec3, VertexBuffer, VertexFormat, createGraphicsDevice,
@@ -10,7 +10,7 @@ import {
 import type { GraphNode, RenderComponent } from 'playcanvas'
 import { ballPit, ballStep } from './balls.ts'
 import { handAt, lullabyAt } from './baby.ts'
-import type { BabyLife } from './baby.ts'
+import type { BabyLife, BabySpec } from './baby.ts'
 import { babyModel } from './baby-model.ts'
 import { roomReflections } from '../reflections.ts'
 import { forgetPictures, watchRenderer } from '../release-renderer.ts'
@@ -43,16 +43,19 @@ import type { NurseryShape } from './nursery-course.ts'
 type View = { x: number; y: number; z: number }
 type Point = readonly [number, number, number]
 /** `hazards` says what the time is and what the baby does with it. In a room that is what the server says. */
-type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof nurseryHazards>, 'clock' | 'baby'> }
+type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof nurseryHazards>, 'clock' | 'baby'>; /** For the campaign: the bubble machine is not in the room, and is not heard. */ noBubbles?: boolean }
 export type NurseryPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase' | 'vx' | 'vy'> & Partial<Pick<GarageCar, 'lift' | 'slide'>>
   & { wreck?: { towards: number; angle: number; fade: number }; ride?: NurseryRide }
 /** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
-export type NurseryDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
+export type NurseryDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number }
+  /** For the campaign: a baby out of its crib, how far down the crib's front is (0 to 1), and a camera of its own for a scene, in game units. */
+  loose?: { spec: BabySpec; life: BabyLife; time: number; lift: number; dummy: boolean; place: { x: number; y: number; heading: number }; /** Radians it is tipped head down, going over an edge. */ tip?: number; /** In a scene of its own it is never drawn thin to show a car behind it. */ solid?: boolean }
+  side?: number; shot?: { from: readonly number[]; at: readonly number[]; fov: number } }
 type Box = Extract<NurseryShape, { k: 'box' | 'can' }>
 const { track, shapes, hazards: spec } = nursery
 /** What the monitor plays, a music box's tune of our own: Hz, and s from one note to the next. */
 const tune = [784, 659, 587, 784, 659, 523, 587, 659, 880, 784, 587, 523], beat = .42
-const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .12
+const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, rad = Math.PI / 180, carScale = 10 * metres, faded = .12
 const barely = .03                                         // the doll's house is driven through: its roof and windows would lie over the road like stains
 /** Cars never get darker than this, so that nobody loses theirs under the crib. */
 const carLeast = .8
@@ -130,7 +133,8 @@ type Kit = { instantiateRenderEntity(): Entity }
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
 const plainPicture = async (url: string) => createImageBitmap(await download(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 
-export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session) {
+/** `dropSide` has the front of the crib in a piece of its own, which `side` in what is drawn slides down. */
+export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session, { dropSide = false } = {}) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
   watchRenderer(app)
@@ -255,7 +259,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   app.root.addChild(still)
   // The sun comes through the back wall as if it were glass: that and what hangs on it shade nothing (glass_wall in the same script).
   const wall = shapes.find(s => s.n === 'Wall.back') as Box, atTheWall = (wall.y + wall.halfY) * metres + .03
-  const solid: number[] = [], spot = new Vec3()
+  const solid: number[] = [], spot = new Vec3(), sliding: { node: Entity; home: Vec3 }[] = []
   for (const render of still.findComponents('render') as RenderComponent[]) {
     // Each mesh is called "room." and the group it fades with.
     const g = render.entity.name.slice('room.'.length), parts: Omit<Part, 'front'>[] = []
@@ -287,6 +291,27 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         if (Math.max(a.z, b.z, c.z) >= atTheWall) solid.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
       }
       parts.push({ instance, solid: material, glass: looks.get(material)! })
+      if (dropSide && g === 'crib bars') {
+        // The front of the crib comes away from the rest, to slide down: the same corners, with the triangles shared out between two meshes.
+        const mesh = instance.mesh!, front: number[] = [], rest: number[] = []
+        for (let k = 0; k < order.length; k += 3) {
+          const its = [order[k], order[k + 1], order[k + 2]], inFront = its.every(i => { const { x, z } = where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole)); return Math.abs(z / metres + 671.7) < 13 && x / metres > -240 && x / metres < 540 })
+          ;(inFront ? front : rest).push(...its)
+        }
+        if (!front.length) continue
+        const cut = (list: number[]) => { const made = new Mesh(device); made.vertexBuffer = mesh.vertexBuffer; made.aabb = mesh.aabb; made.indexBuffer[0] = new IndexBuffer(device, mesh.vertexBuffer.numVertices > 65535 ? INDEXFORMAT_UINT32 : INDEXFORMAT_UINT16, list.length, BUFFER_STATIC, (mesh.vertexBuffer.numVertices > 65535 ? new Uint32Array(list) : new Uint16Array(list)).buffer); Object.assign(made.primitive[0], { type: PRIMITIVE_TRIANGLES, base: 0, count: list.length, indexed: true }); return made }
+        const slides = new Entity('Crib front', app), piece = new MeshInstance(cut(front), material)
+        piece.castShadows = false
+        piece.mask = MASK_AFFECT_LIGHTMAPPED
+        slides.addComponent('render', { meshInstances: [piece], castShadows: false })
+        render.entity.addChild(slides)
+        // The mesh hangs from this node, whatever the file has it hanging from.
+        const inverse = render.entity.getWorldTransform().clone().invert().mul(where), rested = inverse.getTranslation(), angles = inverse.getEulerAngles(), size = inverse.getScale()
+        slides.setLocalPosition(rested); slides.setLocalEulerAngles(angles); slides.setLocalScale(size)
+        instance.mesh = cut(rest)
+        fades(g, slides.render!, [{ instance: piece, solid: material, glass: looks.get(material)! }])
+        sliding.push({ node: slides, home: slides.getPosition().clone() })
+      }
     }
     if (g) fades(g, render, parts)
   }
@@ -516,7 +541,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     return { mine, matrices, buffer }
   })
   let rolled = 0, drawnBalls = false
-  function rollBalls(cars: readonly NurseryPose[], seconds: number) {
+  function rollBalls(cars: readonly Parameters<typeof balls.step>[0][number][], seconds: number) {
     rolled = Math.min(rolled + seconds, 3 * ballStep)
     while (rolled >= ballStep) { balls.step(cars); rolled -= ballStep }
     if (drawnBalls && !balls.awake) return
@@ -551,9 +576,9 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const reaching = { x: 0, y: 0, z: 0, held: 0 }, grip = { back: 13, over: 19 }
   /** `watched`: whose view this is; the baby looks at the first of them. */
   const sound = hazardSounds(), { knock, hold } = hazardVoices(), clack = studSounds(spec.studs, sound)
-  function drawHazards(poses: (NurseryPose | undefined)[], watched: NurseryPose[], seconds: number) {
+  function drawHazards(poses: (NurseryPose | undefined)[], watched: NurseryPose[], seconds: number, loose?: NurseryDrawing['loose']) {
     const { clock } = session.hazards, { time } = clock, life = session.hazards.baby(), lullaby = lullabyAt(clock.lulls, time), taken = poses.find(pose => pose?.ride?.by === 'hand')
-    const { left } = lullaby, lights = lullaby.ready ? 5 : left ? Math.ceil(5 * left) : Math.floor(5 * lullaby.back), asleep = left > 0 && life.actAt(time).act.kind === 'nap'
+    const { left } = lullaby, lights = lullaby.ready ? 5 : left ? Math.ceil(5 * left) : Math.floor(5 * lullaby.back), asleep = !loose && left > 0 && life.actAt(time).act.kind === 'nap'
     monitorLights.forEach((node, i) => light(node, i >= lights ? lamps.off : lullaby.ready ? lamps.green : left ? lamps.sleepy : lamps.amber))
     // The cap goes down with a car and stays down until it is ready again.
     sunk += Math.max(-seconds * 3, Math.min(seconds * 12, Number(!lullaby.ready) - sunk))
@@ -574,7 +599,13 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     reaching.held = Math.max(0, Math.min(1, reaching.held + (holding ? seconds / .13 : -seconds * 4)))
     const glide = reaching.held * reaching.held * (3 - 2 * reaching.held), hand = about && reaching.held ? { x: about.x + (reaching.x - about.x) * glide, y: about.y + (reaching.y - about.y) * glide, z: about.z + (reaching.z - about.z) * glide, grip: glide } : undefined
     const looksAt = taken ?? watched[0] ?? spec.monitor
-    doll.draw(baby, life, time, looksAt, hand, isHidden('crib') ? 1 : watched.some(pose => coversCar(life, time, pose)) ? .72 : 0)
+    if (loose) {
+      // Low on its hands and knees, tall when it sits; it lies along the way it faces.
+      const { place, spec: own, life: day, time: now, lift } = loose, high = day.actAt(now).act.kind === 'sit' ? 250 : 150
+      const over = [40, -40, -120].some(back => watched.some(pose => hides({ x: place.x + Math.cos(place.heading) * back, y: place.y + Math.sin(place.heading) * back, z0: lift, z1: lift + high, halfX: 50, halfY: 50, heading: 0 } as Box, pose)))
+      doll.draw(own, day, now, watched[0] ?? { ...place, x: place.x + 300 * Math.cos(place.heading), y: place.y + 300 * Math.sin(place.heading), z: 60 }, undefined, over && !loose.solid ? .6 : 0, lift * metres, loose.tip ? { by: loose.tip, ...place, z: own.floor + 40 } : undefined)
+    } else doll.draw(baby, life, time, looksAt, hand, isHidden('crib') ? 1 : watched.some(pose => coversCar(life, time, pose)) ? .72 : 0)
+    doll.suck(!!loose?.dummy)
 
     const blown = bubblesAt(spec.bubbles, time)
     bubbles.forEach((node, i) => {
@@ -625,7 +656,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     sound('rock', falling && up < .1, ear, spec.horse, 150, 68, .15)
     knock('rocker', falling && up < .1, ear, spec.horse, 'wood', .7, .7)
     sound('creak', !falling && up > .25 && up < .5, ear, spec.horse, 500, 610, .2)
-    blown.forEach((b, i) => {
+    if (!session.noBubbles) blown.forEach((b, i) => {
       sound('puff' + i, !b.gone && b.age < .3, ear, spec.bubbles, 700, 1500, .22, true)
       sound('pop' + i, clock.popped[i] && !b.gone, ear, b, 1700, 420, .05)
     })
@@ -697,7 +728,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       width = w
       height = h
     }
-    const { mine, shared, identify, effect } = scene
+    const { mine, shared, identify, effect, loose: free, side = 0, shot } = scene
     const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
     const shown = performance.now(), seconds = Math.min(.05, (shown - drawnAt) / 1000)
     drawnAt = shown
@@ -732,9 +763,12 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         }
       }
     }
-    rollBalls(seen, seconds)
-    drawHazards(poses, watched, seconds)
-    fadeWhatHides(watched)
+    // The baby's knees and hands move the balls as a car does.
+    const wading = free && !free.lift ? [55, 0, -60, -115].flatMap(back => [-22, 22].map(to => { const { x, y, heading } = free.place, c = Math.cos(heading), s = Math.sin(heading); return { x: x + c * back - s * to, y: y + s * back + c * to, z: 0, heading, vx: c * 90, vy: s * 90 } })) : []
+    rollBalls([...seen, ...wading], seconds)
+    for (const { node, home } of sliding) node.setPosition(home.x, home.y - side * 150 * metres, home.z)
+    drawHazards(poses, shot ? [] : watched, seconds, free)
+    fadeWhatHides(shot ? [] : watched)
     // Whatever lies on a table that has faded goes with it. In a shared view, when any car is far below it.
     const lowest = Math.min(...watched.map(pose => pose.z))
     for (const item of props) {
@@ -752,6 +786,15 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     inView.center.set(focus.x, focus.y - .3, focus.z)
     sunOnRoom.shadowBounds = inView
     camera.lookAt(focus)
+    if (shot) {
+      const [x, y, z] = shot.from, [ax, ay, az] = shot.at
+      // On a phone held upright, wide enough to have in it what is there on one held sideways.
+      camera.camera!.fov = Math.min(74, 2 / rad * Math.atan(Math.tan(shot.fov * rad / 2) * Math.max(1, 1.25 * h / w)))
+      camera.setPosition(x * metres, z * metres, y * metres)
+      camera.lookAt(focus.set(ax * metres, az * metres, ay * metres))
+      inView.center.copy(focus)
+      sunOnRoom.shadowBounds = inView
+    }
     app.render()
     if (identify) {
       const screen = camera.camera!.worldToScreen(focus.set(identify.x * metres, identify.z * metres + .045, identify.y * metres), eye, w, h)

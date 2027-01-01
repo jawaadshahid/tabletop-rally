@@ -18,13 +18,12 @@ import { deskCameraDistance } from '../track-camera.ts'
 import { changeShader } from '../garage/room-light.ts'
 import { roomLines } from '../games/room-look.ts'
 import { garden } from './garden-course.ts'
+import { leafyMaterial, sunColour, sunPower } from './garden-light.ts'
 import { gardenPond } from './garden-pond.ts'
 import { gardenCycle } from './hazards.ts'
 
 const metres = 1 / garden.track.unitsPerMetre
 
-/** The sun of late afternoon and the sky's light: as SUN, SUN_COLOUR and SKY in build_garden_art.py, whose bounced light is baked. */
-export const sunPower = 2.5, sunColour = new Color(1, .934, .839)
 const skyLight = [.46, .54, .62], sunLight = [2.5, 2.15, 1.7]
 
 type Kit = { instantiateRenderEntity(): Entity }
@@ -52,21 +51,6 @@ const bladesThroughPaint = [
       vec2 spot = vPositionW.xz;
       float covered = max(max(blades(spot, .5), blades(spot + .31, 1.7)), max(blades(spot + .73, 2.6), blades(spot + 1.17, 1.1)));
       dAlpha = material_opacity * mix(.42, 1.0, smoothstep(.12, .5, covered));` },
-] as const
-
-/** A light breeze: what grows sways, the more the higher it stands over its own ground (the fourth number of its colour, 1 at .25 m), and
- *  gusts run over the garden, so that no two plants move as one. */
-const breeze = [
-  { chunk: 'transformVS', from: 'vec4 getPosition() {', to: `
-    uniform float windTime;
-    vec4 getPosition() {` },
-  { chunk: 'transformVS', from: 'dPositionW = posW.xyz;', to: `
-      vec2 stands = posW.xz;
-      float gust = .55 + .45 * sin(dot(stands, vec2(1.9, 1.3)) - windTime * .85) * sin(dot(stands, vec2(-.8, 1.7)) - windTime * .53 + 1.0);
-      float flutter = sin(dot(stands, vec2(31.0, 23.0)) + windTime * 4.7) * .28 + sin(dot(stands, vec2(-17.0, 41.0)) - windTime * 6.1) * .16;
-      float bends = vertex_color.a * (.0085 * gust * (1.0 + .5 * sin(dot(stands, vec2(5.0, 7.0)) - windTime * 2.1)) + .0045 * flutter * (.4 + gust));
-      posW.xz += bends * vec2(-.80, .60);
-      dPositionW = posW.xyz;` },
 ] as const
 
 /** Puts it in the scene. `sun` is the light on whatever moves. `frame` is to be called for each frame with the middle of the picture
@@ -142,16 +126,7 @@ export async function gardenLook(app: Application, sun: Entity, seeThrough: (sol
     if (!fades) shades(render)
   }
 
-  // Already lit: the colour of each corner is what is seen, at half its brightness so that a white petal in the sun fits in.
-  const leafy = new StandardMaterial()
-  leafy.useLighting = leafy.useSkybox = false
-  leafy.diffuse = Color.BLACK
-  leafy.emissive = Color.WHITE
-  leafy.emissiveIntensity = 2
-  leafy.emissiveVertexColor = leafy.vertexColorGamma = true
-  leafy.cull = CULLFACE_NONE
-  changeShader(device, leafy, breeze)
-  leafy.update()
+  const leafy = leafyMaterial(device)
   const grown = plants.instantiateRenderEntity()
   app.root.addChild(grown)
   for (const render of grown.findComponents('render') as RenderComponent[]) {

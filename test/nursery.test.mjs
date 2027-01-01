@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { nursery, nurserySession } from '../src/nursery/nursery-course.ts'
+import { matchesGenerator } from './track-generator.mjs'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -49,9 +48,7 @@ test('the Nursery is one of the game’s tracks, and its own page is not in the 
 })
 
 test('the Nursery track file is what its generator writes', () => {
-  const file = new URL('../src/assets/nursery/nursery-track.json', import.meta.url), before = readFileSync(file, 'utf8')
-  execFileSync(process.execPath, [fileURLToPath(new URL('../art/nursery/build-nursery.mjs', import.meta.url))])
-  assert.equal(readFileSync(file, 'utf8'), before)
+  matchesGenerator('nursery', ['src/assets/nursery/nursery-track.json'])
 })
 
 test('the lap is 40 to 53 metres, on several levels', () => {

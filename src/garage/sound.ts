@@ -261,7 +261,9 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
 
 
   const to = (param: AudioParam, value: number, time = ease) => param.setTargetAtTime(value, ctx.currentTime, time)
-  const playing = document.getElementById('playing')!
+  /** Not every page says what is playing. One that does not must still get its sound: failing here would leave this song running, and
+   *  start another at every touch. */
+  const playing = document.getElementById('playing')
   const music = musicPlayer(ctx, musicBus)
   function adjust(value: Mix, joined: boolean) {
     mix = value
@@ -273,6 +275,7 @@ export function garageSound(first: Engine, initial: Mix, joined: boolean) {
     // Nothing is downloaded for a driver who has the music off.
     const heard = level.music > 0
     music.play(heard ? mix.song : undefined)
+    if (!playing) return
     playing.hidden = !heard
     playing.textContent = 'Now playing · ' + mix.song
   }

@@ -5,7 +5,7 @@ import { garageWorld, garageCourse } from '../garage/garage-physics.ts'
 import { officeFollower } from '../office/office-camera.ts'
 import { roomCamera } from '../room-camera.ts'
 import { games } from './games-course.ts'
-import { gamesBetween } from './games-motion.ts'
+import { gamesBetween, poolBetween } from './games-motion.ts'
 import type { GamesMotion } from './games-motion.ts'
 import { gamesRenderer } from './games-render.ts'
 import { gamesHazards } from './hazards.ts'
@@ -24,6 +24,9 @@ export async function gamesRoomRenderer(canvas: HTMLCanvasElement, colours: numb
     const state = desk.garage
     if (!state?.games) return
     Object.assign(hazards.clock, gamesBetween(state.games as GamesMotion, desk.nextGarage?.games as GamesMotion | undefined, desk.progress))
+    hazards.clock.pool = state.pool && poolBetween(state.pool, desk.nextGarage?.pool, desk.progress)
+    const puck = state.puck, on = desk.nextGarage?.puck ?? puck
+    hazards.clock.puck = puck && on && (Math.hypot(on[0] - puck[0], on[1] - puck[1]) > 30 ? { x: on[0], y: on[1] } : { x: puck[0] + (on[0] - puck[0]) * desk.progress, y: puck[1] + (on[1] - puck[1]) * desk.progress })
     const mix = (a: number, b = a) => a + (b - a) * desk.progress
     const changes = new Map(desk.props.map(row => [row[0], row])), upcoming = new Map(desk.nextProps?.map(row => [row[0], row]))
     const props = track.loose.map(({ name, x, y, z, heading }, i) => {

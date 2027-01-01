@@ -45,11 +45,15 @@ import type { BedroomShape } from './bedroom-course.ts'
 type View = { x: number; y: number; z: number }
 type Point = readonly [number, number, number]
 /** `hazards` says what the time is and how the duvet lies. In a room that is what the server says. */
-type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof bedroomHazards>, 'clock' | 'duvet'> }
+type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof bedroomHazards>, 'clock' | 'duvet'> & { risen?: number } }
 export type BedroomPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase' | 'vx' | 'vy'> & Partial<Pick<GarageCar, 'lift' | 'slide'>>
   & { wreck?: { towards: number; angle: number; fade: number } }
 /** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
-export type BedroomDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number } }
+export type BedroomDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number }
+  /** The snake, when it is not in its tank but wherever this says (src/campaign/rules.ts). */
+  snake?: ReturnType<typeof snakeAt>
+  /** The picture looks at something else than the car, so nothing makes way for that. */
+  away?: boolean }
 type Box = Extract<BedroomShape, { k: 'box' | 'can' }>
 const { track, shapes, hazards: spec } = bedroom
 const metres = 1 / track.unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, faded = .12
@@ -528,14 +532,16 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const typed: { x: number; y: number; gone: number; count: number }[] = []
   let doorWas = 0, struck = 0
   /** `watched`: whose view this is. */
-  function drawHazards(poses: (BedroomPose | undefined)[], watched: BedroomPose[], seconds: number) {
+  function drawHazards(poses: (BedroomPose | undefined)[], watched: BedroomPose[], seconds: number, loose?: BedroomDrawing['snake']) {
     const { clock } = session.hazards, { time } = clock, lying = session.hazards.duvet, { pose } = lying, ear = watched[0] ?? { x: bed.x1, y: bed.y1 }
-    const arm = armAt(spec, clock.seed, time, lying.pose.side)
+    // The bed is empty in the campaign once they are after the car.
+    const up = !!session.hazards.risen, still = armAt(spec, clock.seed, time, lying.pose.side), arm = up ? { ...still, reach: 0, ringing: false, down: false, struck: false } : still
+    teen.node.enabled = !up
     duvet.draw(lying, time, poses, arm)
 
     const at = headOf(sleeper, pose, arm.leans)
     teen.draw(pose, arm, Math.sin(time * 1.9), pose.stir)
-    const asleep = !arm.ringing && arm.reach < .05 && !pose.stir
+    const asleep = !up && !arm.ringing && arm.reach < .05 && !pose.stir
     snores.forEach((node, i) => {
       const k = (time * .42 + i / 3) % 1
       node.enabled = asleep && !isHidden('bed')
@@ -557,7 +563,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       node.setLocalScale(wide, 1, wide)
     })
 
-    const viper = snakeAt(spec.snake, clock.snake, time)
+    const viper = loose ?? snakeAt(spec.snake, clock.snake, time)
     snake.draw(viper, time)
 
     const wants = doorWants(time), jolt = wants.rattle * .035 * Math.sin(time * 61)
@@ -770,8 +776,8 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       }
     }
     // What is hidden is settled first: what moves on the bed goes with it.
-    fadeWhatHides(watched)
-    drawHazards(poses, watched, seconds)
+    fadeWhatHides(scene.away ? [] : watched)
+    drawHazards(poses, watched, seconds, scene.snake)
     // Whatever lies on a table that has faded goes with it. In a shared view, when any car is far below it.
     const lowest = Math.min(...watched.map(pose => pose.z))
     for (const item of props) {

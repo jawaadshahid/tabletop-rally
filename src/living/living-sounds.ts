@@ -15,13 +15,13 @@ export function livingSounds(spec: LivingHazards, sound: Sound, { knock, hold }:
   const { vacuum, embers, books, footrest, speaker, record, clock: longcase } = spec
   /** For each car: the key it was on last, and which of its two voices sounds next. */
   const played: { key?: number; turn: number }[] = []
-  return ({ time, embers: [coal], books: [volume], rest }: LivingClock, view: Point, cars: (Driven | undefined)[]) => {
+  return ({ time, embers: [coal], books: [volume], rest, parked }: LivingClock, view: Point, cars: (Driven | undefined)[]) => {
     /** On and off again this often, for what clicks, rattles or whirs. */
     const every = (seconds: number) => time % seconds < seconds / 2
 
     // The vacuum hums all the time, and bleeps as it turns towards the road.
-    const robot = vacuumAt(vacuum, time), soon = vacuumAt(vacuum, time + 1.2)
-    hold('vacuum', .22, view, robot, 196, 'buzz')
+    const robot = vacuumAt(vacuum, time, parked), soon = vacuumAt(vacuum, time + 1.2, parked)
+    hold('vacuum', parked ? 0 : .22, view, robot, 196, 'buzz')
     hold('vacuum air', .16, view, robot, 2700)
     sound('vacuum bleep', Math.abs(soon.vy) > Math.abs(soon.vx) && Math.abs(robot.vy) <= Math.abs(robot.vx) && every(.4), view, robot, 1870, 1870, .09)
 
@@ -56,9 +56,9 @@ export function livingSounds(spec: LivingHazards, sound: Sound, { knock, hold }:
     knock('tick', time % 2 < .12, view, longcase, 'wood', .4, 1.5)
     knock('tock', time % 2 >= 1 && time % 2 < 1.12, view, longcase, 'wood', .45, 1.2)
 
-    // Each white key sounds as a car comes on to it. Two voices take turns, so that one note can start before the last has ended.
+    // Each white key sounds as a car comes on to it, but for the campaign's tune, which has its own notes. Two voices take turns, so that one note can start before the last has ended.
     cars.forEach((car, i) => {
-      const was = played[i] ??= { turn: 0 }, key = car && car.phase !== 'crashed' ? keyUnder(spec, car) : undefined
+      const was = played[i] ??= { turn: 0 }, key = !parked && car && car.phase !== 'crashed' ? keyUnder(spec, car) : undefined
       if (key !== undefined && key !== was.key && car) {
         const name = 'note.' + i + '.' + was.turn, hz = noteOf(key)
         was.turn = 1 - was.turn

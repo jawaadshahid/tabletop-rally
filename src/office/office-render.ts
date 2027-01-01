@@ -400,10 +400,10 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   }
   let hidden = new Set<string>()
   const isHidden = (g?: string): boolean => !!g && (hidden.has(g) || isHidden(parents[g]))
-  function fadeWhatHides(cars: View[], catAt: number) {
+  function fadeWhatHides(cars: View[], catAt?: number) {
     const next = new Set(cars.flatMap(car => roofs.filter(r => r.g && hides(r, car)).map(r => r.g!)))
-    const { x, y, under } = catSpots[catAt]
-    if (under && cars.some(car => car.z < 60 && Math.hypot(car.x - x, car.y - y) < catSeenFrom)) next.add(under)
+    const { x, y, under } = catSpots[catAt ?? 0]
+    if (catAt !== undefined && under && cars.some(car => car.z < 60 && Math.hypot(car.x - x, car.y - y) < catSeenFrom)) next.add(under)
     hidden = next
   }
   /** How far each group has faded, 0 to 1: it takes a fifth of a second either way, so that nothing pops. */
@@ -963,18 +963,35 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const pawShades = new Map(['front left', 'front right', 'hind left', 'hind right'].map(name => [name, shadeOf('Paw', name.startsWith('hind') ? .034 : .021, .0125)])), bellyShade = shadeOf('Cat', .118, .046)
   const yarnFoot = contactShadow(app, 'Yarn', { halfX: .026 / metres, halfY: .026 / metres, round: .026 / metres }, metres)
   const move = catMoves(bones), turned = new Quat()
-  let catSpot = -1, catDrawn = performance.now()
+  let catSpot = -1, catLit = { x: Infinity, y: 0 }, catDrawn = performance.now()
+  /** The campaign's ball, which rolls about the road by itself: bigger, and without its loose end. */
+  let rolled: { x: number; y: number } | undefined
+  const looseYarn = 1.2, yarnRadius = .046 / metres * looseYarn
+  function rollYarn({ x, y, z }: { x: number; y: number; z: number }) {
+    if (!rolled) {
+      app.root.addChild(yarn)
+      yarn.setLocalScale(looseYarn, looseYarn, looseYarn)
+      looseEnd.enabled = false
+      rolled = { x, y }
+    }
+    const dx = x - rolled.x, dy = y - rolled.y, far = Math.hypot(dx, dy)
+    if (far > .01 && far < 60) yarn.setRotation(over.setFromAxisAngle(axis.set(dy / far, 0, -dx / far), far / yarnRadius * deg).mul(yarn.getRotation()))
+    rolled = { x, y }
+    yarn.setPosition(x * metres, z * metres + yarnRadius * metres, y * metres)
+    place(yarnFoot, x, y, z + .5)
+  }
   function drawCat(view: View, catNow: OfficeScene['cat']) {
-    const spot = catSpots[catNow.spot], moved = catNow.spot !== catSpot, now = performance.now(), seconds = Math.min(.05, (now - catDrawn) / 1000)
+    const { at, ball: loose } = catNow, spot = at ?? catSpots[catNow.spot], ground = at?.z ?? 0, moved = at ? Math.hypot(at.x - catLit.x, at.y - catLit.y) > 60 : catNow.spot !== catSpot, now = performance.now(), seconds = Math.min(.05, (now - catDrawn) / 1000)
     catDrawn = now
     if (moved) {
       // As bright as the road beside it.
       catSpot = catNow.spot
-      place(cat, spot.x, spot.y, 0, spot.heading)
+      catLit = { x: spot.x, y: spot.y }
+      if (!at) place(cat, spot.x, spot.y, 0, spot.heading)
       let near = 0, best = Infinity
       track.points.forEach(([x, y, z], i) => {
         const far = Math.hypot(x - spot.x, y - spot.y)
-        if (z < 30 && far < best) [near, best] = [i, far]
+        if (Math.abs(z - ground) < 30 && far < best) [near, best] = [i, far]
       })
       const light = roadLight.light[Math.floor(near / roadLight.every)].map(v => Math.max(catLeast, v)) as [number, number, number]
       for (const material of [...catLooks.values(), ...coat]) {
@@ -982,6 +999,8 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         material.update()
       }
     }
+    if (at) place(cat, at.x, at.y, at.z + at.lift, at.heading)
+    if (loose) rollYarn(loose)
     // Out of the picture it keeps still, which costs nothing.
     if (!moved && Math.hypot(view.x - spot.x, view.y - spot.y) * metres > 2.4) return
     const pose = move(catNow, seconds), { ball, rock } = pose
@@ -996,20 +1015,20 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     const swell = pose.round + .016 * pose.breath
     jointOf.get('ribs')!.setLocalScale(1, swell, swell)
     jointOf.get('eyes')!.setLocalScale(1, 1, Math.max(.06, pose.eyes))
-    yarn.setLocalPosition(yarnAt.x + ball[0], yarnAt.y, yarnAt.z - ball[1])
+    if (!loose) yarn.setLocalPosition(yarnAt.x + ball[0], yarnAt.y, yarnAt.z - ball[1])
     looseEnd.setLocalPosition(yarnAt.x + ball[0], yarnAt.y, yarnAt.z - ball[1])
     looseEnd.setLocalEulerAngles(0, ball[1] / .2 * 45, 0)        // it swings round behind the ball
-    yarn.setLocalEulerAngles(-ball[1] / .046 * deg, 0, -ball[0] / .046 * deg - rock)
+    if (!loose) yarn.setLocalEulerAngles(-ball[1] / .046 * deg, 0, -ball[0] / .046 * deg - rock)
     const cos = Math.cos(spot.heading), sin = Math.sin(spot.heading)
     // `x` ahead and `y` to its right, and turned `left`, on the floor.
-    const under = (node: Entity, x: number, y: number, left = 0) => place(node, spot.x + (x * cos - y * sin) / metres, spot.y + (x * sin + y * cos) / metres, .5, spot.heading - left)
+    const under = (node: Entity, x: number, y: number, left = 0) => place(node, spot.x + (x * cos - y * sin) / metres, spot.y + (x * sin + y * cos) / metres, .5 + ground, spot.heading - left)
     for (const [name, node] of pawShades) {
       const { x, y, high, left }: CatFoot = pose.feet[name], length = name.startsWith('hind') ? .026 : .010
-      node.enabled = high < .012
+      node.enabled = high < .012 && !at?.lift
       under(node, x - length, -y, left)
     }
     under(bellyShade, pose.belly.x, -pose.belly.y, pose.belly.left)
-    under(yarnFoot, yarnAt.x + ball[0], yarnAt.z - ball[1])
+    if (!loose) under(yarnFoot, yarnAt.x + ball[0], yarnAt.z - ball[1])
   }
 
   // Each car's tyre marks lie on the level that car is on.
@@ -1049,7 +1068,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     const swivel = chairAt(office.hazards.chair, time), wheel = swivel.wheels.reduce((best, w) => Math.hypot(w.x - view.x, w.y - view.y) < Math.hypot(best.x - view.x, best.y - view.y) ? w : best)
     hold('castors', .16, view, wheel, 520)
     sound('creaks', time % 3.2 < .3, view, swivel, 610, 780, .22)
-    const { mood, since, spot: corner } = scene.cat, pet = catSpots[corner]
+    const { mood, since, spot: corner } = scene.cat, pet = scene.cat.at ?? catSpots[corner]
     sound('mew', mood === 'watch' && since < .4, view, pet, 620, 980, .28)
     hold('growl', mood === 'ready' ? .14 : 0, view, pet, 92 + 10 * Math.sin(time * 40), 'buzz')
     hold('purr', mood === 'wash' ? .06 + .05 * Math.sin(time * 150) : 0, view, pet, 330)
@@ -1087,7 +1106,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
       }
     }
     paint(poses, 1)
-    fadeWhatHides(watched, scene.cat.spot)
+    fadeWhatHides(watched, scene.cat.at ? undefined : scene.cat.spot)
     drawCat(view, scene.cat)
     // In a shared view things on a faded desk go when any car is far below them.
     const lowest = Math.min(...watched.map(pose => pose.z))

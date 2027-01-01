@@ -14,8 +14,8 @@ const sub = (a: V, b: V): V => add(a, b, -1), dot = (a: V, b: V) => a[0] * b[0] 
 const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const unit = (a: V): V => { const l = size(a) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
 const lerp = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
-const mul = (a: Q, b: Q): Q => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]
-const about = (axis: V, angle: number): Q => { const s = Math.sin(angle / 2); return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2)] }
+export const mul = (a: Q, b: Q): Q => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]
+export const about = (axis: V, angle: number): Q => { const s = Math.sin(angle / 2); return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2)] }
 export const turned = (q: Q, v: V): V => { const u: V = [q[0], q[1], q[2]], t = cross(u, v), w = cross(u, t); return [v[0] + 2 * (q[3] * t[0] + w[0]), v[1] + 2 * (q[3] * t[1] + w[1]), v[2] + 2 * (q[3] * t[2] + w[2])] }
 const slerp = (a: Q, b: Q, k: number): Q => {
   const same = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], s = same < 0 ? -1 : 1, q = a.map((v, i) => v * (1 - k) + b[i] * s * k), l = Math.hypot(...q)
@@ -35,15 +35,15 @@ function frames(d0: V, p0: V, d1: V, p1: V): Q {
 
 type Arm = { wrist: V; elbow: V; fingers: V; back: V; curl: number }
 type Leg = { knee: V; ankle: V; toes: V }
-/** Everything a pose says. Points and directions are in the room; left first. `look` is which way the face is turned, `lids` 0 shut to 1 open. */
-type Pose = { hips: V; pelvis: Q; chest: Q; head: Q; arms: [Arm, Arm]; legs: [Leg, Leg]; lids: number }
+/** Everything a pose says. Points and directions are in the room; left first. `look` is which way the face is turned, `lids` 0 shut to 1 open, and `mouth` the same (open if not said: it is modelled open). */
+type Pose = { hips: V; pelvis: Q; chest: Q; head: Q; arms: [Arm, Arm]; legs: [Leg, Leg]; lids: number; mouth?: number }
 export type Joints = { at: V[]; turn: Q[] }
 
 // ---------------------------------------------------------------- its bones
 type Side = 'L' | 'R'
-const { middle, sides, eye } = shape, spine = new Map(middle.map(b => [b.name, b]))
+const { middle, sides, eye, jaw } = shape, spine = new Map(middle.map(b => [b.name, b]))
 /** In the same order as art/nursery/baby.py has them. */
-export const boneNames = [...middle.map(b => b.name), ...(['L', 'R'] as Side[]).flatMap(s => sides.map(b => b.name + s)), 'eyeL', 'eyeR', 'lidL', 'lidR']
+export const boneNames = [...middle.map(b => b.name), ...(['L', 'R'] as Side[]).flatMap(s => sides.map(b => b.name + s)), 'eyeL', 'eyeR', 'lidL', 'lidR', 'jaw']
 const index = new Map(boneNames.map((n, i) => [n, i]))
 const mirrored = (p: number[], side: Side): V => [p[0], side === 'L' ? p[1] : -p[1], p[2]]
 const from = new Map<string, V>(), to = new Map<string, V>()
@@ -52,6 +52,7 @@ for (const side of ['L', 'R'] as Side[]) {
   for (const b of sides) { from.set(b.name + side, mirrored(b.at, side)); to.set(b.name + side, mirrored(b.to, side)) }
   for (const n of ['eye', 'lid']) from.set(n + side, mirrored(eye.at, side))
 }
+from.set('jaw', jaw.at as V)
 export const restAt = boneNames.map(n => from.get(n)!)
 const long = (n: string) => size(sub(to.get(n)!, from.get(n)!)), way = (n: string) => unit(sub(to.get(n)!, from.get(n)!))
 export const upper = long('upperArmL'), fore = long('foreArmL'), thigh = long('thighL'), shin = long('shinL')
@@ -115,6 +116,8 @@ function jointsOf(pose: Pose, gaze: [number, number], floor: number): Joints {
     put('eye' + side, out('eye' + side, 'head'), mul(pose.head, mul(about([0, 0, 1], gaze[0]), about([0, 1, 0], gaze[1]))))
     put('lid' + side, out('lid' + side, 'head'), mul(pose.head, about([0, 1, 0], .60 - 1.12 * open + gaze[1] * .5 * open)))
   }
+  // Its chin comes up to shut its mouth.
+  put('jaw', out('jaw', 'head'), mul(pose.head, about([0, 1, 0], -.15 * (1 - Math.max(0, Math.min(1, pose.mouth ?? 1))))))
   return { at, turn }
 }
 
@@ -159,7 +162,7 @@ function napping(place: BabyPlace, floor: number, t: number, id: number): Pose {
 }
 /** m it crawls for each time round all four; what part of that each hand and knee is down for. */
 const stride = .25, down = .64
-type Crossing = ReturnType<typeof onItsWay>
+type Crossing = NonNullable<BabyAct['path']>
 function crawling(across: Crossing, floor: number, t: number): Pose {
   const { place, gone, going, ahead, settled } = across.at(t), { yaw, at, way: to } = placed(place, floor), phase = gone / stride
   /** Where a hand or knee is: it stays where it was put on the mattress until it is lifted, and is set down where the body will
@@ -254,6 +257,7 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
     const id = Math.round(act.from * 10)
     if (act.kind === 'sit') return sitting(keptIn(act.a, spec, 60, 70), floor, t, id)
     if (act.kind === 'nap') return napping(keptIn(act.a, spec, 130, 130), floor, t, id)
+    if (act.kind === 'crawl' && act.path) return crawling(act.path, floor, t)
     if (act.kind === 'crawl') {
       if (onNow?.act !== act) onNow = { act, across: onItsWay(act, spec) }
       return crawling(onNow.across, floor, t)
@@ -299,7 +303,9 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
     gaze = [gaze[0] * .4 + turnedTo.eyeYaw, gaze[1] * .4 + turnedTo.eyeTip]
     // A blink every few seconds, now and then two.
     const n = Math.floor(time / 3.4), s = time - n * 3.4 - 2.2 * chance(n), blink = (v: number) => Math.max(0, 1 - Math.abs(v - .09) / .09), shut = Math.max(blink(s), chance(n + .5) < .25 ? blink(s - .32) : 0)
-    return jointsOf({ ...pose, lids: pose.lids * (1 - shut) }, gaze, floor)
+    // Its mouth is shut asleep, and awake opens now and then as it babbles.
+    const babble = Math.max(0, Math.sin(time * 1.3) * Math.sin(time * .37 + 1)), mouth = Math.min(1, babble * 1.8) * Math.min(1, pose.lids * 2)
+    return jointsOf({ ...pose, lids: pose.lids * (1 - shut), mouth }, gaze, floor)
   }
   return { at }
 }

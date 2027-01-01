@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { games, gamesSession } from '../src/games/games-course.ts'
 import { gamesCycle } from '../src/games/hazards.ts'
+import { matchesGenerator } from './track-generator.mjs'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -50,9 +49,7 @@ test('Games Room uses the games ID', () => {
 })
 
 test('the Games Room track file is what its generator writes', () => {
-  const file = new URL('../src/assets/games/games-track.json', import.meta.url), before = readFileSync(file, 'utf8')
-  execFileSync(process.execPath, [fileURLToPath(new URL('../art/games/build-games.mjs', import.meta.url))])
-  assert.equal(readFileSync(file, 'utf8'), before)
+  matchesGenerator('games', ['src/assets/games/games-track.json'], ['pool-break.mjs'])
 })
 
 test('the lap is longer than Home Office and shorter than Garage Shed, on several levels', () => {

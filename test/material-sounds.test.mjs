@@ -28,8 +28,18 @@ test('things sound like what they are', () => {
     ['Bean bag', 'soft'], ['Chess queen', 'wood'], ['Coffee mug', 'china'], ['Books', 'card'], ['Trainers', 'rubber'], ['Toothbrush', 'plastic'], ['Kettlebell', 'steel']]) assert.equal(materialOf(name), material, name)
 })
 
-/** How loud each band is, of what a phone's speaker lets through, as shares of the whole. */
-function heardOnPhone(name) {
+/** The same run of random numbers every time (mulberry32), so a knock's noise does not change from one test run to the next. */
+function seeded(seed) {
+  return () => {
+    seed = seed + 0x6D2B79F5 | 0
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+    return ((t ^ t >>> 14) >>> 0) / 2 ** 32
+  }
+}
+
+/** How loud each band is in one knock, of what a phone's speaker lets through. */
+function bandPower(name) {
   const rate = 16000, wave = impact(name, rate), bands = [400, 630, 900, 1250, 1800, 2500, 3600, 5000, 7000], power = []
   for (const hz of bands) {
     let re = 0, im = 0, sum = 0
@@ -42,11 +52,18 @@ function heardOnPhone(name) {
     }
     power.push(sum)
   }
+  return power
+}
+
+/** How loud each band is over several knocks, as shares of the whole: one knock's noise is uneven by chance, the material is not. */
+function heardOnPhone(name) {
+  const each = Array.from({ length: 8 }, () => bandPower(name)), power = each[0].map((_, band) => each.reduce((sum, knock) => sum + knock[band], 0))
   const all = Math.sqrt(power.reduce((sum, p) => sum + p * p, 0))
   return power.map(p => p / all)
 }
 
-test('each material can be told from the others on a phone, which plays nothing low', () => {
+test('each material can be told from the others on a phone, which plays nothing low', t => {
+  t.mock.method(Math, 'random', seeded(1))
   const names = ['rubber', 'wood', 'card', 'plastic', 'food', 'steel', 'glass'], heard = names.map(heardOnPhone)
   for (let a = 0; a < names.length; a++) for (let b = a + 1; b < names.length; b++) {
     const alike = heard[a].reduce((sum, v, i) => sum + v * heard[b][i], 0)

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { bedroom, bedroomSession } from '../src/bedroom/bedroom-course.ts'
 import { bedroomBetween, packBedroom } from '../src/bedroom/bedroom-motion.ts'
@@ -11,6 +9,7 @@ import { armAt, blasterAt, darts, doorEvery, doorWants, fansAt, gunWinds, hamste
 import { bedroomRace } from '../server/bedroom-race.ts'
 import { idleControls } from '../src/room-protocol.ts'
 import { garageCar } from '../src/garage/garage-physics.ts'
+import { matchesGenerator } from './track-generator.mjs'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -60,9 +59,7 @@ test('the Bedroom is one of the game’s tracks, and its own page is not in the 
 })
 
 test('the Bedroom track file is what its generator writes', () => {
-  const file = new URL('../src/assets/bedroom/bedroom-track.json', import.meta.url), before = readFileSync(file, 'utf8')
-  execFileSync(process.execPath, [fileURLToPath(new URL('../art/bedroom/build-bedroom.mjs', import.meta.url))])
-  assert.equal(readFileSync(file, 'utf8'), before)
+  matchesGenerator('bedroom', ['src/assets/bedroom/bedroom-track.json'])
 })
 
 test('the lap is 36 to 53 metres: floor, under the bed, the bed and the desk', () => {

@@ -92,7 +92,7 @@ const indoors: Partial<Record<MaterialName, string>> = {
     Laundry basket, Basket, Toothpaste tube, Toothpaste cap, Tape roll, Office chair, Train, Barrier, Kettlebell handle, Robot, Remote, Record deck,
     Game controller, Vacuum, Edge dominoes, Vacuum dock, Extension lead, Edge radio, Fruit crates, Bread crates, Water packs, Drinks pallet, Basket stack, Wet floor sign, Till, Card reader,
     Sweet machines, Gumball, Flower buckets, Mop bucket, Bag roll`,
-  soft: `Snake, Towel stack, Rolled towels, Folded flannels, Bean bag, Floor cushion, Hand, Cat, Schoolbag, Guitar case, Rolled rug, Tripod bag, Paw,
+  soft: `Snake, Foam dart, Towel stack, Rolled towels, Folded flannels, Bean bag, Floor cushion, Hand, Cat, Schoolbag, Guitar case, Rolled rug, Tripod bag, Paw,
     Mole, Frog, Rolled blind, Rolled projector screen, Sofa base, Sofa back, Sofa arm, Seat cushion, Back cushion, Throw pillow, Folded throw, Pillow,
     Armchair, Armchair arm, Armchair back, Pouffe, Knitting basket, Slippers, Wool, Edge cushions, Edge snake, Edge slippers, Edge umbrella, Edge woollens, Edge tote bag, Dog bed, Satchel, Carrier bags`,
   rubber: 'Trainers, Extension lead, Yoga mat, Eraser, Cork, Edge yoga mat, Edge boots, Trolley wheel',

@@ -11,7 +11,9 @@ export type BabySpec = { floor: number; pen: { x0: number; y0: number; x1: numbe
 export type BabyPlace = { x: number; y: number; heading: number }
 export type BabyAct = { kind: 'sit' | 'nap' | 'crawl' | 'reach'; from: number; long: number; a: BabyPlace; b: BabyPlace
   /** Reaching: at each of these spots in turn, with its right arm (1) or its left (-1). */
-  spots: { spot: BabySpot; place: BabyPlace }[]; arm: 1 | -1 }
+  spots: { spot: BabySpot; place: BabyPlace }[]; arm: 1 | -1
+  /** Crawling after something that moves, as the campaign's baby does, rather than from `a` to `b`: where it is now, and where it was after so many metres. */
+  path?: { at(t: number): { place: BabyPlace; gone: number; going: number; ahead: number; settled: number }; where(gone: number): BabyPlace } }
 
 const metre = 545
 export const crawlSpeed = .34 * metre

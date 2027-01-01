@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { madeFrom } from '../src/garage/impacts.ts'
 import { living, livingSession } from '../src/living/living-course.ts'
+import { matchesGenerator } from './track-generator.mjs'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -53,9 +52,7 @@ test('the game knows the Living Room by the same road, and its lab page stays ou
 })
 
 test('the Living Room track file is what its generator writes', () => {
-  const file = new URL('../src/assets/living/living-track.json', import.meta.url), before = readFileSync(file, 'utf8')
-  execFileSync(process.execPath, [fileURLToPath(new URL('../art/living/build-living.mjs', import.meta.url))])
-  assert.equal(readFileSync(file, 'utf8'), before)
+  matchesGenerator('living', ['src/assets/living/living-track.json'])
 })
 
 test('the lap is a little shorter than the Kitchen\'s, on seven levels from the floor to the piano', () => {

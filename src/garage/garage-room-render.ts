@@ -3,7 +3,7 @@ import { roomCamera } from '../room-camera.ts'
 import { track, garageRoomCourse } from './garage-course.ts'
 import { garageWorld, garageCourse } from './garage-physics.ts'
 import { garageCars } from './cars.ts'
-import { between } from './gym.ts'
+import { between, rogueBetween } from './gym.ts'
 import { garageQuality, garageRenderer } from './garage-render.ts'
 import { powerUpView } from '../power-up-view.ts'
 import { wreckBetween } from './in-between.ts'
@@ -49,6 +49,7 @@ export async function garageRoomRenderer(canvas: HTMLCanvasElement, colours: num
       shade: world.inZone(track.shade, x, y, z)?.level ?? 1,
       overhead: beneath,
       blade: { angle: state.blade }, water: state.water,
+      belt: state.belt, rogue: rogueBetween(state.rogue, desk.nextGarage?.rogue, desk.progress),
       gym: between(state.gym, desk.nextGarage?.gym ?? state.gym, desk.progress),
     }, elapsed, shared, marker, effect)
   }, { surface: (x, y, z) => world.support(x, y, z), followJump: true, followGarageAirborne: true, victoryLift: 8, useVictoryOrigin: true })

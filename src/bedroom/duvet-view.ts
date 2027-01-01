@@ -3,7 +3,7 @@
 // printed on it from above, so that the lines stay where the road is while the cloth under them moves.
 import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PRIMITIVE_TRIANGLES, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
-import { downSpill, duvetLies } from './sleeper.ts'
+import { downSpill, duvetLies, emptied } from './sleeper.ts'
 import type { BedSpec, Duvet, SleeperSpec } from './sleeper.ts'
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
@@ -144,7 +144,7 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
   /** `time` is what makes it tremble before they move, and rise and fall as they breathe. */
   function draw(duvet: Duvet, time: number, cars: readonly (Pressing | undefined)[] = [], arm?: Parameters<typeof over>[0]) {
     const { shares, pose } = duvet, shiver = pose.stir, breath = Math.sin(time * 1.9)
-    const key = shares.map(share => share.toFixed(4)).join() + (shiver ? time : Math.round(breath * 12)) + (arm?.reach ?? 0).toFixed(4)
+    const key = shares.map(share => share.toFixed(4)).join() + (duvet.flat ?? 0).toFixed(3) + (shiver ? time : Math.round(breath * 12)) + (arm?.reach ?? 0).toFixed(4)
     const near = cars.some(car => car && car.x > bed.x0 - 60 && car.x < print.x1 + 260 && car.y > bed.y0 && car.y < print.y1 + 120)
     if (key === shown && !near && !pressed) return
     shown = key
@@ -154,9 +154,10 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
       let x = 0, y = 0, z = 0, light = 0
       for (const { share, from, light: lit } of live) { x += share * from[p]; y += share * from[p + 1]; z += share * from[p + 2]; light += share * lit[k] }
       x *= scale; y *= scale; z *= scale
+      if (duvet.flat && z > bed.z) z = bed.z + (z - bed.z) * emptied(bed, duvet, y)
       // Their chest rises and falls under it; and before they move, it trembles where it lies on them.
       const dx = (x - chestX) / 150, dy = (y - chestY) / 170, over = z - bed.z
-      if (over > 20) z += breath * 2.4 * Math.exp(-dx * dx - dy * dy)
+      if (over > 20 && !duvet.flat) z += breath * 2.4 * Math.exp(-dx * dx - dy * dy)
       if (shiver && over > 14) z += shiver * 2 * Math.sin(time * 46 + x * .06 + y * .04) * smooth((over - 14) / 30)
       plan[p] = x; plan[p + 1] = y; plan[p + 2] = z
       positions[p] = x * metres; positions[p + 1] = z * metres; positions[p + 2] = y * metres
