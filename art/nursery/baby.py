@@ -649,6 +649,40 @@ def build():
             grown = np.clip((p[:, 2] - .332) / .034, 0, 1) * np.clip((.012 - p[:, 0]) / .022, 0, 1)
             return nape_tone + (hair - nape_tone) * (grown * grown * (3 - 2 * grown))[:, None]
         parts.append((neck, "skin", nape, v))
+        # Its legs are a baby's: a thick thigh that narrows little, a knee that is a soft round and no joint to see, a short shin
+        # with its calf behind, a crease where the sleepsuit gathers at the ankle, and a foot that is short, broad and deep.
+        for side, k in (("L", 1), ("R", -1)):
+            hip, knee, ankle, toe = JOINT["thigh" + side][2], JOINT["shin" + side][2], JOINT["foot" + side][2], JOINT["foot" + side][3]
+            along, down, back = (toe - ankle).normalized(), Vector((0, 0, -1)), (knee - hip).cross(ankle - knee).cross(ankle - knee).normalized()
+            if back.dot(Vector((-1, 0, 0))) < 0:
+                back = -back
+            blobs = limb(hip.lerp(knee, .06), knee.lerp(hip, .16), .060, .050, 6, .004) + [(knee.lerp(hip, .04) - back * .004, .046)]
+            blobs += limb(knee.lerp(ankle, .16), ankle.lerp(knee, .16), .041, .034, 5, .002) + [(knee.lerp(ankle, .40) + back * .010, .034)]
+            blobs += [(ankle.lerp(knee, .05), .0295), (ankle + down * .004 - along * .006, (.031, .030, .027)), (ankle.lerp(toe, .42) + down * .006, (.034, .031, .025)),
+                      (ankle.lerp(toe, .84) + down * .008, (.030, .032, .022)), (Vector((0, k * .040, -.022)), (.066, .058, .052))]
+            leg = thinned(melted(blobs, .004, 6), 1500)
+            q, _ = arrays(leg.data)
+            def share(a, b):                                            # how far along a to b, 0 to 1 and beyond
+                a, b = np.array(a), np.array(b)
+                return (q - a) @ (b - a) / ((b - a) @ (b - a))
+            t1, t2, t3 = share(hip, knee), share(knee, ankle), share(ankle, toe)
+            ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+            foot, shin = ease(t3 * 3 + .5), ease((t1 - 1) * 4 + .5)
+            body = 1 - ease(t1 * 3.2 + .15)
+            v = np.zeros((len(q), len(ALL)))
+            v[:, INDEX["foot" + side]] = foot
+            v[:, INDEX["shin" + side]] = (1 - foot) * shin
+            v[:, INDEX["thigh" + side]] = (1 - foot) * (1 - shin) * (1 - body)
+            v[:, INDEX["hips"]] = (1 - foot) * (1 - shin) * body
+            def cloth(q, n, ankle=np.array(ankle), shank=np.array((knee - ankle).normalized())):
+                up = (q - ankle) @ shank                                # the gathered cuff: a darker line round the ankle
+                return np.clip(blue * 1.02, 0, 1) * (1 - .10 * np.exp(-((up - .012) / .004) ** 2))[:, None]
+            parts.append((leg, "suit", cloth, v))
+        # Between its legs and its body is its seat, round with a nappy.
+        seat = thinned(melted([(Vector((-.006, 0, .085)), (.078, .100, .045)), (Vector((.013, 0, .062)), (.097, .111, .050)), (Vector((.013, 0, .040)), (.098, .112, .050)), (Vector((.008, 0, .004)), (.090, .104, .064)), (Vector((-.026, 0, -.010)), (.072, .092, .060))], .004, 6), 1000)
+        v = np.zeros((len(seat.data.vertices), len(ALL)))
+        v[:, INDEX["hips"]] = 1
+        parts.append((seat, "suit", lambda p, n: np.tile(np.clip(blue * 1.02, 0, 1), (len(p), 1)), v))
         # Its collar is a band round its neck, lower under its chin: the cut edge of the model's cloth is under it.
         ring = []
         for i in range(40):
@@ -866,7 +900,12 @@ def modelled():
     off = np.hypot(rest[:, 0] - .004, rest[:, 1])
     ragged = cloth[faces].all(1) & ((rest[faces, 2] > .284) & (off[faces] < .082)).any(1)
     slivers = (~cloth)[faces].all(1) & ((rest[faces, 2] < .312) & (rest[faces, 0] < .058)).all(1)
-    faces = faces[~ragged & ~slivers]
+    # Its legs came bent double under it, and straightening them pulled the cloth into pipes: the baby has legs of its own (see build).
+    legs = sum(w[:, INDEX[part + side]] for part in ("thigh", "shin", "foot") for side in "LR")
+    # The cloth's cut edge above its seat is drawn in, so that it goes into the seat all the way round and no hem hangs off its back.
+    waist = cloth & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5) & (rest[:, 2] < .085)
+    rest[waist, :2] = np.array([.013, 0]) + (rest[waist, :2] - np.array([.013, 0])) * (1 - .16 * np.clip((.085 - rest[waist, 2]) / .04, 0, 1))[:, None]
+    faces = faces[~ragged & ~slivers & ~(legs[faces] > .2).any(1) & ~(cloth[faces].all(1) & ((rest[faces, 2] < .030) & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5)[faces]).any(1))]    # and its seat
     skin = faces[(~cloth)[faces].all(1)]
     sides = np.concatenate([skin[:, [0, 1]], skin[:, [1, 2]], skin[:, [2, 0]]])
     seen = {}
