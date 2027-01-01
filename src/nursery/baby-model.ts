@@ -70,9 +70,12 @@ export function babyModel(app: Application, file: ArrayBuffer, knit: StandardMat
     // It reaches out of any box drawn round it as it was modelled.
     instance.setCustomAabb(new BoundingBox(new Vec3(), new Vec3(1.1, 1.1, 1.1)))
     instance.cull = false
-    return { instance, solid, glass: seeThrough(solid) }
+    return { instance, solid, glass: seeThrough(solid), look: part.look }
   })
   root.addComponent('render', { meshInstances: parts.map(p => p.instance), castShadows: true })
+  // Its skin takes no thrown shadow: the shadow its own chin and brow throw on it is a few coarse squares with hard edges, which read
+  // as tears down its cheeks and a hole at its collar. Its shade is baked into its colours; its suit still takes the room's shadows.
+  for (const p of parts) if (p.look !== 'suit') p.instance.receiveShadow = false
   /** Its dummy, in its mouth: only the campaign's baby has one. */
   let dummy: Entity | undefined
   function suck(on: boolean) {

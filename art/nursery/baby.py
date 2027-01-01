@@ -1,4 +1,4 @@
-"""The baby in the crib: one soft body in a sleepsuit, with a head and two hands, and 27 joints inside for baby-rig.ts to move.
+"""The baby in the crib: one soft body in a sleepsuit, with a head and two hands, and 28 joints inside for baby-rig.ts to move.
 It is modelled sitting up with its arms and legs held away from it, so that every bend starts from half way. Metres; x is the way it
 faces, y to its left, z up, as in src/nursery/baby-bones.json. A real one is 72 cm long; this one is 94, as the crib is as big."""
 import json
@@ -23,7 +23,7 @@ def rgb(h):
 
 
 def bones():
-    """(name, parent, at, to, r) for every joint, the left ones and their mirrors, then its eyes and upper eyelids."""
+    """(name, parent, at, to, r) for every joint, the left ones and their mirrors, then its eyes, upper eyelids and jaw."""
     out = [(b["name"], b["parent"], Vector(b["at"]), Vector(b["to"]), b["r"]) for b in BONES["middle"]]
     middle = {b["name"] for b in BONES["middle"]}
     for side, k in (("L", 1), ("R", -1)):
@@ -39,6 +39,7 @@ def bones():
 
 
 ALL = bones()
+LIT = set()                                                             # parts that cloth covers as it is made and a bend uncovers: not shaded as if shut in
 INDEX = {b[0]: i for i, b in enumerate(ALL)}
 JOINT = {b[0]: b for b in ALL}
 
@@ -637,18 +638,18 @@ def build():
         # The model's head and sleepsuit are two shells, which part when it sits up: a neck of its own joins them. It is narrow under
         # the skull and broadens into the shoulders; up its nape it is the colour of the hair, so the skull's lower edge does not show on it.
         blobs = limb(Vector((.026, 0, .356)), Vector((.012, 0, .300)), .045, .046, 5) + limb(Vector((.012, 0, .300)), Vector((.004, 0, .262)), .046, .054, 4)
-        blobs += [(Vector((-.018, k * .030, .268)), (.034, .034, .026)) for k in (1, -1)] + [(Vector((.000, 0, .250)), (.060, .068, .026))]
+        blobs += [(Vector((-.016, k * .026, .262)), (.030, .030, .022)) for k in (1, -1)] + [(Vector((.000, 0, .250)), (.060, .068, .026))]
         # Under the back of its skull, which the model leaves open, is the rest of its head.
         blobs += [(Vector((-.010, 0, .356)), (.040, .052, .038)), (Vector((-.002, 0, .336)), (.043, .050, .030))]
         neck = thinned(melted(blobs, .0035, 6), 900)
         p, _ = arrays(neck.data)
         v = np.zeros((len(p), len(ALL)))
-        up, low = np.clip((p[:, 2] - .290) / .05, 0, 1), np.clip((.283 - p[:, 2]) / .03, 0, 1)
+        up, low = np.clip((p[:, 2] - .290) / .05, 0, 1), np.clip((.298 - p[:, 2]) / .034, 0, 1)
         v[:, INDEX["head"]], v[:, INDEX["neck"]], v[:, INDEX["chest"]] = up, (1 - up) * (1 - low), (1 - up) * low
         def nape(p, n):
-            grown = np.clip((p[:, 2] - .332) / .034, 0, 1) * np.clip((.012 - p[:, 0]) / .022, 0, 1)
-            return nape_tone + (hair - nape_tone) * (grown * grown * (3 - 2 * grown))[:, None]
+            return nape_tone + (hair - nape_tone) * hairline(p)[:, None]
         parts.append((neck, "skin", nape, v))
+        LIT.add(neck.name)
         # Its legs are a baby's: a thick thigh that narrows little, a knee that is a soft round and no joint to see, a short shin
         # with its calf behind, a crease where the sleepsuit gathers at the ankle, and a foot that is short, broad and deep.
         for side, k in (("L", 1), ("R", -1)):
@@ -657,9 +658,9 @@ def build():
             if back.dot(Vector((-1, 0, 0))) < 0:
                 back = -back
             blobs = limb(hip.lerp(knee, .06), knee.lerp(hip, .16), .060, .050, 6, .004) + [(knee.lerp(hip, .04) - back * .004, .046)]
-            blobs += limb(knee.lerp(ankle, .16), ankle.lerp(knee, .16), .041, .034, 5, .002) + [(knee.lerp(ankle, .40) + back * .010, .034)]
-            blobs += [(ankle.lerp(knee, .05), .0295), (ankle + down * .004 - along * .006, (.031, .030, .027)), (ankle.lerp(toe, .42) + down * .006, (.034, .031, .025)),
-                      (ankle.lerp(toe, .84) + down * .008, (.030, .032, .022)), (Vector((0, k * .040, -.022)), (.066, .058, .052))]
+            blobs += limb(knee.lerp(ankle, .16), ankle.lerp(knee, .18), .041, .031, 5, .003) + [(knee.lerp(ankle, .40) + back * .010, .034)]
+            blobs += [(ankle.lerp(knee, .06), .0265), (ankle - along * .016 + down * .012, (.025, .026, .023)), (ankle.lerp(toe, .30) + down * .010, (.030, .030, .023)),
+                      (ankle.lerp(toe, .62) + down * .012, (.028, .033, .019)), (ankle.lerp(toe, .80) + down * .013, (.022, .034, .016))]
             leg = thinned(melted(blobs, .004, 6), 1500)
             q, _ = arrays(leg.data)
             def share(a, b):                                            # how far along a to b, 0 to 1 and beyond
@@ -678,19 +679,24 @@ def build():
                 up = (q - ankle) @ shank                                # the gathered cuff: a darker line round the ankle
                 return np.clip(blue * 1.02, 0, 1) * (1 - .10 * np.exp(-((up - .012) / .004) ** 2))[:, None]
             parts.append((leg, "suit", cloth, v))
+            LIT.add(leg.name)
         # Between its legs and its body is its seat, round with a nappy.
-        seat = thinned(melted([(Vector((-.006, 0, .085)), (.078, .100, .045)), (Vector((.013, 0, .062)), (.097, .111, .050)), (Vector((.013, 0, .040)), (.098, .112, .050)), (Vector((.008, 0, .004)), (.090, .104, .064)), (Vector((-.026, 0, -.010)), (.072, .092, .060))], .004, 6), 1000)
-        v = np.zeros((len(seat.data.vertices), len(ALL)))
-        v[:, INDEX["hips"]] = 1
+        seat = thinned(melted([(Vector((-.006, 0, .085)), (.078, .100, .045)), (Vector((.013, 0, .062)), (.097, .111, .050)), (Vector((.013, 0, .040)), (.098, .112, .050)), (Vector((.008, 0, .004)), (.090, .104, .064)), (Vector((-.026, 0, -.012)), (.076, .098, .064)), (Vector((.000, 0, -.024)), (.070, .100, .054))], .004, 6), 1200)
+        q, _ = arrays(seat.data)
+        v = np.zeros((len(q), len(ALL)))
+        v[:, INDEX["spine"]] = np.clip((q[:, 2] - .040) / .050, 0, 1)      # its top bends with the cloth it goes into
+        v[:, INDEX["hips"]] = 1 - v[:, INDEX["spine"]]
+        LIT.add(seat.name)
         parts.append((seat, "suit", lambda p, n: np.tile(np.clip(blue * 1.02, 0, 1), (len(p), 1)), v))
-        # Its collar is a band round its neck, lower under its chin: the cut edge of the model's cloth is under it.
+        # Its neckline is a thin rib round its neck, lower under its chin, on a yoke that lies flat over the cut edge of the model's cloth.
         ring = []
-        for i in range(40):
-            q = i / 40 * math.tau
-            ring.append((Vector((.000 + .064 * math.cos(q), .068 * math.sin(q), .273 - .007 * math.cos(q))), .0120))
-        band = thinned(melted(ring + [(Vector((.000, 0, .262)), (.062, .066, .014)), (Vector((.022, 0, .258)), (.052, .050, .014)), (Vector((.040, 0, .246)), (.036, .048, .018))], .003, 5), 1100)
+        for i in range(96):
+            q = i / 96 * math.tau
+            ring.append((Vector((.002 + .057 * math.cos(q), .060 * math.sin(q), .2770 - .007 * math.cos(q))), .0046))
+        band = thinned(melted(ring + [(Vector((.000, 0, .262)), (.060, .063, .014)), (Vector((.022, 0, .258)), (.052, .050, .014)), (Vector((.040, 0, .246)), (.036, .048, .018))], .0025, 8), 1400)
         v = np.zeros((len(band.data.vertices), len(ALL)))
         v[:, INDEX["chest"]], v[:, INDEX["neck"]] = .7, .3
+        LIT.add(band.name)
         parts.append((band, "suit", lambda p, n: np.tile(np.clip(blue * 1.04, 0, 1), (len(p), 1)), v))
         return parts
     first = suit()
@@ -716,7 +722,7 @@ def build():
         v = np.zeros((len(p), len(ALL)))
         if bone == "head":
             low = np.clip((.315 - p[:, 2]) / .035, 0, 1) * np.clip((.075 - p[:, 0]) / .03, 0, 1)
-            lower = np.clip((.283 - p[:, 2]) / .03, 0, 1)
+            lower = np.clip((.298 - p[:, 2]) / .034, 0, 1)
             v[:, INDEX["head"]], v[:, INDEX["neck"]], v[:, INDEX["chest"]] = 1 - low, low * (1 - lower), low * lower
         else:
             v[:, INDEX[bone]] = 1
@@ -725,6 +731,14 @@ def build():
 
 
 BODY = os.path.join(HERE, "baby-body.glb")
+def hairline(p):
+    """How far each point is under the hair at the back of its head, 0 to 1: it grows down to its nape, higher towards its ears."""
+    wide = np.clip((np.abs(p[:, 1]) - .034) / .030, 0, 1)
+    line = .309 + .052 * wide ** 2 + .002 * np.sin(p[:, 1] * 900) * np.sin(p[:, 1] * 370 + 1)    # level across its nape, then up behind each ear
+    grown = np.clip((p[:, 2] - line) / .022, 0, 1) * np.clip((.012 - p[:, 0]) / .020, 0, 1) * (np.abs(p[:, 1]) < .068)    # and it thins out to nothing
+    return grown * grown * (3 - 2 * grown)
+
+
 # Where its joints are inside baby-body.glb, which is modelled crawling: turned to face +x, in the file's own units, left-hand ones.
 # Middle joints have where they are and how far their part leans forward from upright, in degrees; the others where they start and end.
 CRAWL = {"size": .30, "head size": .25,
@@ -900,18 +914,66 @@ def modelled():
     off = np.hypot(rest[:, 0] - .004, rest[:, 1])
     ragged = cloth[faces].all(1) & ((rest[faces, 2] > .284) & (off[faces] < .082)).any(1)
     slivers = (~cloth)[faces].all(1) & ((rest[faces, 2] < .312) & (rest[faces, 0] < .058)).all(1)
+    # Its arms came reaching down and forward, and bringing them out bunches the cloth over its shoulders into folds: it is evened out.
+    near = np.zeros(len(rest), bool)
+    for side in "LR":
+        near |= np.linalg.norm(rest - np.array(JOINT["upperArm" + side][2]), axis=1) < .075
+    near &= cloth
+    both = faces[cloth[faces].all(1)]
+    pairs = np.concatenate([both[:, [0, 1]], both[:, [1, 2]], both[:, [2, 0]]])
+    pairs = np.concatenate([pairs, pairs[:, ::-1]])
+    pairs = pairs[near[pairs[:, 0]]]
+    for _ in range(14):
+        total, count = np.zeros_like(rest), np.zeros(len(rest))
+        np.add.at(total, pairs[:, 0], rest[pairs[:, 1]])
+        np.add.at(count, pairs[:, 0], 1)
+        rest[count > 0] = rest[count > 0] * .45 + total[count > 0] / count[count > 0, None] * .55
     # Its legs came bent double under it, and straightening them pulled the cloth into pipes: the baby has legs of its own (see build).
     legs = sum(w[:, INDEX[part + side]] for part in ("thigh", "shin", "foot") for side in "LR")
     # The cloth's cut edge above its seat is drawn in, so that it goes into the seat all the way round and no hem hangs off its back.
     waist = cloth & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5) & (rest[:, 2] < .085)
     rest[waist, :2] = np.array([.013, 0]) + (rest[waist, :2] - np.array([.013, 0])) * (1 - .16 * np.clip((.085 - rest[waist, 2]) / .04, 0, 1))[:, None]
+    rise = cloth & (off < .100) & (rest[:, 2] > .270)                 # what is left of the cloth's top edge lies flat, under its yoke
+    rest[rise, 2] = .270 + (rest[rise, 2] - .270) * .25
     faces = faces[~ragged & ~slivers & ~(legs[faces] > .2).any(1) & ~(cloth[faces].all(1) & ((rest[faces, 2] < .030) & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5)[faces]).any(1))]    # and its seat
+    # The cloth's own edge is brought in to its neck, as a neckline lower under its chin, and the cloth behind it evened out to follow.
+    suit = faces[cloth[faces].all(1)]
+    ends = np.concatenate([suit[:, [0, 1]], suit[:, [1, 2]], suit[:, [2, 0]]])
+    once = {}
+    for a_, b_ in ends:
+        once[(min(a_, b_), max(a_, b_))] = once.get((min(a_, b_), max(a_, b_)), 0) + 1
+    line = np.array(sorted({i for pair, n in once.items() if n == 1 for i in pair if off[i] < .105 and rest[i, 2] > .255}), int)
+    if len(line):
+        q = np.arctan2(rest[line, 1], rest[line, 0] - .002)
+        rest[line] = np.stack([.002 + .055 * np.cos(q), .058 * np.sin(q), .2765 - .007 * np.cos(q)], 1)
+        fixed = np.zeros(len(rest), bool)
+        fixed[line] = True
+        loose = cloth & ~fixed & (np.hypot(rest[:, 0] - .004, rest[:, 1]) < .125) & (rest[:, 2] > .235)
+        pairs = np.concatenate([ends, ends[:, ::-1]])
+        pairs = pairs[loose[pairs[:, 0]]]
+        for _ in range(24):
+            total, count = np.zeros_like(rest), np.zeros(len(rest))
+            np.add.at(total, pairs[:, 0], rest[pairs[:, 1]])
+            np.add.at(count, pairs[:, 0], 1)
+            rest[count > 0] = rest[count > 0] * .4 + total[count > 0] / count[count > 0, None] * .6
     skin = faces[(~cloth)[faces].all(1)]
     sides = np.concatenate([skin[:, [0, 1]], skin[:, [1, 2]], skin[:, [2, 0]]])
     seen = {}
     for a_, b_ in sides:
         seen[(min(a_, b_), max(a_, b_))] = seen.get((min(a_, b_), max(a_, b_)), 0) + 1
     rim = [(a_, b_) for a_, b_ in sides if seen[(min(a_, b_), max(a_, b_))] == 1 and rest[a_, 2] < .372 and rest[b_, 2] < .372 and rest[a_, 0] < .058 and rest[b_, 0] < .058]    # round the back and sides: under its chin the neck itself shows
+    group = {}
+    def root(i):
+        while group.setdefault(i, i) != i:
+            group[i] = group[group[i]]
+            i = group[i]
+        return i
+    for a_, b_ in rim:
+        group[root(a_)] = root(b_)
+    size_of = {}
+    for a_, b_ in rim:
+        size_of[root(a_)] = size_of.get(root(a_), 0) + 1
+    rim = [(a_, b_) for a_, b_ in rim if size_of[root(a_)] >= 12]         # the opening under its head, not a pinhole in its skin
     top, foot = np.array([.026, 0, .356]), np.array([.004, 0, .262])
     # Its neck is the colour of the skin at that edge, not of its hands: the two are one skin.
     edge = np.array(sorted({i for pair in rim for i in pair}))
@@ -922,7 +984,7 @@ def modelled():
     def under(i):
         if i not in more:
             more[i] = len(rest) + len(new_p)
-            first = max(.292, rest[i, 2] - .022)
+            first = max(.298, rest[i, 2] - .036)
             for t, z, r in ((.5, None, None), (1, first, .0475), (1, max(.297, first - .008), .047), (1, max(.296, first - .014), .043), (1, max(.295, first - .018), .034)):    # in to its neck, down it a little, then inside it above its shoulders
                 on = foot + (top - foot) * ((z or first) - foot[2]) / (top[2] - foot[2])
                 out = rest[i] - np.array([on[0], on[1], rest[i, 2]])
@@ -931,7 +993,7 @@ def modelled():
                 to = np.array([on[0], on[1], z or first]) + out / max(1e-9, np.linalg.norm(out)) * wide
                 q = rest[i] + (to - rest[i]) * t
                 share = np.zeros(len(ALL))
-                up, low = np.clip((q[2] - .290) / .05, 0, 1), np.clip((.283 - q[2]) / .03, 0, 1)
+                up, low = np.clip((q[2] - .290) / .05, 0, 1), np.clip((.298 - q[2]) / .034, 0, 1)
                 share[INDEX["head"]], share[INDEX["neck"]], share[INDEX["chest"]] = up, (1 - up) * (1 - low), (1 - up) * low
                 new_p.append(q)
                 new_c.append(tone[i] + (nape - tone[i]) * (.5 if z is None else 1))
@@ -949,18 +1011,22 @@ def modelled():
         soft = np.zeros(len(rest), bool)
         soft[edge] = True
         for i in more.values():
-            soft[i:i + 2] = True
+            soft[i:i + 3] = True
         mine = faces[(~cloth)[faces].all(1)]
         pairs = np.concatenate([mine[:, [0, 1]], mine[:, [1, 2]], mine[:, [2, 0]]])
         pairs = np.concatenate([pairs, pairs[:, ::-1]])
         pairs = pairs[soft[pairs[:, 0]]]
-        for _ in range(6):
+        for _ in range(12):
             for what in ("rest", "tone"):
                 v = rest if what == "rest" else tone
                 total, count = np.zeros_like(v), np.zeros(len(v))
                 np.add.at(total, pairs[:, 0], v[pairs[:, 1]])
                 np.add.at(count, pairs[:, 0], 1)
                 v[count > 0] = v[count > 0] * .5 + total[count > 0] / count[count > 0, None] * .5
+    size, n = CRAWL["size"], len(points)
+    hair = np.median(tone[:n][~cloth[:n] & (points[:, 0] < .22 * size) & (points[:, 2] > .55 * size) & (points[:, 2] < .85 * size)], 0)
+    under = hairline(rest)[:, None] * (~cloth)[:, None]
+    tone = tone + (hair - tone) * under
     parts = []
     for look, mine in (("suit", cloth), ("skin", ~cloth)):
         keep = faces[mine[faces].all(1)]                                # a face between cloth and skin is neither: it only stretches
@@ -968,9 +1034,6 @@ def modelled():
         obj, colours = mesh_of(rest[used], back.reshape(-1, 3), "Baby " + look), tone[used]
         colours = np.clip(colours * 1.25, 0, 1) if look == "suit" else colours    # its knitting darkens the cloth
         parts.append((obj, look, (lambda c: lambda p, n: c)(colours), w[used]))
-    size = CRAWL["size"]
-    tone, cloth = tone[:len(points)], cloth[:len(points)]
-    hair = np.median(tone[~cloth & (points[:, 0] < .22 * size) & (points[:, 2] > .55 * size) & (points[:, 2] < .85 * size)], 0)
     return parts, hands, np.median(tone[cloth], 0) * 1.25, hair, nape
 
 
@@ -1044,6 +1107,10 @@ def save(path):
         ao = np.clip(.42 + .58 * ao / max(.01, np.quantile(ao, .9)), 0, 1)
         if look == "eye":
             ao = ao * 0 + 1
+        if obj.name in LIT:
+            ao = np.maximum(ao, .84)
+        if look == "skin" and obj.name.startswith("Baby"):          # its head: its hands keep the shadow between their fingers
+            ao = np.maximum(ao, .76)                                    # its chin lifts off its throat: the shadow there stays a soft one
         warm = np.stack([ao ** .75, ao, ao ** 1.12], 1) if look == "skin" else ao[:, None]
         colour, uv = np.clip(tone * warm, 0, 1), np.zeros((len(p), 2))
         if look == "suit":
