@@ -19,7 +19,7 @@ import { den, feed } from '../src/campaign/layouts.ts'
 import { onPaper, paper, paperLength, paperTurn } from '../src/campaign/paper-feed.ts'
 import { furGap } from '../src/office/cat.ts'
 import { tune } from '../src/campaign/car-band.ts'
-import { rink } from '../src/campaign/hockey.ts'
+import { hockeyRules, rink } from '../src/campaign/hockey.ts'
 import { invaderRules, invaders, waves } from '../src/campaign/arcade/invaders.ts'
 import { racer, racerRules } from '../src/campaign/arcade/racer.ts'
 import { field, middle } from '../src/campaign/arcade/screen.ts'
@@ -929,7 +929,8 @@ test('whoever loses is told how far they got, and is back in after a shorter cou
 test('the words match the rules: doors name the boss as its card does, and air hockey says what the clock is for', () => {
   const page = read('../src/campaign/campaign-page.ts'), hockey = read('../src/campaign/hockey.ts')
   for (const room of [...rooms, ...trips]) assert.ok(page.includes(`boss: { name: '${room.boss}'`), room.name + ': ' + room.boss)
-  assert.match(page, /first to three goals, or ahead when the clock runs out/)
+  assert.match(page, /first to five goals, or ahead when the clock runs out/)
+  assert.equal(hockeyRules.goals, 5)
   assert.match(hockey, /or ahead when time is up/)
   assert.match(hockey, /Next goal wins/)
   // Things to collect are counted against all there are, with what is needed beside it until that is done.

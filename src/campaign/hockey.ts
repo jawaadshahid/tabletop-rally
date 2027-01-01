@@ -14,7 +14,7 @@ const table_ = games.hazards.puck, side = games.track.colliders.find(({ name }) 
 /** The table, from its middle: `long` to the ends that shut, `wide` to the sides. */
 export const rink = { x: table_.x, y: table_.y, z: table_.z, long: 292, wide: Math.abs(side.y - table_.y) - side.halfY, goal: 104, puck: table_.radius * matchPuck }
 export const hockeyRules = {
-  goals: 3, clock: 90,
+  goals: 5, clock: 120,
   /** The puck: units/s it can go, how much of its speed it keeps off a side, and loses each second. */
   fastest: 620, bounce: .9, slows: .08,
   /** Domino: units/s, units/s², how far off its aim is, and how long it stands still after a goal. */
@@ -24,7 +24,7 @@ export const hockeyRules = {
   /** The car: the most it does here, how much the air helps it round, in radians/s, and how hard it hits. */
   car: 300, spin: 3.6, spring: 1.8, help: { least: 400, bend: .85 },
   /** Stars: one for winning, one for both of the games on the television, and one for letting in no more than this. */
-  lets: 1,
+  lets: 2,
 }
 const between = (value: number, least: number, most: number) => Math.max(least, Math.min(most, value))
 const caughtFor = 2, dropFor = 1.6, home = -190

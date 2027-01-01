@@ -98,7 +98,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   games: {
     race: { name: 'Your move', what: raceWords('games'), tip: 'Beat Domino. Ace is quicker still.' },
-    task: { name: 'Game on', what: 'Domino is on the console. Play Invaders and Racer on the television, in either order. Each is worth a goal to whoever wins it. Then settle it at air hockey: first to three goals, or ahead when the clock runs out.', tip: 'Pick a game!' },
+    task: { name: 'Game on', what: 'Domino is on the console. Play Invaders and Racer on the television, in either order. Each is worth a goal to whoever wins it. Then settle it at air hockey: first to five goals, or ahead when the clock runs out.', tip: 'Pick a game!' },
     boss: { name: 'Snookered', what: 'You’re stuck on the pool table and the cue ball is after you. After the break, the faint line shows where the shot will go: line it up with a ball and a pocket, then dodge when it turns red. Pot all six, the black last. The black down early loses, and three hits and it’s over.', tip: 'Lead the shot, then dodge!' },
   },
   living: {
