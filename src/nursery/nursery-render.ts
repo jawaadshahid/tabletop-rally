@@ -38,6 +38,7 @@ import { garageCourse } from '../garage/garage-physics.ts'
 import type { GarageCar, garageWorld, LooseProp } from '../garage/garage-physics.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { cameraPitch } from '../isometric.ts'
+import { cribGate, gateAt } from './crib-gate.ts'
 import { nursery, shownAs } from './nursery-course.ts'
 import type { NurseryShape } from './nursery-course.ts'
 
@@ -49,9 +50,9 @@ export type NurseryPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' 
   & { wreck?: { towards: number; angle: number; fade: number }; ride?: NurseryRide }
 /** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
 export type NurseryDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number }
-  /** For the campaign: a baby out of its crib, how far down the crib's front is (0 to 1), and a camera of its own for a scene, in game units. */
+  /** For the campaign: a baby out of its crib, how far open the crib's front is (0 to 1), and a camera of its own for a scene, in game units. */
   loose?: { spec: BabySpec; life: BabyLife; time: number; lift: number; dummy: boolean; place: { x: number; y: number; heading: number }; /** Radians it is tipped head down, going over an edge. */ tip?: number; /** In a scene of its own it is never drawn thin to show a car behind it. */ solid?: boolean }
-  side?: number; /** How far the top of that front is knocked outwards, rad. */ knock?: number; shot?: { from: readonly number[]; at: readonly number[]; fov: number } }
+  side?: number; /** How much further than that it has swung, rad. */ knock?: number; shot?: { from: readonly number[]; at: readonly number[]; fov: number } }
 type Box = Extract<NurseryShape, { k: 'box' | 'can' }>
 const { track, shapes, hazards: spec } = nursery
 /** What the monitor plays, a music box's tune of our own: Hz, and s from one note to the next. */
@@ -134,7 +135,7 @@ type Kit = { instantiateRenderEntity(): Entity }
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
 const plainPicture = async (url: string) => createImageBitmap(await download(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
 
-/** `dropSide` has the front of the crib in a piece of its own, which `side` in what is drawn slides down. */
+/** `dropSide` has the front of the crib in pieces of its own, which `side` in what is drawn lets down (crib-gate.ts). */
 export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageCarModel[], session: Session, { dropSide = false } = {}) {
   const device = await createGraphicsDevice(canvas, { deviceTypes: [DEVICETYPE_WEBGL2], antialias: true })
   const app = new Application(canvas, { graphicsDevice: device })
@@ -260,7 +261,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   app.root.addChild(still)
   // The sun comes through the back wall as if it were glass: that and what hangs on it shade nothing (glass_wall in the same script).
   const wall = shapes.find(s => s.n === 'Wall.back') as Box, atTheWall = (wall.y + wall.halfY) * metres + .03
-  const solid: number[] = [], spot = new Vec3(), sliding: { node: Entity; home: Vec3; stood: Quat }[] = []
+  const solid: number[] = [], spot = new Vec3(), leaves: { node: Entity; half: 'lower' | 'upper' }[] = []
   for (const render of still.findComponents('render') as RenderComponent[]) {
     // Each mesh is called "room." and the group it fades with.
     const g = render.entity.name.slice('room.'.length), parts: Omit<Part, 'front'>[] = []
@@ -293,25 +294,46 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       }
       parts.push({ instance, solid: material, glass: looks.get(material)! })
       if (dropSide && g === 'crib bars') {
-        // The front of the crib comes away from the rest, to slide down: the same corners, with the triangles shared out between two meshes.
-        const mesh = instance.mesh!, front: number[] = [], rest: number[] = []
+        // The front of the crib comes away from the rest: the same corners, with the triangles shared out between what stays and its two
+        // halves. What is below its foot is out of sight in the mattress, and is left out.
+        const mesh = instance.mesh!, lists = { rest: [] as number[], lower: [] as number[], upper: [] as number[], rail: [] as number[] }, { y: front, x0, x1, near, foot, fold, railMiddle, slim, shorter } = cribGate
         for (let k = 0; k < order.length; k += 3) {
-          const its = [order[k], order[k + 1], order[k + 2]], inFront = its.every(i => { const { x, z } = where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole)); return Math.abs(z / metres + 671.7) < 13 && x / metres > -240 && x / metres < 540 })
-          ;(inFront ? front : rest).push(...its)
+          const its = [order[k], order[k + 1], order[k + 2]], corners = its.map(i => { const { x, y, z } = where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(whole)); return { x: x / metres, y: z / metres, z: y / metres } })
+          const high = Math.max(...corners.map(({ z }) => z))
+          if (!corners.every(({ x, y }) => Math.abs(y - front) < near && x > x0 && x < x1)) lists.rest.push(...its)
+          else if (high > fold + 2) { lists.upper.push(...its); if (high > railMiddle - 5) lists.rail.push(...its) }
+          else if (high > foot.z + 5) lists.lower.push(...its)
         }
-        if (!front.length) continue
-        const cut = (list: number[]) => { const made = new Mesh(device); made.vertexBuffer = mesh.vertexBuffer; made.aabb = mesh.aabb; made.indexBuffer[0] = new IndexBuffer(device, mesh.vertexBuffer.numVertices > 65535 ? INDEXFORMAT_UINT32 : INDEXFORMAT_UINT16, list.length, BUFFER_STATIC, (mesh.vertexBuffer.numVertices > 65535 ? new Uint32Array(list) : new Uint16Array(list)).buffer); Object.assign(made.primitive[0], { type: PRIMITIVE_TRIANGLES, base: 0, count: list.length, indexed: true }); return made }
-        const slides = new Entity('Crib front', app), piece = new MeshInstance(cut(front), material)
-        piece.castShadows = false
-        piece.mask = MASK_AFFECT_LIGHTMAPPED
-        slides.addComponent('render', { meshInstances: [piece], castShadows: false })
-        render.entity.addChild(slides)
-        // The mesh hangs from this node, whatever the file has it hanging from.
-        const inverse = render.entity.getWorldTransform().clone().invert().mul(where), rested = inverse.getTranslation(), angles = inverse.getEulerAngles(), size = inverse.getScale()
-        slides.setLocalPosition(rested); slides.setLocalEulerAngles(angles); slides.setLocalScale(size)
-        instance.mesh = cut(rest)
-        fades(g, slides.render!, [{ instance: piece, solid: material, glass: looks.get(material)! }])
-        sliding.push({ node: slides, home: slides.getPosition().clone(), stood: slides.getRotation().clone() })
+        if (!lists.upper.length) continue
+        const big = mesh.vertexBuffer.numVertices > 65535
+        const cut = (list: number[]) => { const made = new Mesh(device); made.vertexBuffer = mesh.vertexBuffer; made.aabb = mesh.aabb; made.indexBuffer[0] = new IndexBuffer(device, big ? INDEXFORMAT_UINT32 : INDEXFORMAT_UINT16, list.length, BUFFER_STATIC, (big ? new Uint32Array(list) : new Uint16Array(list)).buffer); Object.assign(made.primitive[0], { type: PRIMITIVE_TRIANGLES, base: 0, count: list.length, indexed: true }); return made }
+        /** This much of it, on a node that hangs from `parent` with its own point `y`, `z` at the parent's. */
+        const hang = (list: number[], parent: Entity, y: number, z: number) => {
+          const node = new Entity('Crib front', app), piece = new MeshInstance(cut(list), material)
+          piece.castShadows = false
+          piece.mask = MASK_AFFECT_LIGHTMAPPED
+          node.addComponent('render', { meshInstances: [piece], castShadows: false })
+          parent.addChild(node)
+          node.setLocalPosition(where.getTranslation().sub(new Vec3(0, z * metres, y * metres)))
+          node.setLocalEulerAngles(where.getEulerAngles())
+          node.setLocalScale(where.getScale())
+          fades(g, node.render!, [{ instance: piece, solid: material, glass: looks.get(material)! }])
+        }
+        for (const half of ['lower', 'upper'] as const) {
+          const node = new Entity('Crib front, ' + half, app), { y, z } = gateAt(0)[half]
+          app.root.addChild(node)
+          node.setLocalScale(shorter, 1, 1)
+          hang(lists[half], node, y, z)
+          leaves.push({ node, half })
+          if (half === 'upper') continue
+          // A slimmer rail along its foot, which its bars stand in.
+          const rail = new Entity('Crib foot rail', app)
+          node.addChild(rail)
+          rail.setLocalPosition(0, 0, (front - y) * metres)
+          rail.setLocalScale(1, slim, slim)
+          hang(lists.rail, rail, front, railMiddle)
+        }
+        instance.mesh = cut(lists.rest)
       }
     }
     if (g) fades(g, render, parts)
@@ -767,11 +789,11 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     // The baby's knees and hands move the balls as a car does.
     const wading = free && !free.lift ? [55, 0, -60, -115].flatMap(back => [-22, 22].map(to => { const { x, y, heading } = free.place, c = Math.cos(heading), s = Math.sin(heading); return { x: x + c * back - s * to, y: y + s * back + c * to, z: 0, heading, vx: c * 90, vy: s * 90 } })) : []
     rollBalls([...seen, ...wading], seconds)
-    for (const { node, home, stood } of sliding) {
-      // It leans about its foot, which is at the height of the mattress.
-      const foot = spec.baby.floor * metres, front = -671.7 * metres, up = home.y - foot, out = home.z - front, cos = Math.cos(knock), sin = Math.sin(knock)
-      node.setPosition(home.x, foot + up * cos - out * sin - side * 160 * metres, front + up * sin + out * cos)
-      node.setRotation(over.setFromAxisAngle(Vec3.RIGHT, knock * deg).mul(stood))
+    const gate = leaves.length ? gateAt(side * Math.PI + knock) : undefined
+    for (const { node, half } of leaves) {
+      const { y, z, by } = gate![half]
+      node.setPosition(cribGate.post * (1 - cribGate.shorter) * metres, z * metres, y * metres)
+      node.setRotation(over.setFromAxisAngle(Vec3.RIGHT, by * deg))
     }
     drawHazards(poses, shot ? [] : watched, seconds, free)
     fadeWhatHides(shot ? [] : watched)

@@ -1,6 +1,6 @@
 // The Garage's task: a workout, once round a circuit of its own (`gymCircuit` in layouts/garage.ts). It warms up on the treadmill, which has
-// weights coming down it, and goes off its foot round the whole shed: bumper plates that roll to and fro across the road, a leap over two
-// rows of dumbbells, and along the front more of them to weave through and racks whose loaded bar is dropped on the road, and kettlebells that swing across the
+// weights coming down it, and goes off its foot round the whole shed: a leap over two rows of dumbbells, bumper plates that roll to and fro
+// across the road, and along the front more of them to weave through and racks whose loaded bar is dropped on the road, and kettlebells that swing across the
 // boards home. Those come down on the front of the same treadmill, for a sprint. Whatever goes right is a rep. props-view.ts draws the weights.
 //
 // What is in the way is solid, and what it does to a car is seen on the car. Hardly anything is said: each of them shows what it does.
@@ -72,10 +72,10 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
   const { plates, racks, weave, mats, jump, beam } = circuit
   const station = (kind: Station['kind'], i: number, x: number, y: number, z: number, worth: number, off = 0): Station => { const { sample } = course.locate(x, y, z), pose = course.pose(sample); return { kind, i, x: x - Math.sin(pose.heading) * off, y: y + Math.cos(pose.heading) * off, z: pose.z, heading: pose.heading, sample, worth, state: 'ahead', off, fly: 0, way: 1 } }
   const stations: Station[] = [
-    ...plates.x.map((x, i) => station('plate', i, x, plates.y, 0, workout.worth.plate)), ...racks.x.map((x, i) => station('rack', i, x, racks.y, 0, workout.worth.rack)),
+    ...plates.y.map((y, i) => station('plate', i, plates.x, y, 0, workout.worth.plate)), ...racks.x.map((x, i) => station('rack', i, x, racks.y, 0, workout.worth.rack)),
     // Each mat is on the side that its dumbbell is not: the road goes along the front here, so its left is the way y grows less.
     ...weave.x.map((x, i) => station('mat', i, x, weave.y, 0, 1, (i % 2 ? 1 : -1) * weave.mat)), ...mats.map(([x, y, off], i) => station('mat', 4 + i, x, y, 0, 1, off)),
-    station('jump', 0, jump.x, jump.rows[1] - 60, 0, workout.worth.jump), ...beam.bells.map(([x, y], i) => station('bell', i, x, y, beam.high, workout.worth.bell))].sort((a, b) => a.sample - b.sample)
+    station('jump', 0, jump.rows[1] + 60, jump.y, 0, workout.worth.jump), ...beam.bells.map(([x, y], i) => station('bell', i, x, y, beam.high, workout.worth.bell))].sort((a, b) => a.sample - b.sample)
   /** How far along the road from a station the car is, and how far to its side. */
   const from = (s: Station) => { const dx = car.x - s.x, dy = car.y - s.y, c = Math.cos(s.heading), d = Math.sin(s.heading); return { along: dx * c + dy * d, across: dy * c - dx * d } }
   /** How much of the car reaches along this way, and across it. */
@@ -86,7 +86,7 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
   /** Those that lie on the road: the two rows behind the ramp, and the weave. A car shoves one out of its way, as it does those on the belt,
    *  and is stopped by it. `along` is which way the road goes there, `side` which way it is shoved. */
   const lying = (x: number, y: number, along: number, side: number) => ({ x, y, along, side, fly: 0 })
-  const rows = jump.rows.flatMap(y => [-1, 1].map(side => lying(jump.x + side * 56, y, -Math.PI / 2, side))), woven = weave.x.map((x, i) => lying(x, weave.y + weave.off * (i % 2 ? 1 : -1), Math.PI, i % 2 ? 1 : -1))
+  const rows = jump.rows.flatMap(x => [-1, 1].map(side => lying(x, jump.y + side * 56, 0, side))), woven = weave.x.map((x, i) => lying(x, weave.y + weave.off * (i % 2 ? 1 : -1), Math.PI, i % 2 ? 1 : -1))
   /** Shoves this one away if the car has run into it. */
   function shoved(each: ReturnType<typeof lying>) {
     const c = Math.abs(Math.cos(each.along)), d = Math.abs(Math.sin(each.along)), dx = Math.abs(car.x - each.x), dy = Math.abs(car.y - each.y)
@@ -263,7 +263,7 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
         const gap = -from(s).along - 70, speed = Math.max(150, Math.hypot(car.vx, car.vy)), clear = (v: number) => [0, .1, .2, .3, .4, .5].every(k => heaves(s.i, beat + time + Math.max(0, gap) / v + k * 300 / v).lift > 24)
         return clear(speed) ? Infinity : gap < 50 ? 0 : 150
       },
-      push: () => part === 'round' && car.x > 900 && car.x < 1200 && car.y < jump.from + 190 && car.y > jump.lip,
+      push: () => part === 'round' && Math.abs(car.y - jump.y) < 130 && car.x > jump.from - 190 && car.x < jump.lip,
       drive(): Controls | undefined {
         if (!running()) return
         const { ahead, aside } = on(), next = coming.filter(each => !each.done && each.ahead > ahead - 50).sort((a, b) => a.ahead - b.ahead)[0]
