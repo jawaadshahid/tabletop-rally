@@ -686,6 +686,8 @@ function results(event: EventId, { stars: won, line, from, ending: went }: Resul
   const room = here!, own = placed(room), ending: StripId = went === 'left' ? 'garden/left' : toldAs(`${room}/end`, progress.seen), firstBoss = event === 'boss' && won > 0 && !progress.seen.includes(ending)
   const bag = room === 'kitchen' && event === 'boss' && won > 0 && !progress.stars['kitchen/boss']
   if (won) for (const i of found ?? []) if (!progress.seen.includes('photo/' + i)) progress.seen.push('photo/' + i)
+  // Which way the finale went is kept as soon as it is won, whether or not its comic is watched: the Beach is told by it (toldAs).
+  if (won && room === 'garden' && event === 'boss') { const way = went === 'left' ? 'ace/left' : 'ace/fetched'; if (!progress.seen.includes(way)) progress.seen.push(way) }
   const opened = record(progress, room, event, won), door = openRooms(progress).at(-1)!
   keepProgress(progress)
   if (opened) justOpened = door.id

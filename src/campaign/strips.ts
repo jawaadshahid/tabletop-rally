@@ -26,7 +26,7 @@ export const grass = (y: number, height: number, colour: string) => `<path d="M0
 /** Which telling of a strip this driver gets, by the strips `seen`: the Beach comes after the finale, so Ace keeps his distance there from
  *  whoever left him in the grass. Going back for him on another try puts that right, whichever came first. */
 export const toldAs = (id: StripId, seen: readonly string[]): StripId =>
-  (id === 'beach/open' || id === 'beach/end') && seen.includes('garden/left') && !seen.includes('garden/end') ? `${id}/left` : id
+  (id === 'beach/open' || id === 'beach/end') && (seen.includes('garden/left') || seen.includes('ace/left')) && !seen.includes('garden/end') && !seen.includes('ace/fetched') ? `${id}/left` : id
 
 /** `you` is the player's colour, and `photo` the torn photo as far as it has been put together (torn-photo.ts). */
 export function strip(id: StripId, you: string, photo = ''): Panel[] {

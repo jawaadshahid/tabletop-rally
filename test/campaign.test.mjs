@@ -900,6 +900,8 @@ test('after the finale Ace is one of the crew at the Beach only for whoever went
   const left = ['garden/left', 'ending/left', 'loft'], back = ['garden/end', 'ending', 'loft']
   for (const id of ['beach/open', 'beach/end']) {
     assert.deepEqual([toldAs(id, []), toldAs(id, back), toldAs(id, left)], [id, id, id + '/left'])
+    // The way it went is kept when the finale is won, so a comic that was never watched does not matter.
+    assert.deepEqual([toldAs(id, ['ace/left']), toldAs(id, ['ace/fetched']), toldAs(id, ['ace/left', 'ace/fetched'])], [id + '/left', id, id])
     // Both endings seen, in any order: he has been fetched.
     assert.deepEqual([toldAs(id, [...left, ...back]), toldAs(id, [...back, ...left])], [id, id])
     // He is in both drawings, full size beside the others in one and far off in the other.
