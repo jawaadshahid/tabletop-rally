@@ -96,6 +96,19 @@ def round_ear(p):
     return np.exp(-((p[:, 0] + .003) / .0175) ** 4 - ((p[:, 2] + .0140) / .0215) ** 4)
 
 
+def lobed(u, v, w):
+    """The bottom of an ear, which narrowed to a point, made a round, soft lobe: shorter, fuller and thicker. The rest of it stays as it is."""
+    low = min(1, max(0, -v / .030))
+    if not low:
+        return u, v, w
+    half = .0172 if u + .0040 * low ** 1.5 > 0 else .0135
+    across = (u + .0040 * low ** 1.5) / (1 - .36 * low ** 1.3)            # where it would be if the ear did not narrow
+    r = min(1, math.hypot(across / half, low))
+    full = ((1 - low ** 2.5) ** .4 + 1e-4) / (math.sqrt(1 - low ** 2) + 1e-4) * (1 - .20 * low ** 1.5)
+    fat = .0016 * float(step(low, .30, .75)) * math.sqrt(max(0, 1 - r ** 4))
+    return across * full - .0030 * low ** 1.5, v + .0045 * low ** 2.5, w + (fat if w >= 0 else -fat)
+
+
 def ear(k):
     """An ear, as a relief over its own outline: u runs to the back of the head, v up and w outwards. The rim curls round from the front, the second fold lies inside it, then the bowl."""
     rings, spokes, bm = 26, 84, bmesh.new()
@@ -124,7 +137,7 @@ def ear(k):
                 low = max(0, -v / .030)
                 u = r * math.cos(t) * (.0172 if math.cos(t) > 0 else .0135) * (1 - .36 * low ** 1.3) * (1 + .10 * max(0, v / .0285)) - .0040 * low ** 1.5
                 edge = math.sqrt(max(0, 1 - r ** 8))
-                row.append(bm.verts.new(place_(u, v, (relief(u, v, r, turn) + .0014) * edge if front else -.0030 * edge)))
+                row.append(bm.verts.new(place_(*lobed(u, v, (relief(u, v, r, turn) + .0014) * edge if front else -.0030 * edge))))
             rows.append(row)
         sides.append(rows)
     for rows, out in zip(sides, (1, -1)):

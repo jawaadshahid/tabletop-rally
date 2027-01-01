@@ -142,18 +142,18 @@ type Point = { x: number; y: number; z: number }
 export function framesOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side'>, pillow = 65, reach = 0) {
   const k = smooth(Math.abs(pose.side)) * Math.sign(pose.side), lean = Math.abs(k), half = Math.sin(Math.PI * lean) ** 2
   // On a side they lie on a shoulder, so their spine is higher; half way over they come up on to it.
-  // Reaching for the phone they turn some of the way back and lean over to it, all of their chest and not a shoulder by itself.
+  // Reaching for the phone they turn some of the way back and slide over to it, all of their chest and not a shoulder by itself. Their head goes with it, or their neck would come out at one side of the collar.
   const chest = { x: spec.x - k * 14 + 16 * reach, y: spec.head - 16 * reach, z: 50 + 40 * lean + 12 * half - 14 * lean * reach, turn: k * 1.2 * (1 - .55 * reach) }
-  const head = { x: spec.x + k * 10, y: spec.head + 15 - 4 * lean, z: pillow * .56 + 62 - 16 * lean + 14 * half, turn: k * 1.32 }
+  const head = { x: spec.x + k * 10 + 16 * reach, y: spec.head + 15 - 4 * lean - 16 * reach, z: pillow * .56 + 62 - 16 * lean + 14 * half, turn: k * 1.32 }
   const spot = ([mx, my, mz]: readonly number[]): Point => {
     const cos = Math.cos(chest.turn), sin = Math.sin(chest.turn), across = my * metre, up = (mz - joints.pivot) * metre
     return { x: chest.x + across * cos + up * sin, y: chest.y + mx * metre, z: chest.z - across * sin + up * cos }
   }
   return { chest, head, spot }
 }
-/** Where their head lies on the pillow, and which way their face is turned: 0 up, towards a side as they turn on to it. */
-export function headOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side'>) {
-  const { head } = framesOf(spec, pose)
+/** Where their head lies on the pillow, and which way their face is turned: 0 up, towards a side as they turn on to it. `reach` is how far they lean over to the phone, as `armAt` says. */
+export function headOf(spec: SleeperSpec, pose: Pick<SleeperPose, 'side'>, reach: number) {
+  const { head } = framesOf(spec, pose, undefined, reach)
   return { x: head.x, y: head.y, turn: head.turn }
 }
 /** What shows of them above the duvet, as the duvet meets it: two shoulders with the tops of their arms, the chest, the neck and the head. The cloth is laid over these
