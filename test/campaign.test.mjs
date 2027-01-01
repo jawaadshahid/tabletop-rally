@@ -770,8 +770,11 @@ test('the finale: turning back for Ace or driving on is up to the driver. Both g
     assert.match(left.line, /Nine is out.*Button/)
     assert.doesNotMatch(left.said, /You came back/)
   }
-  // Nobody loses a star for it, and going back is the longer way.
-  assert.ok(back.stars >= 2 && on.stars >= 2 && careless.stars >= 1)
+  // The choice costs no star, and going back is the longer way. But the road on is the harder one: the mower spits what it has run over
+  // down on it, and whoever does not look out for that pays with lives.
+  assert.ok(back.stars >= 2 && on.stars >= 2)
+  assert.ok(careless.stars <= 1 && careless.stars < on.stars, `${careless.stars} stars without looking, against ${on.stars}`)
+  for (const seed of [1, 2, 5]) assert.ok(play('garden', 'boss', { careless: true }, { seed }).stars <= 1, 'seed ' + seed)
   assert.ok(back.time > on.time + 3, `${back.time} s against ${on.time}`)
   // The game never says which to do.
   for (const { said, stages } of [back, on]) assert.doesNotMatch(said + stages, /Go back|Turn round|Wrong way|Not without/)
