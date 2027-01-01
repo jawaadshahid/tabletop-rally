@@ -423,7 +423,7 @@ def made(bm):
 
 # ------------------------------------------------------------------ the hands
 # How long its fingers are, first to little: a baby's are short and fat, well under the length of its palm.
-FINGERS = (.029, .0325, .0305, .024)
+FINGERS = (.0315, .035, .033, .026)
 
 
 def hand(side, k):
@@ -435,22 +435,26 @@ def hand(side, k):
     fore = (wrist - JOINT["foreArm" + side][2]).normalized()
     at = lambda a, b, c=0.0: wrist + f * a + s * b + up * c
     blobs = limb(wrist - fore * .055, wrist - fore * .012, .0275, .0232, 6) + limb(wrist - fore * .008, at(.010, 0), .0222, .0208, 3)
-    blobs += [(at(.022, .010, .001), (.0178)), (at(.022, -.010, .001), (.0172)), (at(.034, .013), .0156), (at(.034, 0, .003), .0160), (at(.034, -.013), .0148), (at(.016, .017, -.004), .0146)]
+    blobs += [(at(.022, .010, .001), (.0178)), (at(.022, -.010, .001), (.0172)), (at(.034, .013), .0156), (at(.034, 0, .003), .0160), (at(.034, -.013), .0148), (at(.016, .019, -.006), .0165), (at(.026, .021, -.006), .0140), (at(.018, -.016, -.004), .0150), (at(.038, .007, -.003), .0135), (at(.038, -.008, -.003), .0130)]
     # Four short fat fingers, a little apart, and dimples over the knuckles.
-    dimples = []
-    for i, across in enumerate((.0225, .0076, -.0076, -.0220)):
-        long, aim = FINGERS[i], (.24, .07, -.09, -.28)[i]
+    dimples, creases = [], []
+    for i, across in enumerate((.0252, .0086, -.0086, -.0248)):
+        long, aim = FINGERS[i], (.30, .08, -.11, -.36)[i]
         way = (f * math.cos(aim) + s * math.sin(aim)).normalized()
-        root = at(.042, across)
+        root = at(.044, across)
         dimples.append(root + up * .012)
-        for j, t in enumerate((0, .16, .33, .5, .67, .84, 1)):
-            r = (.0084, .0083, .0080, .0082, .0077, .0075, .0069)[j] * (1, 1.03, 1, .90)[i]
+        # Each is three fat segments, with a crease between one and the next, and a round end.
+        for j, t in enumerate((0, .13, .26, .40, .52, .64, .76, .88, 1)):
+            r = (.0070, .0079, .0087, .0086, .0088, .0087, .0083, .0085, .0079)[j] * (1, 1.03, 1, .90)[i]
             blobs.append((root + way * long * t - up * (.0052 * t * t), r))
+            if j in (3, 6):
+                creases.append((root + way * long * t - up * (.0052 * t * t), way))
     aim = (thumb_end - thumb).normalized()
     # Its thumb stands out from the side of its hand, a finger of its own.
     aim = (aim + s * .45).normalized()
-    blobs += [(thumb + aim * .036 * t, r) for t, r in ((0, .0116), (.25, .0104), (.5, .0092), (.75, .0088), (1, .0078))]
-    nails = [(at(.041, a) + (f * math.cos(q) + s * math.sin(q)) * (l + .001) + up * (.0066 - .0052), up) for a, l, q in zip((.0225, .0076, -.0076, -.0220), FINGERS, (.24, .07, -.09, -.28))]
+    blobs += [(thumb + aim * .040 * t, r) for t, r in ((0, .0128), (.2, .0120), (.4, .0110), (.55, .0104), (.7, .0104), (.85, .0100), (1, .0088))]
+    creases.append((thumb + aim * .040 * .55, aim))
+    nails = [(at(.041, a) + (f * math.cos(q) + s * math.sin(q)) * (l + .001) + up * (.0066 - .0052), up) for a, l, q in zip((.0252, .0086, -.0086, -.0248), FINGERS, (.30, .08, -.11, -.36))]
 
     def dents(p, n):
         m = np.zeros_like(p)
@@ -459,8 +463,15 @@ def hand(side, k):
         along = (p - np.array(wrist)) @ np.array(fore)
         for spot, deep in ((-.002, .0034), (-.036, .0026)):                 # the crease of a fat wrist, and one more above it
             m -= n * (deep * np.exp(-((along - spot) / .0030) ** 2))[:, None]
+        for a, b in ((.0169, .30), (0, 0), (-.0167, -.30)):                 # the clefts between its fingers, cut back to its palm
+            d = p - np.array(at(.049, a))
+            m -= n * (.0034 * np.exp(-((d @ np.array(s)) / .0024) ** 2 - ((d @ np.array(f)) / .0075) ** 2))[:, None]
+        for spot, way in creases:                                           # the folds of its fingers, deepest underneath
+            d = p - np.array(spot)
+            on = d @ np.array(way)
+            m -= n * (.0011 * np.clip(-(n @ np.array(up)) + .15, 0, 1) * np.exp(-(on / .0016) ** 2) * (np.linalg.norm(d, axis=1) < .013))[:, None]
         return m
-    obj = thinned(melted(blobs, .0011, 2, [dents]), 3200)
+    obj = thinned(melted(blobs, .0011, 4, [dents]), 4200)
 
     def paint(p, n):
         skin = np.tile(rgb(SKIN), (len(p), 1))
@@ -473,6 +484,10 @@ def hand(side, k):
         for spot in (-.002, -.036):
             crease = np.exp(-((((p - np.array(wrist)) @ np.array(fore)) - spot) / .0022) ** 2) * (along < .01)
             skin = skin + (rgb("#cf8a72") - skin) * (.6 * crease)[:, None]
+        for spot, way in creases:
+            d = p - np.array(spot)
+            fold = np.exp(-((d @ np.array(way)) / .0012) ** 2) * (np.linalg.norm(d, axis=1) < .013) * np.clip(-(n @ np.array(up)) + .35, 0, 1)
+            skin = skin + (rgb("#cf8a72") - skin) * (.45 * fold)[:, None]
         for spot, _ in nails:
             d = np.linalg.norm(p - np.array(spot), axis=1)
             skin = skin + (rgb("#f7d9cc") - skin) * (np.clip(1.4 - d / .0045, 0, 1) * (n @ np.array(up) > .3) * .8)[:, None]
