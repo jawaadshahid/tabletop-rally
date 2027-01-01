@@ -115,6 +115,9 @@ its time: up to five grabs at each side, then across the mattress to another, wi
   goes through the mattress or the bars.
 - `src/nursery/baby-model.ts` draws it, as one skin over 27 bones. `art/nursery/baby.py` models it and writes `nursery-baby.bin`;
   `src/nursery/baby-bones.json` says where the joints are, for both.
+  Its head is `art/nursery/baby-head.glb`, which `baby.py` fits to the body: "Baby Head Model" from Mint's free library
+  (https://mint.gg/free-3d-models/baby-head-model), under CC0 1.0 Universal, no credit required, as its page said on 1 January 2027.
+  The file is unchanged from the download (1,294,072 bytes) and carries no licence of its own, so this line is the record.
 - Keep the crib empty: it crawls over all of it.
 - `handAt` says where the hand drifts and `inDanger` how near it is dangerous. A car it has taken hangs in its fingers: `grip` in `nursery-render.ts`
   says how the hand sits on it.
