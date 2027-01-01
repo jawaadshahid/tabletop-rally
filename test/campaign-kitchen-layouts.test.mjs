@@ -153,17 +153,27 @@ test('both roads are driven cleanly at a careful pace: no crash, no fall, nothin
   assert.ok(steps / 120 > 45 && steps / 120 < 130)
 })
 
-test('special delivery: carried carefully and briskly the egg arrives whole, slowly it arrives lukewarm, and without care it is scrambled', () => {
+test('special delivery: carried carefully and briskly the egg arrives whole, slowly it arrives lukewarm or not at all, and without care it is scrambled', () => {
   // Nothing in the room is left to chance, so it is the driver's pace that is varied.
-  for (const pace of [1, .97, .94]) {
+  for (const pace of [1, .95, .9]) {
     const { stars, time, crashes, put, game } = play('task', { pace })
     assert.equal(stars, 3, 'pace ' + pace)
     assert.deepEqual([crashes, put], [0, 0])
-    assert.ok(time > 40 && time < eggs.brisk[0] + eggs.served + 1, `${time.toFixed(0)} s`)
+    assert.ok(time > 40 && time < eggs.brisk[0] + eggs.served + .1, `${time.toFixed(0)} s`)
     assert.equal(game.done(), 1)
   }
-  for (const pace of [.7, .67]) assert.equal(play('task', { pace }).stars, 2, 'still whole, and lukewarm, at pace ' + pace)
-  // One who takes no notice of the humps, the rolling pin or the burners.
+  // One who never risks it: still whole, and worth a star and no more; and at half pace it is cold before it gets there.
+  const gentle = play('task', { pace: .65 })
+  assert.deepEqual([gentle.stars, gentle.game.rule.egg().cracks], [1, 0])
+  assert.match(gentle.game.run.result.line, /lukewarm/)
+  for (const pace of [.5, .35]) {
+    const { stars, game } = play('task', { pace })
+    assert.deepEqual([stars, game.rule.egg().cracks, game.rule.clock()], [0, 0, 0], 'pace ' + pace)
+    assert.match(game.run.result.line, /cold/)
+  }
+  // Somebody new, who takes it steadily and knows nothing of the humps or the burners, gets there.
+  assert.ok(play('task', { pace: .65, careless: true }).stars >= 1)
+  // One who takes no notice of them flat out.
   for (const pace of [1, .97, .95]) assert.ok(play('task', { pace, careless: true }).stars <= 1, 'careless at pace ' + pace)
   // And one whose thumb keeps landing on full lock: into the kerbs.
   const clumsy = [1, 2, 3, 4, 5, 6].map(seed => play('task', { seed, clumsy: .6 }).stars)

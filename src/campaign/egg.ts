@@ -13,9 +13,9 @@ import type { Rule, Spot, Table } from './rules.ts'
 /** The knocks that crack it: running into something at `knock` units/s, landing at `land`, or coming off a hump with a bump of `bump`, which
  *  is what flat out does and a car that has lifted off does not. Fruit is soft, and steel rings louder than it hurts: up to `toast`, for the
  *  edges of the steel that the road goes over ring at 390 under a good driver. A crash of any kind is a knock, the burners' too. `rest` is s
- *  before the next can count. Delivered within each of `brisk`, in s, it is worth a star more.
+ *  before the next can count. Delivered within the first of `brisk`, in s, it is hot and may have three stars, and within the second two.
  *  After `clock` it has gone cold, and that is that. `eases` is what a driver who knows the humps does over them, units/s. */
-export const eggs = { knock: 200, land: 510, toast: 400, bump: 130, rest: 1, brisk: [53], clock: 85, eases: 320,
+export const eggs = { knock: 200, land: 510, toast: 400, bump: 130, rest: 1, brisk: [50, 58], clock: 72, eases: 320,
   /** units from the end of the road that it is delivered, s it is in the air to the pan, and s the pan is looked at before the result. */
   reach: 80, flies: .75, served: 1.5,
   /** How it rides: units it may slide along the roof and across it, and how hard it is pushed by what the car does. */

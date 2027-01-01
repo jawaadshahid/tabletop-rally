@@ -49,6 +49,7 @@ import type { BuiltRoom, CampaignEvent, Result } from './events.ts'
 import { crew } from './more-strips.ts'
 import { leaning, roomView, showBubbleMachine, showRaceRoad } from './room-view.ts'
 import type { HostedRoom } from './room-view.ts'
+import { eggs } from './egg.ts'
 import { thingView } from './thing-view.ts'
 import { drivingHands } from './hands.ts'
 import { pickupView } from './pickup-view.ts'
@@ -109,7 +110,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   kitchen: {
     race: { name: 'Out of the frying pan', what: raceWords('kitchen'), tip: 'Beat Crumbs. Ace is quicker still.' },
-    task: { name: 'Special delivery', what: 'An egg rides on your roof from the egg box to the frying pan: round the floor between the kerbs, up the table, and over a plank to the hob. Three hard knocks and it’s scrambled, and if you dawdle it goes cold.', tip: 'Gently, but get on!' },
+    task: { name: 'Special delivery', what: `An egg rides on your roof from the egg box to the frying pan: round the floor between the kerbs, up the table, and over a plank to the hob. Three hard knocks and it’s scrambled, and in ${eggs.clock} seconds it’s cold.`, tip: 'Gently, but get on!' },
     boss: { name: 'Dinner rush', what: 'Three courses, served the wrong way round the kitchen: from the hob all the way round to the sink, with plates, bowls and mugs coming down as you go. Move out of the ring before one lands. You can be hit three times.', tip: 'Keep moving over.' },
   },
   garage: {
