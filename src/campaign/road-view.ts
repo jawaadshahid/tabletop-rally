@@ -136,16 +136,18 @@ export function roadView(app: AppBase, metres: number) {
     const node = new Entity('Road', app)
     const add = (made: Mesh, material: StandardMaterial) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: false, receiveShadows: false }); node.addChild(part) }
     boards(paving, node)
-    // The edges: short strips, none quite in line, lapped round a bend. Each is a straight piece from one point of the edge to another.
+    // The edges: short strips, none quite in line (but the shortest are, or a tight corner would be a knot of them), lapped round a bend. Each is a straight piece from one point of the edge to another.
     const quads: Record<string, { spots: number[]; uvs: number[] }> = {}
     let count = 0
     for (const { a, b } of paving.lines) {
-      const mid = a.map((left, i) => [(left[0] + b[i][0]) / 2, (left[1] + b[i][1]) / 2, (left[2] + b[i][2]) / 2]).filter((at, i, all) => !i || Math.hypot(at[0] - all[i - 1][0], at[1] - all[i - 1][1]) > .01)
+      const all = a.map((left, i) => [(left[0] + b[i][0]) / 2, (left[1] + b[i][1]) / 2, (left[2] + b[i][2]) / 2]), mid: number[][] = []
+      // On the inside of a tight corner the points are on top of each other or nearly, and not quite in order: one in every dozen units is enough.
+      all.forEach((at, i) => { const was = mid.at(-1); if (!was || Math.hypot(at[0] - was[0], at[1] - was[1]) > 12) mid.push(at); else if (i === all.length - 1 && mid.length > 1) mid[mid.length - 1] = at })
       for (let i = 0; i < mid.length - 1;) {
         const way = (k: number) => Math.atan2(mid[k + 1][1] - mid[k][1], mid[k + 1][0] - mid[k][0])
         let j = i + 1
         while (j < mid.length - 1 && j - i < 4 && Math.abs(Math.sin(way(j) - way(i))) < .1) j++
-        const from = mid[i], to = mid[j], long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, ux = (to[0] - from[0]) / long, uy = (to[1] - from[1]) / long, jog = look.drawn ? 0 : (chance(count) - .5) * 2.2, lap = look.drawn ? 4 : 2.5, half = look.wide / 2, up = .12 + (count % 2) * .1
+        const from = mid[i], to = mid[j], long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, ux = (to[0] - from[0]) / long, uy = (to[1] - from[1]) / long, jog = look.drawn ? 0 : (chance(count) - .5) * 2.2 * Math.min(1, long / 60) ** 2, lap = look.drawn ? 4 : 2.5, half = look.wide / 2, up = .12 + (count % 2) * .1
         const raised = (from[2] + to[2]) / 2 > 6, key = look.tape[Number(raised)] + (count % 3 || look.drawn ? '' : 'e6'), into = quads[key] ??= { spots: [], uvs: [] }
         for (const [along, side, u, v] of [[-lap, 1, 0, 0], [long + lap, 1, 1, 0], [long + lap, -1, 1, 1], [-lap, -1, 0, 1]]) {
           put(into.spots, [from[0] + ux * along - uy * (side * half + jog), from[1] + uy * along + ux * (side * half + jog), from[2] + (to[2] - from[2]) * along / long + up])
