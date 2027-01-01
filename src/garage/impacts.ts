@@ -17,14 +17,15 @@ export const materials = {
   steel: { rings: [[620, .6, 11], [1470, .55, 9], [2610, .4, 11], [4130, .25, 15]], knock: .5, dull: .6, level: .6 },
   // A tock: one clear pitch, gone at once.
   wood: { rings: [[190, .7, 40], [610, 1, 44], [1080, .45, 60]], knock: .35, dull: .25, level: .95 },
-  // An empty box: a flap of air and no note at all.
-  card: { rings: [[110, .6, 40], [330, .25, 60]], knock: 1, dull: .22, level: .95, dies: 42 },
+  // An empty box: a dry, papery flap of air and no note at all. It is all noise, so duller noise can come out like
+  // another material by chance: test/material-sounds.test.mjs holds single knocks apart.
+  card: { rings: [[110, .6, 40], [330, .25, 60]], knock: 1, dull: .5, level: .95, dies: 42 },
   // A clack: hard, light and higher than wood.
   plastic: { rings: [[430, .3, 46], [1350, .9, 52], [2280, .6, 64]], knock: .45, dull: .5, level: .8 },
   // Cloth and fur: a puff.
   soft: { rings: [[78, .6, 34], [210, .2, 50]], knock: .9, dull: .1, level: .8, dies: 55 },
-  // Fruit, vegetables, cheese: a wet slap that sags.
-  food: { rings: [[150, .7, 38], [440, .8, 46], [700, .35, 55]], knock: .6, dull: .14, level: .95, dies: 60, bend: -.45 },
+  // Fruit, vegetables, cheese: a wet slap that sags. The slap is the high pitch, between wood's and plastic's; the other two are the weight.
+  food: { rings: [[150, .7, 38], [370, .6, 44], [1110, .9, 48]], knock: .35, dull: .14, level: .95, dies: 60, bend: -.45 },
   // Plates, mugs, the toilet: a high clink over a solid body.
   china: { rings: [[830, .35, 30], [2150, .8, 17], [3420, .5, 20], [5150, .25, 26]], knock: .3, dull: .7, level: .6 },
   // Bottles and jars: higher and longer than china.
