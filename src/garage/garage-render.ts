@@ -23,6 +23,8 @@ import {
 } from 'playcanvas'
 import type { RenderComponent } from 'playcanvas'
 import sceneUrl from '../assets/garage/garage-shed.glb?url&no-inline'
+import picturesUrl from '../assets/garage/garage-pictures.glb?url&no-inline'
+import phonePicturesUrl from '../assets/garage/garage-pictures-phone.glb?url&no-inline'
 import '../model-decoder.ts'
 import looseUrl from '../assets/garage/garage-loose.glb?url&no-inline'
 import lightmapUrl from '../assets/garage/garage-lightmap.webp?url&no-inline'
@@ -159,8 +161,12 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     return look.then(resources => ({ ...resources, model }))
   }
   try {
-    const [kit, looseKit, lightmapImage, envImage, floorWearImage, floorCracksImage, groundImage, carLooks] = await Promise.all([
-      loadModel(app, 'Garage Shed', sceneUrl), loadModel(app, 'Garage loose props', looseUrl),
+    // The shed and the props are made of the same materials, so their pictures are in a file that both use. A phone is too small to show
+    // all of their detail, and has smaller ones. A tablet is not.
+    const phone = quality !== 'high' && Math.min(screen.width, screen.height) < 600
+    const pictureFile = loadModel(app, 'Garage pictures', phone ? phonePicturesUrl : picturesUrl)
+    const [, kit, looseKit, lightmapImage, envImage, floorWearImage, floorCracksImage, groundImage, carLooks] = await Promise.all([
+      pictureFile, loadModel(app, 'Garage Shed', sceneUrl, pictureFile), loadModel(app, 'Garage loose props', looseUrl, pictureFile),
       image(lightmapUrl, quality === 'high' ? 1 : .5), image(envUrl), image(floorWearUrl), image(floorCracksUrl), image(groundUrl),
       Promise.all(models.map(carLook)),
     ])
