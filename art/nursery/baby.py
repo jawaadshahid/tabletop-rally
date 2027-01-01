@@ -1123,7 +1123,7 @@ def linear(c):
     return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 
 
-def pictured(places, path, most=2048):
+def pictured(places, path, most=1024):
     """Writes the part of its skin's picture that is worn, with a white band along the top for skin that is only painted, and gives
     back what takes a place on the picture as it came (or -1, -1 for nowhere) to its place on this one."""
     picture = PICTURE["from"]
