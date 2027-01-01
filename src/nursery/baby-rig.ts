@@ -283,7 +283,7 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
     return { ...pose, arms }
   }
   /** How far its head and its eyes are turned to what it watches. A head takes a moment to come round; eyes are quicker. */
-  const turnedTo = { yaw: 0, tip: 0, eyeYaw: 0, eyeTip: 0, at: -9 }
+  const turnedTo = { yaw: 0, tip: 0, eyeYaw: 0, eyeTip: 0, at: -9 }, headBone = boneNames.indexOf('head')
   function at(time: number, watching?: Holding, holding?: Holding) {
     const { act, before, t } = life.actAt(time), turnInto = act.kind === 'crawl' ? (before?.kind === 'sit' ? 1.4 : 1) : act.kind === 'reach' ? lieDown : 1      // from sitting on to all fours takes a baby longer
     let pose = alone(act, t, time)
@@ -303,8 +303,17 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
     }
     const since = time - turnedTo.at, ease = (a: number, b: number, quick: number) => since < 0 || since > .5 ? b : b + (a - b) * Math.exp(-since * quick)
     Object.assign(turnedTo, { yaw: ease(turnedTo.yaw, aim.yaw, 5), tip: ease(turnedTo.tip, aim.tip, 5), eyeYaw: ease(turnedTo.eyeYaw, aim.eyeYaw, 16), eyeTip: ease(turnedTo.eyeTip, aim.eyeTip, 16), at: time })
-    pose = { ...pose, head: mul(mul(about([0, 0, 1], turnedTo.yaw), pose.head), about([0, 1, 0], turnedTo.tip)) }
-    gaze = [gaze[0] * .4 + turnedTo.eyeYaw, gaze[1] * .4 + turnedTo.eyeTip]
+    // Its face stays inside the bars: by them it turns its head only as far as there is room, and looks the rest of the way with its eyes.
+    const skull = add(pose.hips, turned(pose.chest, [.03, 0, .37])), lying = pose.head, headAt = (k: number) => mul(mul(about([0, 0, 1], turnedTo.yaw * k), lying), about([0, 1, 0], turnedTo.tip * k))
+    const near = Math.min(skull[0] - x0 / metre, x1 / metre - skull[0], skull[1] + y1 / metre, -y0 / metre - skull[1]) < .26
+    const roomAt = (head: Q) => { const nose = add(near ? jointsOf({ ...pose, head }, [0, 0], floor).at[headBone] : skull, turned(head, [.105, 0, .02])); return Math.min(nose[0] - x0 / metre, x1 / metre - nose[0], nose[1] + y1 / metre, -y0 / metre - nose[1]) }, room = (k: number) => roomAt(headAt(k))
+    let far = 1
+    if (room(1) < .034) { let none = 0; for (let i = 0; i < 12; i++) { const mid = (none + far) / 2; if (room(mid) < .034) far = mid; else none = mid } far = none }
+    // Lying up against them it has its cheek to the bars, not its nose through them.
+    let aside = 0
+    if (room(far) < .034) for (let e = .1; e <= 1.21 && !aside; e += .1) for (const k of [Math.sign(turnedTo.yaw) || 1, -(Math.sign(turnedTo.yaw) || 1)]) if (!aside && roomAt(mul(about([0, 0, 1], k * e), headAt(far))) >= .034) aside = k * e
+    pose = { ...pose, head: mul(about([0, 0, 1], aside), headAt(far)) }
+    gaze = [gaze[0] * .4 + Math.max(-.6, Math.min(.6, turnedTo.eyeYaw + turnedTo.yaw * (1 - far) * .5)), gaze[1] * .4 + turnedTo.eyeTip]
     // A blink every few seconds, now and then two.
     const n = Math.floor(time / 3.4), s = time - n * 3.4 - 2.2 * chance(n), blink = (v: number) => Math.max(0, 1 - Math.abs(v - .09) / .09), shut = Math.max(blink(s), chance(n + .5) < .25 ? blink(s - .32) : 0)
     // Its mouth is shut asleep, and awake opens now and then as it babbles.
