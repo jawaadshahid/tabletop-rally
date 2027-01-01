@@ -51,7 +51,7 @@ export type NurseryPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' 
 export type NurseryDrawing = { mine?: number; shared?: SharedView | false; identify?: View; effect?: { orbit: number; zoom: number }
   /** For the campaign: a baby out of its crib, how far down the crib's front is (0 to 1), and a camera of its own for a scene, in game units. */
   loose?: { spec: BabySpec; life: BabyLife; time: number; lift: number; dummy: boolean; place: { x: number; y: number; heading: number }; /** Radians it is tipped head down, going over an edge. */ tip?: number; /** In a scene of its own it is never drawn thin to show a car behind it. */ solid?: boolean }
-  side?: number; shot?: { from: readonly number[]; at: readonly number[]; fov: number } }
+  side?: number; /** How far the top of that front is knocked outwards, rad. */ knock?: number; shot?: { from: readonly number[]; at: readonly number[]; fov: number } }
 type Box = Extract<NurseryShape, { k: 'box' | 'can' }>
 const { track, shapes, hazards: spec } = nursery
 /** What the monitor plays, a music box's tune of our own: Hz, and s from one note to the next. */
@@ -260,7 +260,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   app.root.addChild(still)
   // The sun comes through the back wall as if it were glass: that and what hangs on it shade nothing (glass_wall in the same script).
   const wall = shapes.find(s => s.n === 'Wall.back') as Box, atTheWall = (wall.y + wall.halfY) * metres + .03
-  const solid: number[] = [], spot = new Vec3(), sliding: { node: Entity; home: Vec3 }[] = []
+  const solid: number[] = [], spot = new Vec3(), sliding: { node: Entity; home: Vec3; stood: Quat }[] = []
   for (const render of still.findComponents('render') as RenderComponent[]) {
     // Each mesh is called "room." and the group it fades with.
     const g = render.entity.name.slice('room.'.length), parts: Omit<Part, 'front'>[] = []
@@ -311,7 +311,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         slides.setLocalPosition(rested); slides.setLocalEulerAngles(angles); slides.setLocalScale(size)
         instance.mesh = cut(rest)
         fades(g, slides.render!, [{ instance: piece, solid: material, glass: looks.get(material)! }])
-        sliding.push({ node: slides, home: slides.getPosition().clone() })
+        sliding.push({ node: slides, home: slides.getPosition().clone(), stood: slides.getRotation().clone() })
       }
     }
     if (g) fades(g, render, parts)
@@ -729,7 +729,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
       width = w
       height = h
     }
-    const { mine, shared, identify, effect, loose: free, side = 0, shot } = scene
+    const { mine, shared, identify, effect, loose: free, side = 0, knock = 0, shot } = scene
     const seen = poses.filter(pose => !!pose), own = shared || mine === undefined ? undefined : poses[mine], watched = own ? [own] : seen
     const shown = performance.now(), seconds = Math.min(.05, (shown - drawnAt) / 1000)
     drawnAt = shown
@@ -767,7 +767,12 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
     // The baby's knees and hands move the balls as a car does.
     const wading = free && !free.lift ? [55, 0, -60, -115].flatMap(back => [-22, 22].map(to => { const { x, y, heading } = free.place, c = Math.cos(heading), s = Math.sin(heading); return { x: x + c * back - s * to, y: y + s * back + c * to, z: 0, heading, vx: c * 90, vy: s * 90 } })) : []
     rollBalls([...seen, ...wading], seconds)
-    for (const { node, home } of sliding) node.setPosition(home.x, home.y - side * 150 * metres, home.z)
+    for (const { node, home, stood } of sliding) {
+      // It leans about its foot, which is at the height of the mattress.
+      const foot = spec.baby.floor * metres, front = -671.7 * metres, up = home.y - foot, out = home.z - front, cos = Math.cos(knock), sin = Math.sin(knock)
+      node.setPosition(home.x, foot + up * cos - out * sin - side * 160 * metres, front + up * sin + out * cos)
+      node.setRotation(over.setFromAxisAngle(Vec3.RIGHT, knock * deg).mul(stood))
+    }
     drawHazards(poses, shot ? [] : watched, seconds, free)
     fadeWhatHides(shot ? [] : watched)
     // Whatever lies on a table that has faded goes with it. In a shared view, when any car is far below it.

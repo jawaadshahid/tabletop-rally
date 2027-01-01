@@ -98,7 +98,7 @@ export const rules = {
 
 export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean; /** Where the car is, while this bubble has it. */ carrying?: { x: number; y: number; z: number } }
 export type Result = Outcome
-export type Moment = Played | 'shot' | `chain${number}` | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam' | 'close'
+export type Moment = Played | 'shot' | `chain${number}` | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'knock' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam' | 'close'
 
 const wrap = (value: number, n: number) => ((value % n) + n) % n
 const plural = (count: number, one: string) => count + ' ' + one + (count === 1 ? '' : 's')

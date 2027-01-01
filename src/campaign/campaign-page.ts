@@ -587,7 +587,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
       const close = game.giant?.threat(), wish = away > .02 ? 1 : close ? Math.max(0, Math.min(1, (1500 - Math.hypot(close.x - me.car.x, close.y - me.car.y)) / 700)) * .85 : 0
       wider += (wish - wider) * (1 - Math.exp(-delta / 320))
       if ('drawGiant' in ready) ready.drawGiant(game)
-      ready.draw({ ...view, x: ax + x + (glanced.x - ax - x) * away + jolt, y: ay + y + (glanced.y - ay - y) * away + jolt, z: az + (glanced.z - az) * away }, poses as Parameters<typeof ready.draw>[1], game.props, { mine: 0, snake: game.rule?.snake?.(), loose: game.tot?.baby(), side: game.tot?.side(), away: glance > .5, effect: game.giant ? { orbit: 0, zoom: 1 - .36 * wider } : undefined, shot: game.tot?.shot() })
+      ready.draw({ ...view, x: ax + x + (glanced.x - ax - x) * away + jolt, y: ay + y + (glanced.y - ay - y) * away + jolt, z: az + (glanced.z - az) * away }, poses as Parameters<typeof ready.draw>[1], game.props, { mine: 0, snake: game.rule?.snake?.(), loose: game.tot?.baby(), side: game.tot?.side(), knock: game.tot?.knock(), away: glance > .5, effect: game.giant ? { orbit: 0, zoom: 1 - .36 * wider } : undefined, shot: game.tot?.shot() })
     }
     first = false
     recoveries = me.recovery
@@ -620,6 +620,8 @@ async function play(event: EventId, again = false, from?: Result['from']) {
         if (!taughtClose) { taughtClose = true; told = 'Near miss! That fills your boost.'; toldFor = 3 }
       }
       if (moment === 'giggle') [0, 1, 2, 3].forEach(i => setTimeout(() => blip(720 - i * 40, 1050 - i * 60, .11), i * 135))
+      // A car into the side of the crib.
+      if (moment === 'knock') { rap('wood', 1, .7); blip(190, 60, .16) }
       if (moment === 'clunk') { blip(150, 55, .22); setTimeout(() => blip(210, 90, .12), 90) }
       if (moment === 'dud') blip(110, 82, .16)
       if (moment.includes(':')) { const [by, pitch] = moment.split(':'); playNote(by as keyof typeof instruments, +pitch) }

@@ -236,6 +236,26 @@ test('the loose baby goes over what is in its way, not through it, and keeps its
   assert.ok(seen.has('freeing') && seen.has('pit') && sucking.n > 20)
 })
 
+test('Ace lets the baby out: he hits the side of the crib before it moves, it is down before the baby stirs, and he goes out through the gap', () => {
+  const { game: { tot } } = upTo('freeing'), bars = -671.7, ace = () => tot.extras()[2]
+  let hit, dropped, stirred, left, pace = 0, before = ace()
+  for (let t = 0; t < babyRules.climb.turns - .05; t += 1 / 120) {
+    tot.film()
+    const now = ace(), nose = now.y + 19, { life, time, place } = tot.baby(), { act } = life.actAt(time), baby = act.kind === 'crawl' ? place : act.a
+    assert.ok(Math.hypot(now.x - before.x, now.y - before.y, now.z - before.z) < 8, `he jumps at ${t.toFixed(2)} s`)
+    if (hit === undefined && tot.knock()) { hit = t; assert.ok(bars - nose > 0 && bars - nose < 12, 'his nose is at the bars: ' + nose.toFixed(0)); assert.ok(pace > 300, 'at a run: ' + pace.toFixed(0)) }
+    pace = Math.hypot(now.x - before.x, now.y - before.y) * 120
+    if (hit === undefined) assert.equal(tot.side(), 0, 'nothing moves until he hits it')
+    if (dropped === undefined && tot.side() === 1) dropped = t
+    if (dropped === undefined) assert.ok(nose < bars, 'he is behind the bars while they are up')
+    if (left === undefined && now.y > bars) left = t
+    if (stirred === undefined && act.kind === 'crawl') stirred = t
+    assert.ok(Math.hypot(now.x - baby.x, now.y - baby.y) > 100, 'clear of the baby')
+    before = now
+  }
+  assert.ok(hit > 2 && hit < dropped && dropped < left && dropped < stirred, [hit, dropped, left, stirred].join(', '))
+})
+
 test('the ball pit: one touch ends it, there is no way out while the baby is awake, and only the third or fourth thing dug up is the pacifier', () => {
   // Standing still is no way to hide, and moves no balls.
   const { game } = upTo('pit')
