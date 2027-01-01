@@ -24,10 +24,13 @@ const renderers: Record<HostedRoom, () => Promise<(canvas: HTMLCanvasElement, co
 type Pose = GarageCar | undefined
 
 /** How far the picture is moved from the car towards whatever is after it, so that it is seen coming. */
+/** How far the picture may lean off the car: under a third of the way to the nearest edge of the screen. A phone held upright shows
+ *  little to either side, and a lean made for a wide screen put the car at the very edge of it. */
+const room = () => { const wide = innerWidth / Math.max(1, innerHeight), high = Math.min(455 / wide, 650 / 1.5); return .3 * Math.min(high, high * wide) }
 export function leaning() {
   let x = 0, y = 0
   return (car: { x: number; y: number }, threat: { x: number; y: number } | undefined, delta: number) => {
-    const dx = threat ? threat.x - car.x : 0, dy = threat ? threat.y - car.y : 0, far = Math.hypot(dx, dy), wish = threat && far < 900 ? Math.min(190, far * .5) / Math.max(1, far) : 0, ease = 1 - Math.exp(-delta / 350)
+    const dx = threat ? threat.x - car.x : 0, dy = threat ? threat.y - car.y : 0, far = Math.hypot(dx, dy), wish = threat && far < 900 ? Math.min(190, room(), far * .5) / Math.max(1, far) : 0, ease = 1 - Math.exp(-delta / 350)
     x += (dx * wish - x) * ease
     y += (dy * wish - y) * ease
     return [x, y]

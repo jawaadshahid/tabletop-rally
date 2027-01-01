@@ -21,13 +21,13 @@ function tell() {
   listener?.(got, total)
 }
 
-async function attempt(url: string, file: File) {
+async function attempt(url: string, file: File, cache?: RequestCache) {
   const stop = new AbortController()
   // Counted in ticks rather than by the clock: a phone busy building a room, or one put away, has not been waiting.
   let quiet = 0
   const watch = setInterval(() => { if (++quiet >= quietSeconds) stop.abort(new Error('Nothing arrived for ' + quietSeconds + ' seconds: ' + url)) }, 1000)
   try {
-    const response = await fetch(url, { signal: stop.signal })
+    const response = await fetch(url, { signal: stop.signal, cache })
     if (!response.ok) throw new Error(response.status + ' for ' + url)
     quiet = 0
     // A file sent zipped says how big it is zipped, but arrives here unzipped.
@@ -48,12 +48,12 @@ async function attempt(url: string, file: File) {
   }
 }
 
-async function fetched(url: string) {
+async function fetched(url: string, cache?: RequestCache) {
   const file = { got: 0, total: 0 }
   files.add(file)
   for (let left = tries - 1; ; left--) {
     try {
-      return await attempt(url, file)
+      return await attempt(url, file, cache)
     } catch (error) {
       file.got = 0
       if (!left) {
@@ -75,8 +75,10 @@ export function downloadAhead(url: string) {
   ahead.set(url, file)
 }
 
-export function download(url: string) {
+/** `cache` is fetch's own. A file that the page also shows as a plain picture needs 'reload': the copy kept from that came without leave
+ *  to be read by a script, when it came from the host that our files are sent from, and the browser refuses it here. */
+export function download(url: string, cache?: RequestCache) {
   const early = ahead.get(url)
   ahead.delete(url)
-  return early ?? fetched(url)
+  return early ?? fetched(url, cache)
 }

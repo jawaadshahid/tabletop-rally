@@ -38,14 +38,14 @@ const room = garageWorld(track)
  *  far to the left of the middle of it, and this long and wide, halved. */
 type Spill = { at: number; left: number; long: number; wide: number }
 const wetGrip = .3
-/** A spill, as the wet floor that it is and as it is drawn: slabs of water one on another, each shorter and wider than the last, so that
- *  it is round at the ends and deepest in the middle. */
+/** A spill, as the wet floor that it is (slabs, each shorter and wider than the last, so that it is round at the ends) and as it is
+ *  drawn: one puddle of that length and width, like the room's own (thing-view.ts). */
 function spilt({ at, left, long, wide }: Spill) {
   const [x, y] = lap[at], before = lap[at - 1], after = lap[at + 1], heading = Math.atan2(after[1] - before[1], after[0] - before[0]), cos = Math.cos(heading), sin = Math.sin(heading)
   const mid = { x: x - sin * left, y: y + cos * left }, place = (a: number, b: number): Spot3 => [Math.round((mid.x + cos * a - sin * b) * 100) / 100, Math.round((mid.y + sin * a + cos * b) * 100) / 100, 0]
   const slabs = [18, 38, 58, 78].map(degrees => ({ a: long * Math.cos(degrees * deg), b: wide * Math.sin(degrees * deg) }))
   const surface: GarageSurfaceGroup = { kind: 'wet', grip: wetGrip, noRecover: true, tris: slabs.flatMap(({ a, b }) => [place(-a, -b), place(a, -b), place(a, b), place(-a, -b), place(a, b), place(-a, b)].flat()) }
-  const things: Thing[] = slabs.map(({ a, b }, i) => ({ kind: 'print', x: mid.x, y: mid.y, z: (30 + i * 8) / 100, heading, size: [Math.round(a * 2), Math.round(b * 2), .3] }))
+  const things: Thing[] = [{ kind: 'spill', x: mid.x, y: mid.y, z: 1.6, heading, size: [long * 2, wide * 2, 1] }]
   return { surface, things }
 }
 
