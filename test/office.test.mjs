@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { courses } from '../src/courses.ts'
@@ -12,6 +11,7 @@ import { messageAt, messageSeconds, messageWords } from '../src/office/laptop.ts
 import { keyPlaces } from '../src/office/small-things.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { office, officeSession } from '../src/office/office-course.ts'
+import { matchesGenerator } from './track-generator.mjs'
 
 const idle = { left: false, right: false, gas: false, brake: false }
 
@@ -52,9 +52,7 @@ test('Home Office uses the desk ID in solo play and rooms', () => {
 })
 
 test('the home office track file is what its generator writes', () => {
-  const file = new URL('../src/assets/office/office-track.json', import.meta.url), before = readFileSync(file, 'utf8')
-  execFileSync(process.execPath, [new URL('../art/office/build-office.mjs', import.meta.url).pathname])
-  assert.equal(readFileSync(file, 'utf8'), before)
+  matchesGenerator('office', ['src/assets/office/office-track.json'], ['backs.json'])
 })
 
 test('the home office lap is 60 to 80% of the Garage Shed, and starts on the desk', () => {

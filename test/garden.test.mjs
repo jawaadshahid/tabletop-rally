@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { garden, gardenSession } from '../src/garden/garden-course.ts'
 import { shutIn } from '../src/garden/unstick.ts'
+import { matchesGenerator } from './track-generator.mjs'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -50,9 +49,7 @@ test('the Garden is one of the game’s tracks, and its preview page stays out o
 })
 
 test('the Garden track file is what its generator writes', () => {
-  const files = ['../src/assets/garden/garden-track.json', '../art/garden/garden-layout.json'].map(path => new URL(path, import.meta.url)), before = files.map(file => readFileSync(file, 'utf8'))
-  execFileSync(process.execPath, [fileURLToPath(new URL('../art/garden/build-garden.mjs', import.meta.url))])
-  files.forEach((file, i) => assert.equal(readFileSync(file, 'utf8'), before[i]))
+  matchesGenerator('garden', ['src/assets/garden/garden-track.json', 'art/garden/garden-layout.json'])
 })
 
 test('the lap is 40 to 53 m long, from under the lawn up to the tree house', () => {

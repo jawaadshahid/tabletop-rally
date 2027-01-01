@@ -1,12 +1,11 @@
 // The Supermarket's layout by itself. test/supermarket-hazards.test.mjs has what gets in the way, and test/supermarket-race.test.mjs the rooms.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { madeFrom } from '../src/garage/impacts.ts'
 import { supermarket, supermarketSession } from '../src/supermarket/supermarket-course.ts'
+import { matchesGenerator } from './track-generator.mjs'
 
 const idle = { left: false, right: false, gas: false, brake: false }, metre = 545
 const turned = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), limit = v => Math.max(-1, Math.min(1, v))
@@ -48,9 +47,7 @@ test('the game knows the Supermarket by the same road, and its lab page stays ou
 })
 
 test('the Supermarket track file is what its generator writes', () => {
-  const file = new URL('../src/assets/supermarket/supermarket-track.json', import.meta.url), before = readFileSync(file, 'utf8')
-  execFileSync(process.execPath, [fileURLToPath(new URL('../art/supermarket/build-supermarket.mjs', import.meta.url))])
-  assert.equal(readFileSync(file, 'utf8'), before)
+  matchesGenerator('supermarket', ['src/assets/supermarket/supermarket-track.json'])
 })
 
 test('the lap is about as long as the Living Room\'s, on five levels from the shop floor to the checkout\'s belt', () => {
