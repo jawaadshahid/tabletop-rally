@@ -75,7 +75,9 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
   const asks = document.createElement('div')
   asks.textContent = called
   Object.assign(white.style, { display: 'grid', placeItems: 'center' })
-  Object.assign(asks.style, { font: 'var(--display)', fontSize: 'clamp(23px, 6.6vw, 34px)', color: '#7a5a2c', opacity: '0', transition: 'opacity .5s' })
+  // In the hand of Nine's thoughts, whose lettering is not known out here on the body.
+  const hand = getComputedStyle(thought)
+  Object.assign(asks.style, { fontFamily: hand.fontFamily, fontWeight: hand.fontWeight, fontStyle: hand.fontStyle, fontStretch: hand.fontStretch, fontSize: 'clamp(23px, 6.6vw, 34px)', color: '#7a5a2c', opacity: '0', transition: 'opacity .5s' })
   white.append(asks)
   document.body.append(white)
 
