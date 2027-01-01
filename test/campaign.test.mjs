@@ -559,6 +559,25 @@ test('the Games Room task: an opening, both games on the television whichever is
   assert.ok(!hurried.rule.intro())
 })
 
+test('on the air hockey table the car goes where it points and never skids, is soon at speed and soon stopped, and keeps to its own half', () => {
+  const game = campaignEvent('games', 'task', { seed: 1, again: true, from: { mine: 0, theirs: 0 } }), { car } = game.me, { rule } = game
+  const until = (most, done, controls) => { for (let k = 1; k <= most; k++) { game.step(controls); if (done()) return k / 120 } assert.fail('never') }
+  const pace = () => Math.hypot(car.vx, car.vy), { speed } = hockeyRules.car
+  until(10 * 120, () => rule.clock() < hockeyRules.clock, idle)
+  // Into the turn at once, and the way it moves is the way it faces, clear of the sides.
+  let free = 0
+  for (let k = 0; k < 240; k++) {
+    game.step({ ...idle, gas: true, steering: k % 80 < 40 ? 1 : -1 })
+    assert.ok(car.x - rink.x < 0 && Math.abs(car.x - rink.x) <= rink.long && Math.abs(car.y - rink.y) <= rink.wide)
+    // Held back by an edge, it slides along that.
+    if (pace() < speed * .9999) continue
+    free++
+    assert.ok(Math.cos(Math.atan2(car.vy, car.vx) - car.heading) > .999, 'no skid')
+  }
+  assert.ok(free > 20, free + ' steps at speed')
+  assert.ok(until(120, () => pace() < 1, idle) < .4, 'soon stopped')
+})
+
 test('a table seen square on: up the screen is towards the far end when held upright and to the right when held sideways, for the stick as well', () => {
   const table = { x: 0, y: 0, z: 0, long: 300, wide: 190 }, off = angle => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)))
   for (const [upright, push] of [[true, [0, -1]], [false, [1, 0]]]) {
