@@ -341,7 +341,7 @@ test('after three catches the run is slower each time, down to a floor', () => {
 test('the long grass is a test page that is built and served, and that no menu leads to', () => {
   assert.match(read('../vite.config.ts'), /longGrass: 'long-grass\.html'/)
   assert.match(read('../server/start.ts'), /path === '\/long-grass\.html' \? longGrass/)
-  for (const file of ['../index.html', '../garage-shed.html', '../src/main.ts', '../src/courses.ts', '../server/rooms.ts']) assert.doesNotMatch(read(file), /long-grass|campaign/i, file)
+  for (const file of ['../index.html', '../garage-shed.html', '../src/main.ts', '../src/courses.ts', '../server/rooms.ts']) assert.doesNotMatch(file === '../index.html' ? read(file).replace(/<!--[^>]*hidden way in[^>]*-->\s*|<a class="home-secret" href="\.\/campaign\.html" tabindex="-1" draggable="false">/g, '') : read(file), /long-grass|campaign/i, file)
   assert.match(read('../long-grass.html'), /src\/campaign\/long-grass-page\.ts/)
   // The first chase still draws the same mower, now from the shared module.
   assert.match(read('../src/campaign/mower-chase-page.ts'), /from '\.\/rough-mower\.ts'/)

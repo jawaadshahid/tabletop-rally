@@ -19,6 +19,7 @@ import { bobble, onStuds, studSounds } from './bricks.ts'
 import { bubblesAt, horseAt, inBalls, mobileAt, onRails, trainAt } from './hazards.ts'
 import type { nurseryHazards, NurseryRide } from './hazards.ts'
 import babyUrl from '../assets/nursery/nursery-baby.bin?url&no-inline'
+import babySkinUrl from '../assets/nursery/nursery-baby.webp?url&no-inline'
 import envUrl from '../assets/nursery/nursery-env.webp?url&no-inline'
 import lightUrl from '../assets/nursery/nursery-lightmap.webp?url&no-inline'
 import roadLight from '../assets/nursery/nursery-light.json' with { type: 'json' }
@@ -140,7 +141,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   watchRenderer(app)
   app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world, route = garageCourse(track)
-  const [room, things, lightPicture, shadePicture, envPicture, babyFile] = await Promise.all([loadModel(app, 'Nursery', roomUrl), loadModel(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl), download(babyUrl).then(file => file.arrayBuffer())])
+  const [room, things, lightPicture, shadePicture, envPicture, babyFile, babySkin] = await Promise.all([loadModel(app, 'Nursery', roomUrl), loadModel(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl), download(babyUrl).then(file => file.arrayBuffer()), download(babySkinUrl).then(file => createImageBitmap(file))])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -460,7 +461,7 @@ export async function nurseryRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   shadowy.depthWrite = false
   shadowy.update()
   const footprints = [-1, 1].map(side => { const s = new Sketch(); s.face([-9, 0, 0], [9, 0, 0], [9, length, 0], [-9, length, 0]); const node = add('Shadow', s, shadowy); node.render!.castShadows = false; place(node, spec.horse.x + side * apart, spec.horse.y, .5); return node })
-  const { baby } = spec, knitted = [...looks.keys()].find(look => look.name === 'knit'), doll = babyModel(app, babyFile, knitted, seeThrough)
+  const { baby } = spec, knitted = [...looks.keys()].find(look => look.name === 'knit'), doll = babyModel(app, babyFile, babySkin, knitted, seeThrough)
 
   // The bubble machine blows from a hoop on its side.
   const hoop = part('Hoop')

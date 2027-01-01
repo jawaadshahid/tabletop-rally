@@ -113,7 +113,7 @@ its time: up to five grabs at each side, then across the mattress to another, wi
   the places where it can reach (`reaches` in `build-nursery.mjs`) are chosen to suit. Hands and knees stay where they are put while it
   crawls. It looks at the car that is being watched. The test drives it for four minutes and fails if a bone stretches, a joint jumps, or it
   goes through the mattress or the bars.
-- `src/nursery/baby-model.ts` draws it, as one skin over 28 bones (the last is its jaw; the skin over each eye goes with that eye's lid bone, so it blinks). `art/nursery/baby.py` models it and writes `nursery-baby.bin`;
+- `src/nursery/baby-model.ts` draws it, as one skin over 28 bones (the last is its jaw; the skin over each eye goes with that eye's lid bone, so it blinks). `art/nursery/baby.py` models it and writes `nursery-baby.bin` and, beside it, `nursery-baby.webp`: the part of the model's own picture that its face, ears and scalp wear (the rest of its skin is coloured by corner, on a white band of that picture);
   `src/nursery/baby-bones.json` says where the joints are, for both.
   Its head is `art/nursery/baby-head.glb`, which `baby.py` fits to the body: "Baby Head Model" from Mint's free library
   (https://mint.gg/free-3d-models/baby-head-model), under CC0 1.0 Universal, no credit required, as its page said on 1 January 2027.

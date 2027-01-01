@@ -80,7 +80,7 @@ The whole campaign in rough. Run `npm run dev` and open `/campaign.html`. It ope
 - The Garden's task is `honey.ts`: the bees are quicker than any car, and stop only to eat honey from a jar that has been knocked over. `props-view.ts` draws the jars and the gym's weights.
 - The finale is `finale` in `rules.ts`. Nine is towed for the first stretch only. Then he waits while the driver goes back for Ace, whom an arrow points to, and the way out stays shut until Ace is moving. Nine is Redline, which has a 9 on its bonnet, roof and doors. After his year in the grass he is `lost-nine.ts`: rusted, without his left mirror, a rear wheel and the spoiler that stopped the mower. `art/campaign/export_lost_nine.py` makes that out of Redline's model, so run it again if Redline changes.
 - `test/campaign.test.mjs` has computer drivers play every event. Nobody has tuned them by hand yet.
-- No menu leads to the page. It is built and served at `/campaign.html` so that it can be tried from a [Render PR preview](CONTRIBUTING.md#test-a-track-on-render).
+- No menu shows the page. The one way in from the game is hidden: on the home screen, tapping the line "No racing indoors." opens it (`.home-secret` in `index.html`); it looks and reads as the line alone. It is built and served at `/campaign.html` so that it can be tried from a [Render PR preview](CONTRIBUTING.md#test-a-track-on-render).
 
 ### Solo network practice
 
