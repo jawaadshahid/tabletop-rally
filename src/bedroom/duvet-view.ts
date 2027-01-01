@@ -1,9 +1,9 @@
 // Draws the duvet. It was laid as cloth in Blender over whoever is asleep, once for each way they lie (art/bedroom/duvet_sim.py): the folds, the
 // tent over a raised knee and the way it hangs are real. Here it moves between those as the sleeper does, and the road's tape is
 // printed on it from above, so that the lines stay where the road is while the cloth under them moves.
-import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PRIMITIVE_TRIANGLES, StandardMaterial, Texture } from 'playcanvas'
+import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, CULLFACE_BACK, CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, PIXELFORMAT_RGBA8, PRIMITIVE_TRIANGLES, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
-import { downSpill, duvetLies, emptied } from './sleeper.ts'
+import { downSpill, duvetLies, duvetOver, duvetTop, emptied, thrownOpen } from './sleeper.ts'
 import type { BedSpec, Duvet, SleeperSpec } from './sleeper.ts'
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
@@ -144,7 +144,7 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
   /** `time` is what makes it tremble before they move, and rise and fall as they breathe. */
   function draw(duvet: Duvet, time: number, cars: readonly (Pressing | undefined)[] = [], arm?: Parameters<typeof over>[0]) {
     const { shares, pose } = duvet, shiver = pose.stir, breath = Math.sin(time * 1.9)
-    const key = shares.map(share => share.toFixed(4)).join() + (duvet.flat ?? 0).toFixed(3) + (shiver ? time : Math.round(breath * 12)) + (arm?.reach ?? 0).toFixed(4)
+    const key = shares.map(share => share.toFixed(4)).join() + (duvet.flat ?? 0).toFixed(3) + (duvet.open ?? 0).toFixed(4) + (shiver ? time : Math.round(breath * 12)) + (arm?.reach ?? 0).toFixed(4)
     const near = cars.some(car => car && car.x > bed.x0 - 60 && car.x < print.x1 + 260 && car.y > bed.y0 && car.y < print.y1 + 120)
     if (key === shown && !near && !pressed) return
     shown = key
@@ -159,10 +159,21 @@ export function duvetView(app: AppBase, bed: BedSpec, sleeper: SleeperSpec, mate
       const dx = (x - chestX) / 150, dy = (y - chestY) / 170, over = z - bed.z
       if (over > 20 && !duvet.flat) z += breath * 2.4 * Math.exp(-dx * dx - dy * dy)
       if (shiver && over > 14) z += shiver * 2 * Math.sin(time * 46 + x * .06 + y * .04) * smooth((over - 14) / 30)
-      plan[p] = x; plan[p + 1] = y; plan[p + 2] = z
-      positions[p] = x * metres; positions[p + 1] = z * metres; positions[p + 2] = y * metres
+      // The tape stays where it is stuck, wherever the cloth goes.
       printed[k * 2] = (x - print.x0) / (print.x1 - print.x0)
       printed[k * 2 + 1] = (y - print.y0) / (print.y1 - print.y0)
+      if (duvet.open) {
+        const to = thrownOpen(bed, sleeper, duvet.hem, duvet.open, x, y)
+        if (to.up || to.y !== y) {
+          // On whatever it comes down on; its two sides go on hanging over the bed's, outside what hangs there already.
+          const hung = Math.min(0, z - bed.z), side = hung < -4 ? x < (bed.x0 + bed.x1) / 2 ? -1 : 1 : 0
+          x = to.x + side * Math.min(13, to.up * .4)
+          y = to.y
+          z = Math.max(bed.z + duvetOver(bed, duvet, clamp(x, bed.x0 + 1, bed.x1 - 1), Math.min(y, bed.y1 - 1)) + hung * .92 + to.up - to.hangs, to.hangs ? duvetTop(bed, duvet, x, y) + 12 : 0)
+        }
+      }
+      plan[p] = x; plan[p + 1] = y; plan[p + 2] = z
+      positions[p] = x * metres; positions[p + 1] = z * metres; positions[p + 2] = y * metres
       // Darker down in the folds and against the bed, as it was found to be when it was laid.
       const shade = 255 * (.42 + .58 * smooth((light / 255 - .5) / .45))
       colours[k * 4] = colours[k * 4 + 1] = colours[k * 4 + 2] = shade
@@ -290,7 +301,7 @@ function taped(app: AppBase, bed: BedSpec, { points, edges, tape }: Road, print:
   const picture = new Texture(app.graphicsDevice, { width: canvas.width, height: canvas.height, format: PIXELFORMAT_RGBA8, mipmaps: true, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE, anisotropy: 8 })
   picture.setSource(canvas)
   const onCloth = new StandardMaterial()
-  Object.assign(onCloth, { diffuse: Color.WHITE, diffuseMap: picture, diffuseMapUv: 1, opacityMap: picture, opacityMapUv: 1, opacityMapChannel: 'a', blendType: BLEND_NORMAL, depthWrite: false, cull: CULLFACE_NONE, useMetalness: true, metalness: 0, gloss: .3, depthBias: -2, slopeDepthBias: -2 })
+  Object.assign(onCloth, { diffuse: Color.WHITE, diffuseMap: picture, diffuseMapUv: 1, opacityMap: picture, opacityMapUv: 1, opacityMapChannel: 'a', blendType: BLEND_NORMAL, depthWrite: false, cull: CULLFACE_BACK, useMetalness: true, metalness: 0, gloss: .3, depthBias: -2, slopeDepthBias: -2 })
   onCloth.update()
   return { node, onCloth }
 }

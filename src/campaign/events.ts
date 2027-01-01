@@ -346,7 +346,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   function wake() {
     run.alarm = 'stopped'
     run.moments.push('awake')
-    awake = giant({ car: me.car, support, moment: tell })
+    awake = giant({ car: me.car, support, hem: hazards!.bedroom!.duvet.hem, moment: tell })
   }
   const alarmFrom = room === 'bedroom' ? race.course.locate((bed.x0 + bed.x1) / 2 - 300, -1160, 0).sample : 0
 
@@ -362,7 +362,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     if (tot?.scene) return tot.film()
     if (awake) {
       awake.step()
-      hazards!.bedroom!.rise(awake.risen)
+      hazards!.bedroom!.rise(awake.leaving)
       if (awake.scene) return judge()
     }
     run.time += fixedStep

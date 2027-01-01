@@ -45,7 +45,7 @@ import type { BedroomShape } from './bedroom-course.ts'
 type View = { x: number; y: number; z: number }
 type Point = readonly [number, number, number]
 /** `hazards` says what the time is and how the duvet lies. In a room that is what the server says. */
-type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof bedroomHazards>, 'clock' | 'duvet'> & { risen?: number } }
+type Session = { world: ReturnType<typeof garageWorld>; hazards: Pick<ReturnType<typeof bedroomHazards>, 'clock' | 'duvet'> & { risen?: boolean } }
 export type BedroomPose = Pick<GarageCar, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll' | 'phase' | 'vx' | 'vy'> & Partial<Pick<GarageCar, 'lift' | 'slide'>>
   & { wreck?: { towards: number; angle: number; fade: number } }
 /** `mine` is whose view it is: what hides that car fades. In a shared view everyone's does. */
@@ -535,7 +535,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   function drawHazards(poses: (BedroomPose | undefined)[], watched: BedroomPose[], seconds: number, loose?: BedroomDrawing['snake']) {
     const { clock } = session.hazards, { time } = clock, lying = session.hazards.duvet, { pose } = lying, ear = watched[0] ?? { x: bed.x1, y: bed.y1 }
     // The bed is empty in the campaign once they are after the car.
-    const up = !!session.hazards.risen, still = armAt(spec, clock.seed, time, lying.pose.side), arm = up ? { ...still, reach: 0, ringing: false, down: false, struck: false } : still
+    const up = session.hazards.risen ?? false, still = armAt(spec, clock.seed, time, lying.pose.side), arm = up ? { ...still, reach: 0, ringing: false, down: false, struck: false } : still
     teen.node.enabled = !up
     duvet.draw(lying, time, poses, arm)
 
