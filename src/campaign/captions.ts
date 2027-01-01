@@ -8,7 +8,7 @@ export const captions: Record<StripId, string[]> = {
     'But nobody else saw it happen. So what really happened to Nine?',
   ],
   opening: [
-    'Ace saw it all, and drove on. Ace took the trophy, and told everyone that Nine had sunk in the pond.',
+    'Nine never crossed the line. Ace took the trophy, and told everyone that Nine had sunk in the pond.',
     'They searched the pond for weeks. But this morning a red wing mirror turned up, in the wild patch.',
     'The wild patch is left long for the bees, and only cut once a year. That’s today, at four o’clock.',
   ],
@@ -22,7 +22,7 @@ export const captions: Record<StripId, string[]> = {
   'bathroom/boss': ['Ace doesn’t want that getting out. The shower goes on full.', 'Go. Go!'],
   'bathroom/end': ['Socks is in. Ace’s wet tracks lead to the Study.'],
   'desk/open': ['Somebody took a photo of the final, and it’s here on the printer.', 'So Ace has torn it up, and is feeding it to the shredder. Scuff can’t look.'],
-  'desk/task': ['Scuff finds the tape. Bit by bit, it’s a photo again: Nine, a few steps from winning.', 'Nine has stopped, to push somebody clear. But one corner is gone, and nobody can find it.'],
+  'desk/task': ['Scuff finds the tape. Bit by bit, it’s a photo again: Nine, a few steps from winning.', 'Nine has stopped, to push somebody clear. But one corner is gone, and nobody can find it.', 'Then Scuff sees the desk fan, and the open window. The last corner has blown out into the garden.'],
   'desk/boss': ['And now Ace has woken the cat.', 'It likes yarn. It likes small cars more.'],
   'desk/end': ['The photo proves it: Nine stopped to save somebody. But the corner that shows who is still missing.'],
   'games/open': ['Domino guards the Games Room, and won’t say why.', '“That television is for games. Don’t ask what else is on it.”'],

@@ -19,7 +19,7 @@ import { aiDriver } from '../../server/ai-driver.ts'
 import { pictureCare } from './care.ts'
 import type { DrivingHands } from './hands.ts'
 import { finalDay } from './final-day.ts'
-import { acts, cuts, lastStraight, smooth, straight } from './last-straight.ts'
+import { acts, cutShort, cuts, lastStraight, smooth, straight } from './last-straight.ts'
 import type { Stand } from './last-straight.ts'
 import { meadow, meadowAt } from './meadow.ts'
 import { opening, openingRace } from './opening.ts'
@@ -30,9 +30,12 @@ type Hands = { canvas: HTMLCanvasElement; keys: Set<string>; actions: Map<string
 /** In units along the last straight, across it and up. */
 type Point = [number, number, number]
 type Shot = { eye: Point; look: Point; fov: number }
-/** What goes through Nine's mind on the last straight, and then in the last scene, from and to when. The very last is not Nine's. */
-const thoughts: [number, number, string][] = [[.2, 1.9, 'The mower! It’s early!'], [2.2, 4.3, 'Oh no. The little one won’t start!'], [4.8, 6.6, 'Go, go, go!']]
-const lastThoughts: [number, number, string][] = [[.15, 1.5, 'There’s the line. I’ve won!'], [1.8, 3.2, 'But they’ll never get away…'], [4.1, 5.8, 'I have to save them.'], [acts.quiet - .2, acts.over - .9, '…Nine?']]
+/** What goes through Nine's mind on the last straight, and then in the last scene, from and to when. What is said after them is not Nine's, and is
+ *  over the white. Why Nine stops is not said or shown: the small car that will not start is kept out of every picture. */
+const thoughts: [number, number, string][] = [[.2, 1.9, 'The mower! It’s early!'], [2.2, 4.3, 'It’s right behind me!'], [4.8, 6.6, 'Go, go, go!']]
+const lastThoughts: [number, number, string][] = [[.15, 1.5, 'There’s the line. I’ve won!'], [cutShort.glance + .1, cutShort.white + .3, 'Wait. In the mirror…']]
+/** Said over the white, by somebody else, a year on. */
+const called = '…Nine?'
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 const model = (id: string, tint: number) => ({ ...garageCars.find(car => car.id === id)!, tint })
@@ -42,7 +45,7 @@ const watch = (seconds: number) => { const tenths = Math.floor(seconds * 10); re
 /** `ready` is called once it can be shown, and `over` once the picture is white. `skip` is how many seconds in to start, driven by the game, and
  *  `demo` has the game drive it all. */
 export async function playOpening({ canvas, keys, actions, hands }: Hands, ready: () => void, over: () => void, { demo = false, skip = 0, showRate = false, paused = () => false }: { demo?: boolean; showRate?: boolean; skip?: number; paused?: () => boolean } = {}) {
-  const game = openingRace(1 + Math.floor(Math.random() * 1e6)), { run, me } = game, end = lastStraight(), { little } = straight
+  const game = openingRace(1 + Math.floor(Math.random() * 1e6)), { run, me } = game, end = lastStraight({ until: cutShort.over }), { little } = straight
   // Nine, Ace and one more, and last the small car that stalls. It is the player's own, before it had any paint.
   const nine = model('classic', 0xc8202a), cars = [nine, model('dome', 0xe0a326), model('hyper', 0x22252c)]
   const { draw, app } = await gardenRenderer(canvas, [...cars, { ...savedCar(), tint: 0xb9bcc2 }], { world: game.world as ReturnType<typeof garageWorld> })
@@ -68,6 +71,12 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
   main.append(dust, thought)
   const think = (text: string) => { if (text && thought.textContent !== text) thought.textContent = text; thought.classList.toggle('shown', !!text) }
   Object.assign(white.style, { position: 'fixed', inset: '0', zIndex: '7', background: '#fff3d2', opacity: '0', pointerEvents: 'none' })
+  // The white is over everything, so what is said over it is written on it.
+  const asks = document.createElement('div')
+  asks.textContent = called
+  Object.assign(white.style, { display: 'grid', placeItems: 'center' })
+  Object.assign(asks.style, { font: 'var(--display)', fontSize: 'clamp(23px, 6.6vw, 34px)', color: '#7a5a2c', opacity: '0', transition: 'opacity .5s' })
+  white.append(asks)
   document.body.append(white)
 
   const inField = ({ x, y, z, heading, roll = 0, pitch = 0 }: Stand): GardenPose => ({ x: meadowAt.x + x, y: meadowAt.y + y, z, heading, roll, pitch, phase: 'surface' })
@@ -130,8 +139,7 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
    *  nose, from the small car looking up at Nine, from the side as Nine shoves it clear, and from up the road. */
   function shot(car: Stand, front: number, seconds: number): Shot {
     const { s, phase } = end.run
-    if (phase === 'cuts' && s < cuts.little) return { eye: [car.x + 215 - 20 * s, car.y - 22, 62], look: [car.x - 60, car.y, 40], fov: 54 }
-    if (phase === 'cuts') return { eye: [little.x - 172 + 15 * (s - cuts.little), little.y - 8, 40], look: [little.x, little.y + 4, 18], fov: 46 }
+    if (phase === 'cuts') return { eye: [car.x + 215 - 20 * s, car.y - 22, 62], look: [car.x - 60, car.y, 40], fov: 54 }
     if (phase === 'driving') {
       // The way the car is going, smoothed, so that a twitch of the wheel does not throw the picture about.
       ride += (car.heading - ride) * (1 - Math.exp(-seconds / .22))
@@ -140,9 +148,9 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     }
     const { nine: at, little: small } = end.now()!, jolt = 7 * Math.max(0, 1 - Math.abs(s - acts.thrown) * 2.2)
     if (s < acts.eyes) {
-      // Out of Nine's windscreen. The line first, and then what is beside it.
-      const c = Math.cos(at.heading), n = Math.sin(at.heading), glance = smooth((s - 1.35) / .8), bob = .5 * Math.sin(s * 23) * (1 - s / acts.eyes)
-      return { eye: [at.x + c * 6, at.y + n * 6, 25 + bob], look: mixed([straight.finish + 60, 0, 62], [little.x, little.y, 20], glance), fov: 62 - 12 * glance }
+      // Out of Nine's windscreen. The line first, and then a look down and back to where its wing mirror is.
+      const c = Math.cos(at.heading), n = Math.sin(at.heading), glance = smooth((s - cutShort.glance) / .8), bob = .5 * Math.sin(s * 23) * (1 - s / acts.eyes)
+      return { eye: [at.x + c * 6, at.y + n * 6, 25 + bob], look: mixed([straight.finish + 60, 0, 62], [at.x + c * 40 + n * 70, at.y + n * 40 - c * 70, 18], glance), fov: 62 - 12 * glance }
     }
     if (s < acts.shove) {
       // Out of the small car's own window, up at Nine, with the mower coming behind.
@@ -172,16 +180,15 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     const { run: tale, car } = end, { s, phase } = tale
     if (phase === 'done') { white.style.opacity = '1'; return stop() }
     const now_ = end.now(), at: Stand = now_?.nine ?? { x: car.x, y: car.y, z: car.z, heading: car.heading, roll: car.roll, pitch: car.pitch }
-    // It coughs, and will not start.
-    const cough = phase === 'cuts' || now_ && s < acts.eyes + 2 ? .03 * Math.sin(now * .05) * Math.max(0, Math.sin(now * .006)) : 0, small: Stand = now_?.little ?? littleOne
+    const small: Stand = now_?.little ?? littleOne
     const gap = at.x - tale.mower, struck = now_?.struck ?? -1
     near += (Math.max(.3, Math.min(1, 1 - (gap - 120) / 620)) - near) * Math.min(1, seconds * 2)
     placeMower(tale.mower, struck > 0 && struck < 1.6 ? 6 * Math.sin(now * .08) * (1 - struck / 1.6) : 0)
     film = shot(at, tale.mower, seconds)
     field.draw(camera, now / 1000, small, at, { struck, broken: now_?.broken, looking: now_?.looking, ace: tale.ace, engine: tale.mower - mowerEngine })
     // Seen from inside it, Nine is not there to be seen.
-    const inside = phase === 'scene' && s < acts.eyes, within = phase === 'scene' && s >= acts.eyes && s < acts.shove, gone = struck > 2.9
-    draw(inField({ ...at, x: at.x + 100 }), [inside || gone ? undefined : inField(at), tale.ace < straight.finish + 1500 ? inField({ x: tale.ace, y: 26, z: 0, heading: 0 }) : undefined, undefined, within ? undefined : inField({ ...small, heading: small.heading + cough, roll: (small.roll ?? 0) + cough })], { ...still, time: now / 1000 % 60 }, { mine: 0 })
+    const inside = phase === 'scene' && s < acts.eyes, gone = struck > 2.9
+    draw(inField({ ...at, x: at.x + 100 }), [inside || gone ? undefined : inField(at), tale.ace < straight.finish + 1500 ? inField({ x: tale.ace, y: 26, z: 0, heading: 0 }) : undefined, undefined, undefined], { ...still, time: now / 1000 % 60 }, { mine: 0 })
     const scene = phase === 'scene'
     think((scene ? lastThoughts : thoughts).find(([from, to]) => s >= from && s < to)?.[2] ?? '')
     main.classList.add('telling-it')
@@ -189,11 +196,12 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     if (scene) stopDriving()
     else driveAudio(end.world, car, nine.engine, controls, seconds * 1000)
     // It chokes, and dies.
-    const loud = struck > .3 ? Math.max(0, 1 - (struck - .3) / 1.5) : 1
+    const loud = (struck > .3 ? Math.max(0, 1 - (struck - .3) / 1.5) : 1) * (scene ? 1 - smooth((s - cutShort.white) / .9) : 1)
     engine.run((.25 + .75 * near * near) * loud, (.85 + .4 * near) * (.45 + .55 * loud) + (struck > .3 && loud ? .12 * Math.sin(now * .06) : 0))
     redden(scene ? 0 : Math.max(0, near * near - .25))
     for (const moment of tale.moments.splice(0)) moment === 'strike' ? (engine.note(150, 42, .5, 'square', .7), engine.note(520, 70, .35, 'sawtooth', .35)) : engine.note(300, 60, .5, 'sawtooth', .5)
-    white.style.opacity = String(scene ? smooth((s - acts.over + 1) / .9) : 0)
+    white.style.opacity = String(scene ? smooth((s - cutShort.white) / .6) : 0)
+    asks.style.opacity = scene && s > cutShort.white + .9 && s < cutShort.over - .5 ? '1' : '0'
     hands.meter(car.charge)
     write(find('#lap-number'), phase === 'driving' ? 'Get to the line!' : '')
     write(find('#lap-time'), watch(run.time + (scene ? took : took = s)))

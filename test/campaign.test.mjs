@@ -11,7 +11,7 @@ import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
 import { covered } from '../src/campaign/giant.ts'
 import { bossFaced, eventIds, hidesTicket, ticketsFound, tripOpen, trips, helpAfter, helped, hourNow, lostTitle, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
 import { closeCall, justMissed, lastMoment, narrowEscapes, nearMiss } from '../src/campaign/near-miss.ts'
-import { acts, lastScene, lastStraight, straight } from '../src/campaign/last-straight.ts'
+import { acts, cutShort, lastScene, lastStraight, straight } from '../src/campaign/last-straight.ts'
 import { openingRace } from '../src/campaign/opening.ts'
 import { aiDriver } from '../server/ai-driver.ts'
 import { pawNear, pounceReach, rounds } from '../src/campaign/cat-boss.ts'
@@ -50,6 +50,21 @@ test('the opening is a race until the mower comes, for every kind of driver', ()
     assert.deepEqual([run.phase, moments], ['done', ['beep', 'beep', 'go', 'mower']])
     assert.ok(run.time > 25 && run.time < 60, run.time.toFixed(0) + ' s')
   }
+})
+
+test('the opening is cut short on Nine\'s look in the mirror: it is over before anything is shoved or struck, and what Nine stopped for is neither shown nor said', () => {
+  assert.ok(0 < cutShort.glance && cutShort.glance < cutShort.white && cutShort.white < acts.eyes && cutShort.over < acts.shove)
+  const tale = lastStraight({ until: cutShort.over }), { run } = tale, moments = []
+  for (let k = 0; k < 120 * 60 && run.phase !== 'done'; k++) { tale.step(1 / 120, { left: false, right: false, gas: true, brake: false }); moments.push(...run.moments.splice(0)) }
+  assert.equal(run.phase, 'done')
+  assert.ok(Math.abs(run.s - cutShort.over) < .02)
+  assert.deepEqual(moments, [], 'the mower has struck nothing yet')
+  const page = read('../src/campaign/opening-page.ts')
+  assert.match(page, /lastStraight\(\{ until: cutShort\.over \}\)/)
+  assert.doesNotMatch(page, /little one|save them|never get away/i)
+  // The small car is in none of the opening's pictures: the fourth car of each is left out.
+  assert.match(page, /tale\.ace < straight\.finish \+ 1500 \? inField\(\{ x: tale\.ace, y: 26, z: 0, heading: 0 \}\) : undefined, undefined, undefined\]/)
+  assert.doesNotMatch(captions.opening.join(' '), /saw it all|drove on/)
 })
 
 test('the last straight ends the same way whatever Nine does: the small car is clear, Nine is in the grass and the mower has stopped', () => {
