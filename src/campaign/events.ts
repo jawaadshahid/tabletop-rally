@@ -302,13 +302,13 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     // Once they are up it is the way to the line that counts.
     : boss === 'sleeper' ? Math.max(0, Math.min(1, far(0) / rules.laps)) : undefined
 
-  function finish(stars: number, line: string, from?: Result['from']) {
+  function finish(stars: number, line: string, from?: Result['from'], ending?: Result['ending']) {
     run.phase = 'done'
-    run.result = { stars: help ? Math.min(helpedStars, stars) : stars, line, from }
+    run.result = { stars: help ? Math.min(helpedStars, stars) : stars, line, from, ending }
   }
   function judge() {
     const over = rule?.outcome()
-    if (over) finish(over.stars, over.line, over.from)
+    if (over) finish(over.stars, over.line, over.from, over.ending)
     if (rule) return
     if (event === 'race') {
       if (me.laps < rules.laps) return

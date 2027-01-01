@@ -4,7 +4,7 @@ import type { CourseId } from '../route.ts'
 import { moreStrips } from './more-strips.ts'
 
 export type Panel = { alt: string; art: string }
-export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}` | 'desk/task'
+export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}` | 'desk/task' | 'garden/left' | 'ending/left'
 
 export const gold = '#e0a326', wobble = '#5fc3a4', button = '#5f8fd6', ink = '#14181f'
 /** A car from the side, its wheels on y. `way` -1 faces left. */

@@ -67,7 +67,8 @@ export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; si
 export type Water = { kind: 'surge'; front: number; spine: Spot[]; step: number; ahead: number; wide: number; high: number; left: number; time: number }
   | { kind: 'tide'; at: Spot; age: number; lasts: number; high: number; dry: (Spot & { radius: number })[] }
 /** `from` is the score that the next try may start with, where only the last part has to be done again. */
-export type Outcome = { stars: number; line: string; from?: Score }
+/** `ending` is which way the finale went, where that changes the comic after it: `left` is Ace left for somebody else to fetch. */
+export type Outcome = { stars: number; line: string; from?: Score; ending?: 'left' }
 /** What a driver who knows the rules would do: where across the road to be, and whether to lift, brake, boost or do something else altogether. */
 export type Advice = { off?: (sample: number) => number; most?: () => number; push?: () => boolean; drive?: () => Controls | undefined }
 export type Rule = {
@@ -577,95 +578,132 @@ function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { qu
 }
 
 // ---------------------------------------------------------------- the finale
-/** The last two parts of the mower: Nine on a rope with no boost, while the crew hold it up; and then Ace, stalled behind you. */
+/** The rest of the mower. Nine is on a rope with no boost, while the crew hold it up. Then Ace is stalled in the grass behind you, the way out is
+ *  open, and the mower is coming for him. Nobody says which way to go: the driving decides. Whoever turns back lets go of Nine, fetches Ace, and has
+ *  his push and the boost for the way out. Whoever drives on gets out as well, and it is Button who goes back. */
 function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number; tow: number; ace: number; exit: number; soaks: number }): Rule {
   const { race } = table, me = race.driver(0), life = lives(table.ease, soaks), pull = chaser(quick, { ease: table.ease, tuning: { cruise: .97, slowest: .8, fastest: 1.28, keep: 215, headStart: 430 } })
-  let { chase } = pull, step = pull.step, stage: 'tow' | 'back' | 'home' = 'tow', helped = 0, away = -1, asked = 0, hooked = true, clock = 0
+  let { chase } = pull, step = pull.step, stage: 'tow' | 'choice' | 'home' | 'out' = 'tow', helped = 0, away = -1, told = false, hooked = true, clock = 0, since = 0
   const escaped = narrowEscapes(chaseTuning.bite)
   const crew: [number, string, string][] = [[.2, 'Socks', 'turns the sprinkler on it'], [.45, 'Domino', 'topples the plant pots'], [.7, 'Dusty', 'kicks gravel in its engine']]
+  /** units: how far on is far enough to have left him, and how near him the mower can come before somebody has to go; and units/s it comes at. */
+  const gone = 1900, last = 600, creep = 165 * (table.ease ? .8 : 1)
   // Where the car has been, for what follows it.
-  const trail: (Spot & { heading: number })[] = []
+  type Stand = Spot & { heading: number }
+  const trail: Stand[] = []
   const behind = (units: number) => { let far = 0; for (let i = trail.length - 1; i > 0; i--) { far += Math.hypot(trail[i].x - trail[i - 1].x, trail[i].y - trail[i - 1].y); if (far >= units) return trail[i - 1] } return trail[0] }
-  const stalled = beside(table.place(ace), 30), far = (units: number) => (Math.max(0, units) / 545).toFixed(1) + ' m'
-  /** Where Nine waits, off to the side, while Ace is fetched. */
-  let parked: (Spot & { heading: number }) | undefined
+  const spot = beside(table.place(ace), 44), stalled: Stand = { ...spot, heading: spot.heading + .5 }, far = (units: number) => (Math.max(0, units) / 545).toFixed(1) + ' m'
+  /** Where Nine waits, off to the side, while Ace is fetched, and how far along the road that is. */
+  let parked: Stand | undefined, parkedAt = 0, furthest = 0
+  /** Button, by the road, on his way to Ace and then out with him. */
+  let button = 0, fetched = false
   const nine = () => hooked ? behind(74) : parked
-  const waitForAce = () => { chase = { front: ace - 2400, speed: 0, gap: 0, time: 0, stopped: false }; step = () => false }
+  /** It has stopped there since the gravel, and is not in a hurry. */
+  const held = () => helped === crew.length && stage === 'tow'
+  const between = (a: Stand, b: Stand, k: number): Stand => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, heading: a.heading + Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading)) * k })
+  const aceNow = () => {
+    if (stage === 'home') return between(stalled, behind(116), smooth(since / .9))
+    if (stage === 'out' && fetched) return between(stalled, beside(table.place(button - 78), -40), smooth(since / .9))
+    return stage === 'tow' && !held() ? undefined : stalled
+  }
+  const buttonNow = () => { if (stage !== 'out') return; const at = beside(table.place(button), -40); return fetched ? at : { ...at, heading: at.heading + Math.PI } }
+  const rope = (front: Stand, back: Stand): Thing => {
+    const x0 = front.x - Math.cos(front.heading) * 19, y0 = front.y - Math.sin(front.heading) * 19, x1 = back.x + Math.cos(back.heading) * 19, y1 = back.y + Math.sin(back.heading) * 19
+    return { kind: 'rope', x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (front.z + back.z) / 2 + 7, heading: Math.atan2(y1 - y0, x1 - x0), size: [Math.hypot(x1 - x0, y1 - y0), 2.6, 2.6] }
+  }
   return {
-    before: controls => { if (stage === 'tow') { me.car.charge = 0; return { ...controls, boost: false } } return controls },
+    // Only Ace, pushing, makes up for what Nine weighs.
+    before: controls => { if (hooked && stage !== 'home') { me.car.charge = 0; return { ...controls, boost: false } } return controls },
     step() {
       const at = table.along(), { car } = me, end = trail.at(-1)
       if (!end || Math.hypot(end.x - car.x, end.y - car.y) > 6) { trail.push({ x: car.x, y: car.y, z: car.z, heading: car.heading }); if (trail.length > 90) trail.shift() }
       clock += fixedStep
+      since += fixedStep
       if (away >= 0) { away += fixedStep; return }
       const caught = () => { life.lost++; table.moment('grab') }
       if (stage === 'tow') {
-        if (step(at, car.phase === 'crashed')) { caught(); sweep(table, 430) }
-        if (!asked) { asked = 1; table.say('Nine’s hooked on. No boost while you tow!', 4) }
+        if (!held() && step(at, car.phase === 'crashed')) { caught(); sweep(table, 430) }
+        if (!told) { told = true; table.say('Nine’s hooked on. No boost while you tow!', 4) }
         const next = crew[helped]
-        if (next && at > tow * next[0]) { helped++; pull.fallBack(210); table.moment('good'); table.say(`${next[1]} ${next[2]}!`, 2.4) }
-        if (at < tow) return
-        stage = 'back'
-        car.charge = 1
-        waitForAce()
-        table.moment('warn')
-        hooked = false
-        parked = behind(74)
-        asked = 0
-        table.say('Ace has stalled! Go back for him!', 5)
-      } else if (stage === 'back') {
+        if (next && at > tow * next[0]) { helped++; if (helped < crew.length) pull.fallBack(210); table.moment('good'); table.say(`${next[1]} ${next[2]}!`, 2.4) }
+        // Past him; or stopped beside him, for whoever has seen him already.
+        if (at < tow && !(held() && Math.hypot(car.x - stalled.x, car.y - stalled.y) < 82 && Math.hypot(car.vx, car.vy) < 60)) return
+        stage = 'choice'
+        since = 0
+        furthest = at
+        chase.front = Math.min(chase.front, ace - 2200)
+        table.say('Ace, behind you: “I’ve stalled. Go on, get Nine out!”', 5)
+      } else if (stage === 'choice') {
+        const { heading } = table.place(at), facing = Math.cos(car.heading - heading), on = car.vx * Math.cos(heading) + car.vy * Math.sin(heading)
         chase.time += fixedStep
-        chase.speed = 165 * (table.ease ? .8 : 1)
-        chase.front += chase.speed * fixedStep
+        chase.front += creep * fixedStep
+        // His horn: three times, and then no more.
+        if (hooked && since < 4.5 && Math.floor(since / 1.5) !== Math.floor((since - fixedStep) / 1.5)) table.moment('warn')
+        if (hooked) {
+          furthest = Math.max(furthest, at)
+          // Turned round, or backing up: Nine lets go of the rope, and rolls out of the way.
+          if (facing < -.2 || at < furthest - 60) { parked = { ...behind(74) }; parkedAt = at - 74; hooked = false; car.charge = 1; table.moment('clunk') }
+        } else {
+          const side = beside(table.place(parkedAt), -42), k = 1 - Math.exp(-fixedStep * 5)
+          parked = { ...parked!, x: parked!.x + (side.x - parked!.x) * k, y: parked!.y + (side.y - parked!.y) * k }
+          // And has it again if the car comes past on its way out after all.
+          if (facing > .5 && on > 40 && at > parkedAt + 40) { hooked = true; furthest = at; table.moment('good') }
+        }
         if (Math.hypot(car.x - stalled.x, car.y - stalled.y) < 82 && car.phase !== 'crashed') {
           stage = 'home'
+          since = 0
           const run = chaser(quick, { ease: table.ease, tuning: { cruise: .96, slowest: .78, fastest: 1.28, keep: 225, wake: 1.4 } }), { front } = chase
           chase = run.chase
           chase.front = Math.min(front, at - 380)
           step = run.step
           car.charge = 1
           table.moment('good')
-          table.say('Ace is moving. Now get everyone out!', 3)
-        } else if (chase.front > ace - 40 || chase.front > at - 34) { caught(); waitForAce() }
-        else {
-          // Nobody drives off without him: Nine calls after a car that does, again and again, and the way out stays shut.
-          const gone = at - tow
-          if (gone > 420 + 520 * asked) { asked++; table.moment('warn'); table.say(asked > 1 ? 'Wrong way! Ace is behind you.' : '“Not without Ace!” says Nine. Turn round!', 3.5) }
-          if (gone > 1900) { const { heading } = table.place(at), on = car.vx * Math.cos(heading) + car.vy * Math.sin(heading); if (on > 0) { car.vx -= Math.cos(heading) * on; car.vy -= Math.sin(heading) * on } }
-        }
+          table.say('“You came back,” says Ace.', 3)
+        } else if (hooked) {
+          // That is an answer too. Button comes the other way.
+          if (at > tow + gone || chase.front > ace - last) { stage = 'out'; button = at + 700; table.say('Button turns round, and goes back for Ace.', 3) }
+        } else if (chase.front > ace - 40 || chase.front > at - 34) { caught(); Object.assign(chase, { front: ace - 2400, speed: 0 }) }
+      } else if (stage === 'out' && !fetched) {
+        button -= 460 * fixedStep
+        chase.time += fixedStep
+        chase.front = Math.min(ace - 60, chase.front + creep * fixedStep)
+        // Out of sight, it is as good as done.
+        if (button <= ace || button < at - 1300) { fetched = true; since = 0; button = ace; chase.front = Math.max(chase.front, at - 900) }
       } else {
         const had = step(at, car.phase === 'crashed')
         if (had) { caught(); sweep(table, 440) }
-        // Only on the way out: there is no boost with Nine in tow.
-        if (escaped(chase.gap, had || car.phase === 'crashed', fixedStep)) closeCall(car, table.moment)
+        if (stage === 'out') button += 460 * fixedStep
+        // There is a boost to win only with Ace there.
+        else if (escaped(chase.gap, had || car.phase === 'crashed', fixedStep)) closeCall(car, table.moment)
         // Past where Nine waits, he is back on the rope.
-        if (!hooked && at > tow + 40) { hooked = true; table.moment('good'); table.say('Nine’s hooked on again. Go, go, go!', 2.6) }
-        if (at > exit) { away = 0; chase.stopped = true; table.moment('good') }
+        if (!hooked && at > parkedAt + 114) { hooked = true; table.moment('good'); table.say('Nine’s hooked on, and Ace is pushing. Boost!', 2.6) }
       }
+      if ((stage === 'home' || stage === 'out') && at > exit) { away = 0; chase.stopped = true; table.moment('good') }
     },
-    outcome: () => life.over() ? { stars: 0, line: 'Straight into the grass box.' } : away > 1.2 ? { stars: life.stars(), line: life.lost ? `Everyone is out. ${count(life.lost, 'close shave')}.` : 'Everyone is out, and nobody was left behind!' } : undefined,
+    outcome: () => life.over() ? { stars: 0, line: 'Straight into the grass box.' } : away <= 1.2 ? undefined
+      : stage === 'out' ? { stars: life.stars(), line: `Nine is out. It was Button who went back for Ace.${life.lost ? ` ${count(life.lost, 'close shave')}.` : ''}`, ending: 'left' }
+      : { stars: life.stars(), line: life.lost ? `Everyone is out. ${count(life.lost, 'close shave')}.` : 'Everyone is out, and nobody was left behind!' },
     // Towing him clear is the long part of it.
-    done: () => stage === 'tow' ? .6 * clamp(table.along() / tow, 0, 1) : stage === 'back' ? .6 + .15 * clamp((tow - table.along()) / (tow - ace), 0, 1) : .75 + .25 * clamp((table.along() - ace) / (exit - ace), 0, 1),
-    hud: () => (stage === 'tow' ? 'Tow Nine ' + far(tow - table.along()) : stage === 'back' ? 'Go back for Ace! ' + far(Math.hypot(me.car.x - stalled.x, me.car.y - stalled.y)) : 'Way out ' + far(exit - table.along())) + ' · ' + count(life.left(), 'life').replace('lifes', 'lives'),
+    done: () => stage === 'tow' ? .6 * clamp(table.along() / tow, 0, 1) : stage === 'choice' ? .6 + (hooked ? 0 : .15 * clamp((tow - table.along()) / (tow - ace), 0, 1)) : .75 + .25 * clamp((table.along() - ace) / (exit - ace), 0, 1),
+    hud: () => (stage === 'tow' ? 'Tow Nine ' + far(tow - table.along()) : stage === 'choice' && !hooked ? 'Ace ' + far(Math.hypot(me.car.x - stalled.x, me.car.y - stalled.y)) : 'Way out ' + far(exit - table.along())) + ' · ' + count(life.left(), 'life').replace('lifes', 'lives'),
     things: () => {
-      const { car } = me, all = dress('mower', table, chase.front, chase.time), at = nine(), towed = hooked && at
+      const { car } = me, all = dress('mower', table, chase.front, chase.time), at = nine(), by = buttonNow()
       if (at) all.push({ kind: 'nine', ...at })
-      if (towed) {
-        const x0 = car.x - Math.cos(car.heading) * 19, y0 = car.y - Math.sin(car.heading) * 19, x1 = towed.x + Math.cos(towed.heading) * 19, y1 = towed.y + Math.sin(towed.heading) * 19
-        all.push({ kind: 'rope', x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (car.z + towed.z) / 2 + 7, heading: Math.atan2(y1 - y0, x1 - x0), size: [Math.hypot(x1 - x0, y1 - y0), 2.6, 2.6] })
-      }
-      if (stage === 'back') {
-        const way = Math.atan2(stalled.y - car.y, stalled.x - car.x), off = 62 + 7 * Math.sin(clock * 6)
-        if (Math.hypot(stalled.x - car.x, stalled.y - car.y) > 120) all.push({ kind: 'pointer', x: car.x + Math.cos(way) * off, y: car.y + Math.sin(way) * off, z: car.z + 22, heading: way })
+      if (hooked && at) all.push(rope(car, at))
+      if (by && fetched) all.push(rope(by, aceNow()!))
+      if (stage === 'choice') {
+        // The arrow shows the way out. Once the car has turned back it shows the way to him.
+        const to = hooked ? table.place(table.along() + 300) : stalled, way = Math.atan2(to.y - car.y, to.x - car.x), off = 62 + 7 * Math.sin(clock * 6)
+        if (Math.hypot(to.x - car.x, to.y - car.y) > 120) all.push({ kind: 'pointer', x: car.x + Math.cos(way) * off, y: car.y + Math.sin(way) * off, z: car.z + 22, heading: way })
       }
       return all
     },
-    threat: () => stage === 'back' ? stalled : table.place(chase.front),
-    marks: () => stage === 'back' ? [{ ...stalled, radius: 70, tone: 'warn' }] : [],
-    goal: () => stage === 'back' ? stalled : undefined,
-    extras: () => [undefined, undefined, stage === 'home' ? behind(150) : stage === 'back' ? { ...stalled, heading: stalled.heading + .5 } : undefined],
+    threat: () => held() || stage === 'choice' || stage === 'out' && !fetched ? stalled : table.place(chase.front),
+    marks: () => stage === 'choice' ? [{ ...stalled, radius: 70, tone: 'warn' }] : [],
+    goal: () => stage === 'choice' ? stalled : undefined,
+    extras: () => [undefined, buttonNow(), aceNow()],
     advice: { drive() {
-      if (stage !== 'back') return
+      if (stage !== 'choice') return
       const { car } = me, turn = Math.atan2(stalled.y - car.y, stalled.x - car.x) - car.heading, off = Math.atan2(Math.sin(turn), Math.cos(turn))
       // Straight back at it in reverse, if it is behind.
       if (Math.abs(off) > 1.6) { const rear = Math.atan2(Math.sin(off + Math.PI), Math.cos(off + Math.PI)); return { left: false, right: false, gas: false, brake: true, steering: Math.max(-1, Math.min(1, -rear * 2)) } }
@@ -699,7 +737,7 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'garage/task': table => gymWorkout(table),
   'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 2.4, soaks: 3, tuning: { cruise: .9, slowest: .78, fastest: 1.4, keep: 230, pull: .8, falls: 1000 } }),
   'garden/task': table => beeLine(table),
-  'garden/boss': table => finale(table, { quick: quick.garden, tow: 8000, ace: 7600, exit: 12100, soaks: 2 }),
+  'garden/boss': table => finale(table, { quick: quick.garden, tow: 7750, ace: 7600, exit: 12100, soaks: 2 }),
   // The length of its road is the chase (layouts/supermarket.ts). A trolley cannot take a bend: where the road turns under it, it loses up to `skids` of its speed, and so
   // falls behind in every corner and comes back down every straight.
   'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * ((trolleyRun.to - trolleyRun.from + 1) % 1), soaks: 3, tuning: trolley.tuning, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',
