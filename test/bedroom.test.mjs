@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { courses } from '../src/courses.ts'
 import { bedroom, bedroomSession } from '../src/bedroom/bedroom-course.ts'
 import { bedroomBetween, packBedroom } from '../src/bedroom/bedroom-motion.ts'
-import { alarmAt, alarmEvery, duvetAt, duvetOver, duvetTop, poseAt, sleeperLife } from '../src/bedroom/sleeper.ts'
+import { alarmAt, alarmEvery, duvetAt, duvetOver, duvetTop, framesOf, headOf, poseAt, sleeperLife } from '../src/bedroom/sleeper.ts'
 import { armAt, blasterAt, darts, doorEvery, doorWants, fansAt, gunWinds, hamsterAt, snakeAt, snakeTimes, sprayAt } from '../src/bedroom/hazards.ts'
 import { bedroomRace } from '../server/bedroom-race.ts'
 import { idleControls } from '../src/room-protocol.ts'
@@ -303,4 +303,12 @@ test('a room’s race is the same race for everyone: the same seed gives the sam
     return JSON.stringify([driver.car, race.motion?.()])
   }
   assert.equal(run(), run())
+})
+
+test('their head goes with their chest as they reach for the phone, so that the neck stays in the collar', () => {
+  for (const side of [-1, 0, 1]) {
+    const still = framesOf(hazards.sleeper, { side }), reaching = framesOf(hazards.sleeper, { side }, undefined, 1), head = headOf(hazards.sleeper, { side }, 1)
+    for (const way of ['x', 'y']) assert.ok(Math.abs(reaching.head[way] - reaching.chest[way] - (still.head[way] - still.chest[way])) < 1e-9)
+    assert.deepEqual([head.x, head.y], [reaching.head.x, reaching.head.y], 'what a car hits is where the head is seen')
+  }
 })

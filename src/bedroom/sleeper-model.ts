@@ -1,4 +1,4 @@
-// Draws whoever is asleep: reads what art/bedroom/sleeper_body.py wrote, and bends it by where sleeper.ts and `armAt` say their joints are, so that what a car hits is
+// Draws whoever is asleep: reads what art/bedroom/export_sleeper.py wrote out of sleeper.blend, and bends it by where sleeper.ts and `armAt` say their joints are, so that what a car hits is
 // what is seen. It is one skin from the head to the finger tips, so nothing comes apart however they lie.
 import { ADDRESS_CLAMP_TO_EDGE, BoundingBox, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, GraphNode, Mat4, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, Quat, SEMANTIC_BLENDINDICES, SEMANTIC_BLENDWEIGHT, Skin, SkinInstance, StandardMaterial, TYPE_FLOAT32, TYPE_UINT8, Texture, Vec3 } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
