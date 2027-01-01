@@ -113,7 +113,7 @@ its time: up to five grabs at each side, then across the mattress to another, wi
   the places where it can reach (`reaches` in `build-nursery.mjs`) are chosen to suit. Hands and knees stay where they are put while it
   crawls. It looks at the car that is being watched. The test drives it for four minutes and fails if a bone stretches, a joint jumps, or it
   goes through the mattress or the bars.
-- `src/nursery/baby-model.ts` draws it, as one skin over 27 bones. `art/nursery/baby.py` models it and writes `nursery-baby.bin`;
+- `src/nursery/baby-model.ts` draws it, as one skin over 28 bones (the last is its jaw; the skin over each eye goes with that eye's lid bone, so it blinks). `art/nursery/baby.py` models it and writes `nursery-baby.bin`;
   `src/nursery/baby-bones.json` says where the joints are, for both.
   Its head is `art/nursery/baby-head.glb`, which `baby.py` fits to the body: "Baby Head Model" from Mint's free library
   (https://mint.gg/free-3d-models/baby-head-model), under CC0 1.0 Universal, no credit required, as its page said on 1 January 2027.
@@ -121,7 +121,8 @@ its time: up to five grabs at each side, then across the mattress to another, wi
   Its body is `art/nursery/baby-body.glb`: "Realistic Baby" from the same library (https://mint.gg/free-3d-models/realistic-baby),
   CC0 1.0 Universal, no credit required, as its page said on 1 January 2027; unchanged from the download (1,406,620 bytes). It is
   modelled crawling and has no skeleton: `CRAWL` in `baby.py` says where the baby's joints are in it, and `modelled()` sits it up.
-  While that file is there it is the whole baby but its hands, and `baby-head.glb` is not used.
+  While that file is there, its torso, arms and head are the baby's, and `baby-head.glb` is not used. Its hands, neck, neckline, seat,
+  legs and feet are shaped by `baby.py` itself, which also grows its hair down to its nape (`hairline`).
 - Keep the crib empty: it crawls over all of it.
 - `handAt` says where the hand drifts and `inDanger` how near it is dangerous. A car it has taken hangs in its fingers: `grip` in `nursery-render.ts`
   says how the hand sits on it.
