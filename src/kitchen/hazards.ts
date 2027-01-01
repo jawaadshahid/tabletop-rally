@@ -22,7 +22,8 @@ export type KitchenHazards = {
   carrot: Spot & { long: number; half: number; slice: number }
 }
 /** `pin` is how far the rolling pin is from the middle of the dough, and `wet` where the ice cubes melted last. */
-export type KitchenClock = { time: number; pin: number; wet: [number, number][] }
+/** `noToaster`: it is not in the room (the campaign, in the events without the race’s shortcut). */
+export type KitchenClock = { time: number; pin: number; wet: [number, number][]; noToaster?: boolean }
 
 /** Everything on the clock fits into this many seconds a whole number of times. */
 export const kitchenCycle = 24

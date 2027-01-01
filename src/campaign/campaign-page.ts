@@ -31,6 +31,7 @@ import type { giantView } from './giant-view.ts'
 import { bedroomBetween, packBedroom } from '../bedroom/bedroom-motion.ts'
 import { bedroomHazards } from '../bedroom/hazards.ts'
 import { nursery, shownAs } from '../nursery/nursery-course.ts'
+import { kitchenLayouts } from './layouts/kitchen.ts'
 import { bubbleMachine } from './layouts/nursery.ts'
 import { officeFollower } from '../office/office-camera.ts'
 import { asSeen } from './square-view.ts'
@@ -50,7 +51,8 @@ import { crew } from './more-strips.ts'
 import { leaning, roomView, showBubbleMachine, showRaceRoad } from './room-view.ts'
 import type { HostedRoom } from './room-view.ts'
 import { eggs } from './egg.ts'
-import { thingView } from './thing-view.ts'
+import { markTones, thingView } from './thing-view.ts'
+import { drawOnce } from './warm.ts'
 import { drivingHands } from './hands.ts'
 import { pickupView } from './pickup-view.ts'
 import { listed, shoppingList } from './shopping.ts'
@@ -268,7 +270,9 @@ async function build() {
     const toSun = here === 'bathroom' ? (await import('../bathroom/bathroom-course.ts')).bathroom.track.toSun : here === 'beach' ? (await import('../beach/beach-course.ts')).beach.track.toSun : undefined
     const drawWater = toSun && (await import('./wave-view.ts')).waveView(view.app, 1 / nursery.track.unitsPerMetre, toSun, (x, y) => view.world.support(x, y, 30)?.height)
     const drawLava = here === 'living' ? (await import('./lava-view.ts')).lavaView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    const drawCrockery = here === 'kitchen' ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => view.world.support(x, y, z)?.height) : undefined
+    // What the pieces land on is the room as the dinner rush has it, with its boards and without the race's shortcut.
+    const dinner = here === 'kitchen' ? garageWorld(kitchenLayouts.boss!(1).track) : undefined
+    const drawCrockery = dinner ? (await import('./crockery-view.ts')).crockeryView(view.app, 1 / nursery.track.unitsPerMetre, (x, y, z) => dinner.support(x, y, z)?.height) : undefined
     const drawEgg = here === 'kitchen' ? (await import('./egg-view.ts')).eggView(view.app, 1 / nursery.track.unitsPerMetre, 'Car 1') : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
@@ -403,9 +407,18 @@ let shatter: AudioBuffer | undefined
 function smash() {
   if (!mix.effects) return
   ears ??= new AudioContext()
-  const rate = ears.sampleRate, now = ears.currentTime
+  const now = ears.currentTime, one = ears.createBufferSource(), level = ears.createGain()
+  one.buffer = breaking()
+  one.playbackRate.value = .86 + .3 * Math.random()
+  level.gain.value = .34 * mix.effects / 100
+  one.connect(level).connect(ears.destination)
+  one.start(now)
+}
+/** What that sounds like, worked out once: it takes long enough to be felt at the wheel, so before the first lap. */
+function breaking() {
   if (!shatter) {
-    shatter = ears.createBuffer(1, Math.floor(rate * 1.1), rate)
+    const rate = 44100
+    shatter = new AudioBuffer({ length: Math.floor(rate * 1.1), sampleRate: rate })
     const wave = shatter.getChannelData(0)
     // The first is the crack itself. The rest come thick at first, then one by one, and fainter.
     for (let k = 0; k < 46; k++) {
@@ -414,12 +427,7 @@ function smash() {
     }
     for (let i = 0; i < rate * .12; i++) { const t = i / rate; wave[i] += (Math.random() * 2 - 1) * .75 * Math.exp(-t / .018) + .5 * Math.sin(6.283 * 210 * t) * Math.exp(-t / .02) }
   }
-  const one = ears.createBufferSource(), level = ears.createGain()
-  one.buffer = shatter
-  one.playbackRate.value = .86 + .3 * Math.random()
-  level.gain.value = .34 * mix.effects / 100
-  one.connect(level).connect(ears.destination)
-  one.start(now)
+  return shatter
 }
 
 /** What the Living Room's tune is played on: the waves that make up a note as [times its pitch, how loud, how it sounds], and how long it rings. */
@@ -453,6 +461,8 @@ function playNote(by: keyof typeof instruments, pitch: number) {
 
 /** The event that starts as soon as the room is ready, unless the player goes elsewhere first. */
 let waiting: symbol | undefined
+/** The events that have been drawn before, in this visit to the room. */
+const warmed = new Set<EventId>()
 /** Whether this visit has been told what a near miss is for. */
 let taughtClose = false
 const nowhere = { x: 1e5, y: 1e5 }
@@ -482,7 +492,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   const mine = Symbol(event)
   waiting = mine
   let ready: Awaited<ReturnType<typeof build>>
-  try { ready = await stage(); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant() } catch (error) { return stage.failed(error) }
+  try { ready = await stage(); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant(); await ready.hosted?.prepare(event) } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
   const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again, from }), { run, me } = game
@@ -580,6 +590,8 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     // All of it is in the picture, and the map is of the room.
     shell.classList.toggle('square-on', turned !== undefined && !seen?.follows || watching)
     shell.classList.toggle('steer-only', watching && set!.shown.game?.kind !== 'racer')
+    // Before the picture is drawn: a canvas that changes its size is wiped, and would be shown black.
+    care(took)
     if (ready.hosted) {
       ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.(), still, shake * Math.sin(now * .09))
       shake *= Math.exp(-delta / 90)
@@ -602,7 +614,6 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     }
     first = false
     recoveries = me.recovery
-    care(took)
     shell.classList.toggle('no-hands', !!(game.tot?.scene || game.giant?.scene || game.rule?.intro?.()))
     skipper.hidden = !game.tot?.scene && !game.rule?.intro?.()
     // The next thing to collect is on the map as well: it is often still out of the picture.
@@ -684,9 +695,17 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     // A breath to see how it ended, then the result.
     if (run.phase === 'done' && (ended += delta) > 900) results(event, run.result!, torn ? soFar() : undefined, game.done(), run.close)
   }
-  looping = requestAnimationFrame(frame)
+  // The first try at an event draws all of it once before the loading screen goes, so that nothing is seen for the first time at speed: a
+  // picture of the start, which makes what the event brings, and then one with all there is in it.
+  if (!warmed.has(event)) {
+    warmed.add(event)
+    frame(last)
+    drawThings([...game.laid(), ...game.rule?.things?.() ?? []], markTones.map(tone => ({ x: 0, y: 0, z: 0, radius: 1, tone })), 0)
+    if (room === 'kitchen' && event === 'boss') { drawCrockery?.warm(); if (mix.effects) breaking() }
+    drawOnce(ready.hosted?.app ?? (ready as { app: Parameters<typeof drawOnce>[0] }).app)
+    last = since = performance.now()
+  } else looping = requestAnimationFrame(frame)
 }
-
 /** How far each event has been got through in this visit, 0 to 1, for whoever loses it again. */
 const furthest = new Map<string, number>()
 /** `got` is how much of it was done, 0 to 1, where that can be said, and `close` how many near misses there were. */

@@ -16,7 +16,7 @@ export function kitchenSounds(spec: KitchenHazards, sound: Sound, support: Param
   let rolled = 0, rolledAt = 0
   /** For each car: what it was on last, and where; how far it has gone since each voice last sounded, and when that was. */
   const wheels: { on?: string; x: number; y: number; tiles: string[]; gone: number[]; at: number[]; count: number }[] = []
-  return ({ time, pin: far }: KitchenClock, view: Point, cars: (Driven | undefined)[]) => {
+  return ({ time, pin: far, noToaster }: KitchenClock, view: Point, cars: (Driven | undefined)[]) => {
     /** On and off again this often, for what clicks, rattles or whirs. */
     const every = (seconds: number) => time % seconds < seconds / 2
     for (const [i, burner] of burners.entries()) {
@@ -61,8 +61,8 @@ export function kitchenSounds(spec: KitchenHazards, sound: Sound, support: Param
     sound('steam', jet > .1, view, kettle, 5200, 2300, 2, true)
 
     const { glow, up } = toastAt(time)
-    sound('lever', glow > 0, view, toaster, 460, 170, .09)
-    sound('toast', up > .5, view, toaster, 520, 1320, .2)
+    sound('lever', glow > 0 && !noToaster, view, toaster, 460, 170, .09)
+    sound('toast', up > .5 && !noToaster, view, toaster, 520, 1320, .2)
 
     const bag = iceAt(time)
     sound('bag', bag.shaking && every(.24), view, ice.from, 3600, 1900, .12, true)

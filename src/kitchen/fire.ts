@@ -116,6 +116,13 @@ export function hobFire(app: AppBase, burners: readonly Burner[], metres: number
       return node
     })
     let was = -1, dim = -1
+    // Never quite at the start of the picture: one that is not moved along is drawn by a shader of its own, which would be built at the first flame.
+    const turn = (step: number) => {
+      blue.emissiveMapOffset.set(step / frames + 1e-6, 0)
+      blue.opacityMapOffset.set(step / frames + 1e-6, 0)
+      blue.update()
+    }
+    turn(0)
     return ({ glow: warm, flame, spark: clicking, gas: burning }: ReturnType<typeof burnerAt>, time: number) => {
       for (const [k, node] of sparks.entries()) node.enabled = clicking && (time * 6 + k * .5) % 1 < .3
       // Dim while it warns, bright when it burns. It never flashes: that would be hard on the eyes.
@@ -130,9 +137,7 @@ export function hobFire(app: AppBase, burners: readonly Burner[], metres: number
       const step = Math.floor(time * 13 + i) % frames
       if (step !== was) {
         was = step
-        blue.emissiveMapOffset.set(step / frames, 0)
-        blue.opacityMapOffset.set(step / frames, 0)
-        blue.update()
+        turn(step)
       }
       // Low at first, and turned up when it burns.
       flames.setLocalScale(1, burning * (.75 + .55 * flame) * (1 + .06 * Math.sin(time * 31 + i)), 1)

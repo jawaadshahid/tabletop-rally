@@ -33,7 +33,8 @@ export function pace(from = 0) {
 const lightKey = 'rally-campaign-light', playingKey = 'rally-campaign-playing'
 const session = { get(key: string) { try { return sessionStorage.getItem(key) } catch { return null } }, set(key: string, value?: string) { try { if (value === undefined) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value) } catch { /* private browsing */ } } }
 
-/** Keeps the canvas at the size this device can manage. Call it after every picture: the track's own renderer sizes it for a full one. */
+/** Keeps the canvas at the size this device can manage, where the track's own renderer sizes it for a full one. Call it just before every picture
+ *  and never after: a canvas that changes its size is wiped, and whatever was drawn on it is shown black. */
 export function pictureCare(canvas: HTMLCanvasElement, device: { resizeCanvas(width: number, height: number): void }) {
   const kept = pace(Math.min(sharpness.length - 1, Number(session.get(lightKey)) || 0))
   return (ms: number, film = false) => {

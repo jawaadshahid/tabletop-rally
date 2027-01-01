@@ -29,6 +29,6 @@ export const kitchenRace = (laid?: Laid) => trackRace(laid?.track ?? kitchen.tra
       return spot.score < kitchen.edges[Math.floor(spot.sample)] - 12 && hazardFree(kitchen.hazards, car)
     },
     get moving() { return left > 0 },
-    state: () => ({ kitchen: packKitchen(hazards.clock) }),
+    state: () => ({ kitchen: packKitchen(hazards.clock), ...laid && { noToaster: true } }),
   }
 }, sample => (laid?.edges ?? kitchen.edges)[sample])

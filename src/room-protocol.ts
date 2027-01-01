@@ -143,6 +143,8 @@ export type GarageMotion = {
   rogue?: import('./garage/gym.ts').RogueRobot
   /** And how much faster than usual its treadmill runs, units/s. */
   belt?: number
+  /** And that the Kitchen's toaster is not there, for the events without its shortcut. */
+  noToaster?: boolean
   pool?: number[]
   /** Only in the Bathroom. */
   bathroom?: BathroomMotion

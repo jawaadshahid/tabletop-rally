@@ -24,7 +24,7 @@ export async function kitchenRoomRenderer(canvas: HTMLCanvasElement, colours: nu
   const camera = roomCamera((view, cars, desk, shared, identify, effect) => {
     const state = desk.garage
     if (!state?.kitchen) return
-    hazards.clock = kitchenBetween(state.kitchen, desk.nextGarage?.kitchen, desk.progress)
+    hazards.clock = { ...kitchenBetween(state.kitchen, desk.nextGarage?.kitchen, desk.progress), noToaster: state.noToaster }
     const mix = (a: number, b = a) => a + (b - a) * desk.progress
     const changes = new Map(desk.props.map(row => [row[0], row])), upcoming = new Map(desk.nextProps?.map(row => [row[0], row]))
     const props = track.loose.map(({ name, x, y, z, heading }, i) => {

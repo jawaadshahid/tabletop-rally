@@ -78,6 +78,12 @@ export function driftEffects(app: AppBase, surface: Surface, scale = 1) {
     colours[j+3] = Math.round(alpha * 255)
     count++
   }
+  // Marks of no size, so that what draws them is built before the race and not at the first slide.
+  // PlayCanvas reads vertex colour support when constructing the instance.
+  mesh.setPositions(positions, 3, 3)
+  mesh.setColors32(colours, 3)
+  mesh.update()
+  node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false })
   const rim = Array.from({ length: 9 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)])
   return (cars: (Pose | undefined)[]) => {
     const now = performance.now()
@@ -117,8 +123,6 @@ export function driftEffects(app: AppBase, surface: Surface, scale = 1) {
     mesh.setPositions(positions, 3, count)
     mesh.setColors32(colours, count)
     mesh.update()
-    // PlayCanvas reads vertex colour support when constructing the instance.
-    if (!node.render) node.addComponent('render', { meshInstances: [new MeshInstance(mesh, material)], castShadows: false })
     node.enabled = true
   }
 }

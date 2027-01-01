@@ -297,12 +297,14 @@ export function crockeryView(app: AppBase, metres: number, support: (x: number, 
     return node
   }
   const body = (node: Entity, ends: V3[], round: number, middle: V3): Body => ({ node, ends, round, middle, at: new Vec3(), turn: new Quat(), v: new Vec3(), w: new Vec3(), still: 0, kicked: 0 })
-  function set({ kind, look, pattern }: Dish): Broken {
+  function set({ kind, look, pattern }: Pick<Dish, 'kind' | 'look' | 'pattern'>): Broken {
     const key = [kind, look, pattern].join(), ready = spare.get(key)?.pop()
     if (ready) return Object.assign(ready, { smashed: false, age: 0 })
     const { whole, broken } = shapes.get(kind)!, material = skin(kind, look), dust = new ShaderMaterial({ uniqueName: 'CrockeryDust', vertexGLSL: dustVertex, fragmentGLSL: dustFragment, attributes: { aCorner: SEMANTIC_POSITION, aSeed: SEMANTIC_TEXCOORD0 } }), puff = new Entity('Dust', app), breath = new MeshInstance(cloud, dust)
     Object.assign(dust, { blendType: BLEND_PREMULTIPLIED, cull: CULLFACE_NONE, depthWrite: false })
     dust.setParameter('uUnit', metres)
+    dust.setParameter('uAt', [0, 0, 0])
+    dust.setParameter('uAge', 0)
     breath.setCustomAabb(new BoundingBox(new Vec3(), new Vec3(9, 3, 9)))
     puff.addComponent('render', { meshInstances: [breath], castShadows: false, receiveShadows: false })
     root.addChild(puff)
@@ -379,7 +381,7 @@ export function crockeryView(app: AppBase, metres: number, support: (x: number, 
   }
 
   let last = 0
-  return (now: Crockery | undefined, seconds: number) => {
+  const draw = (now: Crockery | undefined, seconds: number) => {
     const past = max(0, min(.05, seconds - last))
     last = seconds
     root.enabled = !!now
@@ -422,4 +424,7 @@ export function crockeryView(app: AppBase, metres: number, support: (x: number, 
       }
     }
   }
+  /** One of every dish there can be, whole and in pieces, so that none has to be made in the middle of a lap. */
+  const warm = () => { for (const kind of shapes.keys() as Iterable<DishKind>) for (let look = 0; look < 3; look++) for (let pattern = 0; pattern < patterns; pattern++) if (!spare.has([kind, look, pattern].join())) { const made = set({ kind, look, pattern }); spare.set(made.key, [made]) } }
+  return Object.assign(draw, { warm })
 }

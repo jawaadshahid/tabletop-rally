@@ -61,6 +61,8 @@ const models: Partial<Record<ThingKind, Part[]>> = {
 const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], dig: [0xffe34d, .95], pounce: [0xff3a2a, .9], ghost: [0xffffff, .9], pot: [0xffd23d, .95],
   park: [0x4fe08f, .95], count: [0xff3a2a, .95], reach: [0xff3a2a, .5] }
 
+export const markTones = Object.keys(tones) as Mark['tone'][]
+
 /** The baby's own. */
 const toys = new Set(['block', 'duck', 'rattle', 'dummy'])
 
