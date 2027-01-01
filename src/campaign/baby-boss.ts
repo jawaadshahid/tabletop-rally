@@ -6,7 +6,7 @@ import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
 import { smooth, turnBy } from '../nursery/baby.ts'
-import type { BabyAct, BabyLife, BabyPlace, BabySpec } from '../nursery/baby.ts'
+import type { BabyAct, BabyLife, BabyPlace, BabySpec, Over } from '../nursery/baby.ts'
 import { nursery } from '../nursery/nursery-course.ts'
 import type { trackRace } from '../../server/garage-race.ts'
 import type { Mark, Outcome, Rule, Spot, Thing } from './rules.ts'
@@ -22,7 +22,7 @@ export const babyRules = {
   /** Points of the road where Ace opens the crib, where the pit's scene starts, and the two ways out of the pit. */
   freed: 945, seen: 199, entry: 193, exit: 240,
   /** The baby on the loose: units/s, rad/s, how far ahead of its chest its hands are and how near them it gets hold of a car. */
-  chase: { speed: 172, eased: 138, drowsy: .8, turn: 1.5, hands: 62, grabs: 56, body: 44, room: 415, waits: 1.8, /** It starts at this much of its speed, and gains this much a second up to `most`. */ from: .5, gains: .026, most: 1.2 },
+  chase: { speed: 172, eased: 138, drowsy: .8, turn: 1.5, hands: 62, grabs: 56, body: 44, room: 415, waits: 2.8, /** It starts at this much of its speed, and gains this much a second up to `most`. */ from: .5, gains: .026, most: 1.2 },
   /** s a toy that is not the dummy keeps it busy. */
   plays: 2.6,
   /** Where things are buried, how near a car has to be to dig, and the s of driving about there that it takes to get one up. */
@@ -30,17 +30,17 @@ export const babyRules = {
   /** How near the baby the dummy can be thrown from, how nearly the car has to face it, and s it flies. */
   toss: { near: 255, wide: 1, flies: .45 },
   /** The baby's way out of its crib, feet first as babies go: s into the scene that it turns round at the edge, s in that it starts to back over, s that takes, and how far its feet tip down, rad. */
-  climb: { turns: 6, backs: 7.7, takes: 2.5, tips: .8 },
-  scenes: { freeing: 13.2, trapped: 6.4, caught: 1.6 },
+  climb: { turns: 6, backs: 7.7, takes: 2.95, tips: .6 },
+  scenes: { freeing: 13.6, trapped: 6.4, caught: 1.6 },
 }
 type Race = ReturnType<typeof trackRace>
 export type Shot = { from: [number, number, number]; at: [number, number, number]; fov: number }
 /** The baby out of its crib, for the picture: `lift` is how far off the floor it is, `dummy` whether that is in its mouth. */
-export type LooseBaby = { spec: BabySpec; life: BabyLife; time: number; lift: number; dummy: boolean; place: BabyPlace; /** Radians it is tipped head down, going over the side of its crib. */ tip?: number; /** In a scene it is never drawn thin to show a car behind it. */ solid?: boolean }
+export type LooseBaby = { spec: BabySpec; life: BabyLife; time: number; lift: number; dummy: boolean; place: BabyPlace; /** In a scene it is never drawn thin to show a car behind it. */ solid?: boolean }
 type Stage = 'crib' | 'freeing' | 'loose' | 'trapped' | 'pit' | 'caught' | 'asleep' | 'out'
 
 /** Away on its hands and knees after something that moves: the way it went, for its hands and knees to stay where they were put. */
-function wander(from: BabyPlace) {
+function wander(from: BabyPlace, over?: () => Over) {
   const trail = [{ gone: 0, ...from }]
   let going = 0, ahead = 0
   const now = () => trail.at(-1)!
@@ -74,6 +74,7 @@ function wander(from: BabyPlace) {
         while (hi - lo > 1) { const middle = lo + hi >> 1; if (trail[middle].gone > gone) hi = middle; else lo = middle }
         return trail[lo]
       },
+      over,
     },
   }
 }
@@ -95,7 +96,29 @@ export const goneFromCrib: BabyLife = { actAt: time => ({ act: { kind: 'nap', fr
 
 const roomy: BabySpec = { ...crib, floor, pen: { x0: -4000, x1: 4000, y0: -4000, y1: 4000 } }
 /** Where the side of the crib comes down, and where Ace stops to do it. */
-const gap = { x: 150, y: -672 }, latch = { x: 318, y: -548, z: 82, heading: Math.PI }
+const gap = { x: 40, y: crib.pen.y1 }, latch = { x: 318, y: -548, z: 82, heading: Math.PI }
+/** What lies on the floor by the crib and could be crawled over: the toys along the road and its low walls. */
+const lying = nursery.shapes.filter(shape => /^(Edge block|Low wall)$/.test(shape.n) && shape.k === 'box' && Math.hypot(shape.x - 100, shape.y + 520) < 420) as { x: number; y: number; z1: number; halfX: number; halfY: number; heading: number }[]
+/** How high the ground is for a hand or a knee here, up the road's bricks too: it is up on a thing a little before it gets to it, so that it goes over and not through. */
+function ground(x: number, y: number) {
+  let high = Math.abs(y + 523) < 112 ? 81.75 * Math.max(0, Math.min(1, (x - 174.5) / 163.5)) : 0
+  for (const { x: cx, y: cy, z1, halfX, halfY, heading } of lying) {
+    const cos = Math.cos(heading), sin = Math.sin(heading), u = Math.abs((x - cx) * cos + (y - cy) * sin) - halfX, v = Math.abs((y - cy) * cos - (x - cx) * sin) - halfY
+    high = Math.max(high, z1 * smooth((50 - Math.hypot(Math.max(0, u), Math.max(0, v))) / 32))
+  }
+  return high
+}
+/** How it lies as it lets itself down from the edge of the mattress, and then on the floor, for where the middle of its chest is. */
+function climbing({ x, y, heading }: BabyPlace): Over {
+  const { tips } = babyRules.climb, past = y - gap.y, under = (x: number, y: number) => Math.max(ground(x, y) - crib.floor, -crib.floor * smooth((y - gap.y) / 70))
+  // Its tummy slides over the edge, its feet go down, and when its chest is clear of it so does the rest.
+  const tip = -tips * smooth((past + 75) / 70) * (1 - smooth((past - 60) / 80)), onEdge = crib.floor - 40 - 20 / Math.cos(tip) + past * Math.tan(tip), sliding = mix(crib.floor, onEdge, smooth((past + 75) / 65)), rise = mix(sliding, 0, smooth((past - 60) / 80))
+  // On the floor it goes up and down with what its hands and its knees are on.
+  const cos = Math.cos(heading), sin = Math.sin(heading), down = smooth((past - 60) / 80), level = (ahead: number) => [-46, 46].reduce((sum, side) => sum + ground(x + cos * ahead - sin * side, y + sin * ahead + cos * side) / 2, 0), hands = level(43) * down, knees = level(-82) * down
+  // Up a slope it tips back; where only its knees are up on something it reaches down with its hands.
+  const up = hands - knees
+  return { tip: tip - Math.atan2(up > 0 ? up : up * .3, 125), rise: rise - crib.floor + knees + up * .66, under, holds: { much: smooth((past + 10) / 30) * (1 - smooth((past - 74) / 56)), y: gap.y - 22 } }
+}
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
 const between = (a: Shot, b: Shot, k: number): Shot => ({ from: a.from.map((v, i) => mix(v, b.from[i], k)) as Shot['from'], at: a.at.map((v, i) => mix(v, b.at[i], k)) as Shot['at'], fov: mix(a.fov, b.fov, k) })
 
@@ -122,12 +145,13 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
   // ---------------------------------------------------------------- the pit
   const gates = [babyRules.entry, babyRules.exit].map(at => course.pose(at))
   const [entry, exit] = gates
-  const guard: BabyPlace = { x: exit.x + (pit.x - exit.x) * .3, y: exit.y + (pit.y - exit.y) * .3, heading: Math.atan2(entry.y - exit.y, entry.x - exit.x) }
+  // Far enough in from the blocks across the way out for its legs to be clear of them when it is on its hands and knees.
+  const guard: BabyPlace = { x: exit.x + (pit.x - exit.x) * .5, y: exit.y + (pit.y - exit.y) * .5, heading: Math.atan2(entry.y - exit.y, entry.x - exit.x) }
   // The dummy is the third or the fourth thing found, wherever a driver looks first.
   const holds = babyRules.buried.map(([x, y]) => ({ x, y, dug: -1, moved: 0, what: undefined as 'dummy' | 'rattle' | 'duck' | undefined }))
   const lucky = 3 + seed % 2
   let found = 0, has = false, flew = -1, crawl: ReturnType<typeof wander> | undefined, busy: { x: number; y: number; until: number } | undefined, holdOff = 0, smashed = -1, bumped = 0, recovered = me.recovery, warned = 0
-  let baby: ReturnType<typeof doings> | undefined, lift = 0, tip = 0, sucking = false
+  let baby: ReturnType<typeof doings> | undefined, lift = 0, sucking = false
   const where = (): BabyPlace => crawl?.now() ?? guard
 
   function shut(car: GarageCar) {
@@ -176,6 +200,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       crawl!.step(place, 0, 0)
       if (clock - flew < toss.flies) return
       sucking = true
+      baby!.life.sucks = clock
       has = false
       moment('good'); moment('yawn')
       baby!.start('sit', clock, { ...place })
@@ -256,16 +281,17 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     if (stage === 'freeing') {
       if (at(0)) { baby = doings(); baby.start('sit', clock, { x: gap.x, y: -900, heading: Math.PI / 2 }); lift = crib.floor }
       if (at(4.3)) moment('clunk')
-      if (at(4.7)) { crawl = wander({ x: gap.x, y: -900, heading: Math.PI / 2 }); baby!.start('crawl', clock, crawl.now(), crawl.now(), { path: crawl.path }) }
+      if (at(4.7)) { crawl = wander({ x: gap.x, y: -900, heading: Math.PI / 2 }, () => climbing(where())); baby!.start('crawl', clock, crawl.now(), crawl.now(), { path: crawl.path }) }
       if (at(5.4)) moment('giggle')
       // To the edge; round, to go feet first as babies do; backwards over it on its tummy, feet to the floor and the rest after
-      // them; then round again and away along the road past the crib, between its walls. It is one crawl, with nothing in its way.
-      const { turns, backs, takes, tips } = babyRules.climb, over = (t - backs) / takes
+      // them; then round again and away along the road past the crib, between its walls and up its bricks. It is
+      // one crawl; what is in its way it goes over (`climbing`).
+      const { turns, backs, takes } = babyRules.climb, over = (t - backs) / takes
       if (at(backs + takes + .6)) moment('giggle')
       if (t > 4.7 && t < turns) crawl!.step({ x: gap.x, y: 400 }, 105, 1)
       else if (t >= turns && t < backs) crawl!.step({ x: gap.x + 2, y: -4000 }, 10, 2.4)
-      else if (t >= backs && over < 1) { crawl!.back(100); lift = crib.floor * (1 - smooth((over - .3) / .55)); tip = -tips * Math.sin(Math.PI * smooth(over)) }
-      else if (t >= backs) { lift = tip = 0; crawl!.step({ x: 520, y: -518 }, where().x < 300 ? 95 : 0, 2) }
+      else if (t >= backs && over < 1) crawl!.back(87)
+      else if (t >= backs) crawl!.step({ x: 420, y: -505 }, where().x < 300 ? 95 : 0, 2)
       if (t > scenes.freeing) finishScene()
     } else {
       if (at(0)) { baby = doings(); lift = 0; crawl = undefined; baby.start('sit', clock, guard) }
@@ -295,11 +321,11 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       // Ace pulls up; the side comes down; the baby comes out over the edge; and off it goes along the floor.
       if (t < 3.4) return between({ from: [60, -110, 215], at: [270, -640, 195], fov: 46 }, { from: [130, -170, 225], at: [235, -680, 235], fov: 42 }, smooth(t / 3.4))
       const { turns: from, backs, takes: down } = babyRules.climb, takes = backs + down - from, { x, y } = where()
-      if (t < from) return between({ from: [-40, -215, 270], at: [150, -740, 205], fov: 44 }, { from: [30, -190, 235], at: [150, -720, 215], fov: 38 }, smooth((t - 3.4) / (from - 3.4)))
+      if (t < from) return between({ from: [-40, -215, 270], at: [80, -740, 205], fov: 44 }, { from: [30, -190, 235], at: [75, -720, 215], fov: 38 }, smooth((t - 3.4) / (from - 3.4)))
       // From the side as it comes over, and then from the floor ahead of it and to one side, so that it goes by.
-      if (t < from + takes + 1) return between({ from: [500, -150, 250], at: [150, -650, 150], fov: 48 }, { from: [470, -170, 190], at: [150, -560, 100], fov: 46 }, smooth((t - from) / takes))
+      if (t < from + takes + 1) return between({ from: [500, -150, 250], at: [70, -650, 150], fov: 48 }, { from: [470, -170, 190], at: [25, -560, 105], fov: 46 }, smooth((t - from) / takes))
       // From on top of the bricks down the road, which it stops short of.
-      return { from: [600, -450, 118], at: [x + 30, y, 100], fov: 44 }
+      return { from: [600, -450, 118], at: [x + 30, y, 115], fov: 44 }
     }
     if (stage !== 'trapped') return
     // Over the car's roof to what is waiting; then its face; then the blocks.
@@ -418,7 +444,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     /** How far the side of the crib has come down, 0 to 1. */
     side: () => stage === 'crib' ? 0 : stage === 'freeing' ? smooth((t - 4) / .35) : 1,
     get escaped() { return stage !== 'crib' && !(stage === 'freeing' && !baby) },
-    baby: (): LooseBaby | undefined => baby && { spec: roomy, life: baby.life, time: clock, lift, dummy: sucking, place: where(), tip, solid: stage === 'freeing' || stage === 'trapped' },
+    baby: (): LooseBaby | undefined => baby && { spec: roomy, life: baby.life, time: clock, lift, dummy: sucking, place: where(), solid: stage === 'freeing' || stage === 'trapped' },
   }
 }
 export type BabyBoss = ReturnType<typeof babyBoss>

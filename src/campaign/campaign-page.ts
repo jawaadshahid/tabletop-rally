@@ -498,7 +498,8 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   // Where the car plays the tune itself, the room's own song would drown it.
   if (room === 'living' && event === 'task') setMix({ ...mix, music: 0 })
   // ?skip= has the game's driver get this many seconds in before anything is drawn.
-  if (drive) for (let k = Number(asked.get('skip')) / fixedStep; k > 0 && run.phase !== 'done'; k--) game.step(drive())
+  const skipTo = drive ? Number(asked.get('skip')) || 0 : 0
+  for (let k = skipTo / fixedStep; k > 0 && run.phase !== 'done'; k--) game.step(drive!())
   run.moments.length = 0
   // ?wake=1 has the sleeping giant wake there and then.
   if (asked.get('wake') && game.boss === 'sleeper') run.noise = 1.05
@@ -513,7 +514,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   let shownPieces = 'none yet'
   let turned: number | undefined, watching = false, glance = 0, glanced = { x: 0, y: 0, z: 0 }, shake = 0, wider = 0
   const lean = leaning(), follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
-  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = game.rule?.opens ? 0 : 5, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
+  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = game.rule?.opens ? 0 : 5 - skipTo, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
   const nextRow = (at: number) => ['1st', '2nd', '3rd', '4th'][at - 1]
   function frame(now: number) {
     looping = requestAnimationFrame(frame)

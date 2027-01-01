@@ -1,6 +1,6 @@
 // The Garage's task: a workout, once round a circuit of its own (`gymCircuit` in layouts/garage.ts). It warms up on the treadmill, which has
 // weights coming down it, and goes off its foot round the whole shed: bumper plates that roll to and fro across the road, a leap over two
-// rows of dumbbells, more of them to weave through, racks whose loaded bar is dropped on the road, and kettlebells that swing across the
+// rows of dumbbells, and along the front more of them to weave through and racks whose loaded bar is dropped on the road, and kettlebells that swing across the
 // boards home. Those come down on the front of the same treadmill, for a sprint. Whatever goes right is a rep. props-view.ts draws the weights.
 //
 // What is in the way is solid, and what it does to a car is seen on the car. Hardly anything is said: each of them shows what it does.
@@ -73,8 +73,8 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
   const station = (kind: Station['kind'], i: number, x: number, y: number, z: number, worth: number, off = 0): Station => { const { sample } = course.locate(x, y, z), pose = course.pose(sample); return { kind, i, x: x - Math.sin(pose.heading) * off, y: y + Math.cos(pose.heading) * off, z: pose.z, heading: pose.heading, sample, worth, state: 'ahead', off, fly: 0, way: 1 } }
   const stations: Station[] = [
     ...plates.x.map((x, i) => station('plate', i, x, plates.y, 0, workout.worth.plate)), ...racks.x.map((x, i) => station('rack', i, x, racks.y, 0, workout.worth.rack)),
-    // Each mat is on the side that its dumbbell is not: the road goes down the shed here, so its left is the way x grows less.
-    ...weave.y.map((y, i) => station('mat', i, weave.x, y, 0, 1, (i % 2 ? 1 : -1) * weave.mat)), ...mats.map(([x, y, off], i) => station('mat', 4 + i, x, y, 0, 1, off)),
+    // Each mat is on the side that its dumbbell is not: the road goes along the front here, so its left is the way y grows less.
+    ...weave.x.map((x, i) => station('mat', i, x, weave.y, 0, 1, (i % 2 ? 1 : -1) * weave.mat)), ...mats.map(([x, y, off], i) => station('mat', 4 + i, x, y, 0, 1, off)),
     station('jump', 0, jump.x, jump.rows[1] - 60, 0, workout.worth.jump), ...beam.bells.map(([x, y], i) => station('bell', i, x, y, beam.high, workout.worth.bell))].sort((a, b) => a.sample - b.sample)
   /** How far along the road from a station the car is, and how far to its side. */
   const from = (s: Station) => { const dx = car.x - s.x, dy = car.y - s.y, c = Math.cos(s.heading), d = Math.sin(s.heading); return { along: dx * c + dy * d, across: dy * c - dx * d } }
@@ -83,8 +83,19 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
 
   type Coming = { id: number; kind: 'dumbbell' | 'plate'; look: number; ahead: number; aside: number; turn: number; done: boolean; fly: number; push: number }
   const coming: Coming[] = []
-  /** The two rows behind the ramp. A car that drops short shoves them out of its way, as it does those on the belt, and is stopped by each. */
-  const rows = jump.rows.flatMap(y => [-1, 1].map(side => ({ x: jump.x + side * 56, y, side, fly: 0 })))
+  /** Those that lie on the road: the two rows behind the ramp, and the weave. A car shoves one out of its way, as it does those on the belt,
+   *  and is stopped by it. `along` is which way the road goes there, `side` which way it is shoved. */
+  const lying = (x: number, y: number, along: number, side: number) => ({ x, y, along, side, fly: 0 })
+  const rows = jump.rows.flatMap(y => [-1, 1].map(side => lying(jump.x + side * 56, y, -Math.PI / 2, side))), woven = weave.x.map((x, i) => lying(x, weave.y + weave.off * (i % 2 ? 1 : -1), Math.PI, i % 2 ? 1 : -1))
+  /** Shoves this one away if the car has run into it. */
+  function shoved(each: ReturnType<typeof lying>) {
+    const c = Math.abs(Math.cos(each.along)), d = Math.abs(Math.sin(each.along)), dx = Math.abs(car.x - each.x), dy = Math.abs(car.y - each.y)
+    if (each.fly || car.phase === 'crashed' || car.z > 38 || dx * c + dy * d > 21 + carHalfLength || dx * d + dy * c > 54 + carHalfWidth * .8) return false
+    each.fly = fixedStep
+    Object.assign(car, { vx: car.vx * .4, vy: car.vy * .4 })
+    hop(car, 1, 110)
+    return true
+  }
   let part = 'warm' as 'warm' | 'round' | 'sprint', time = 0, since = 0, reps = 0, hits = 0, most = stations.reduce((sum, { worth }) => sum + worth, 0), wait = 1.6, made = 0, extra = 0, spare = 0, over = -1, lane = 0, wasDown = racks.x.map(() => true), flown = false
   const running = () => part !== 'round'
   function rep(many = 1) { reps += many; table.moment(many > 1 ? 'good' : 'take') }
@@ -174,13 +185,7 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
       }
     } else if (s.kind === 'jump') {
       flown ||= !down(car) && solid && car.z > 20
-      for (const each of rows) {
-        if (each.fly || !solid || car.z > 38 || Math.abs(car.y - each.y) > 21 + carHalfLength || Math.abs(car.x - each.x) > 54 + carHalfWidth * .8) continue
-        each.fly = fixedStep
-        caught(s, 'bang')
-        Object.assign(car, { vx: car.vx * .4, vy: car.vy * .4 })
-        hop(car, 1, 110)
-      }
+      for (const each of rows) if (shoved(each)) caught(s, 'bang')
     }
     // Past it, and by the road. What it does to a car that is still beside it, it may still do.
     if (gone < 0 || along < 8 + carHalfLength) return
@@ -192,7 +197,8 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
   function round() {
     extra = Math.max(-200, extra - 400 * fixedStep)
     if (me.surface === 'treadmill' && down(car)) { car.x -= cos * extra * fixedStep; car.y -= sin * extra * fixedStep }
-    for (const each of rows) if (each.fly) each.fly += fixedStep
+    for (const each of [...rows, ...woven]) if (each.fly) each.fly += fixedStep
+    for (const each of woven) if (shoved(each)) { hits++; table.moment('bang') }
     for (const s of stations) pass(s)
     // A dropped bar is heard by whoever is near enough to be worried by it.
     racks.x.forEach((x, i) => { const { landed } = heaves(i, beat + time); if (landed && !wasDown[i] && Math.hypot(car.x - x, car.y - racks.y) < 700) table.moment('slam'); wasDown[i] = landed })
@@ -233,9 +239,8 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
         if (kind === 'mat') return [{ ...base, kind, x, y, z, look: Number(state === 'done') }]
         return []
       }),
-      // Those that lie still: what a car meets there is in the layout.
-      ...weave.y.map((y, i): Weight => ({ id: 1100 + i, kind: 'dumbbell', look: 0, turn: 0, tip: 0, heading: Math.PI / 2, x: weave.x + weave.off * (i % 2 ? 1 : -1), y, z: 0 })),
-      ...rows.filter(({ fly }) => fly < 1.4).map(({ x, y, side, fly }, i): Weight => ({ id: 1110 + i, kind: 'dumbbell', look: 0, turn: 0, tip: fly * 5, heading: Math.PI / 2, x: x + side * 190 * fly, y: y - 120 * fly, z: fly ? Math.max(0, 240 * fly - 420 * fly * fly) : 0 }))],
+      // Those that lie still until a car runs into them.
+      ...[...woven, ...rows].map((each, i) => ({ ...each, i })).filter(({ fly }) => fly < 1.4).map(({ x, y, along, side, fly, i }): Weight => ({ id: 1100 + i, kind: 'dumbbell', look: 0, turn: 0, tip: fly * 5, heading: along, x: x + Math.cos(along) * 120 * fly + Math.abs(Math.sin(along)) * side * 190 * fly, y: y + Math.sin(along) * 120 * fly + Math.abs(Math.cos(along)) * side * 190 * fly, z: fly ? Math.max(0, 240 * fly - 420 * fly * fly) : 0 }))],
     belt: () => extra,
     rogue: () => circuit.robot,
     tally: () => ({ reps, most, hits }),

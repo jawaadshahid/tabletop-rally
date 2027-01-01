@@ -9,6 +9,8 @@ import { maxRoadSpeed } from '../src/driving.ts'
 import { track } from '../src/garage/garage-course.ts'
 import { aiDriver } from '../server/ai-driver.ts'
 import { trackRace } from '../server/garage-race.ts'
+import { cameraPitch, groundScale } from '../src/isometric.ts'
+import { deskCameraDistance, trackHalfHeight } from '../src/track-camera.ts'
 
 /** `clumsy` taps the steering to full lock one way or the other every second or so, as somebody does who cannot hold a line. */
 function play(driver, seed = 1, clumsy = false) {
@@ -219,13 +221,14 @@ test('there is a way past everything on it: wide enough for a car, or open for l
   assert.ok(circuit.boards + most(swings) - workout.bell.radius > 4 * 20)
   assert.ok(half + weave.off - 54 > 2.5 * 20)
   // Each dumbbell there lies across the side of the road that its mat is not on.
-  const solids = task.track.colliders.filter(({ name }) => name.startsWith('Dumbbell.weave'))
-  assert.equal(solids.length, weave.y.length)
+  const lying = campaignEvent('garage', 'task', { seed: 1 }).rule.weights().filter(({ y }) => y > 1500), on = of => lying.filter(({ kind }) => kind === of).sort((a, b) => b.x - a.x)
+  assert.equal(on('dumbbell').length, weave.x.length)
+  on('dumbbell').forEach(({ x, y }, i) => { const mat = on('mat')[i]; assert.ok(Math.abs(mat.x - x) < 12 && (mat.y - weave.y) * (y - weave.y) < 0, `${x}, ${y}`) })
   // A bar is up for longer than a car takes to get under it, and down for long enough to matter.
   const times = Array.from({ length: 1000 }, (_, k) => heaves(0, k / 1000 * racks.every)), up = times.filter(({ lift }) => lift > 20).length / 1000 * racks.every, shut = times.filter(({ lift }) => lift < 16).length / 1000 * racks.every
   assert.ok(up > 1.4 && shut > .5, `${up} ${shut}`)
   // All of it is on the road.
-  for (const [x, y] of [...plates.x.map(x => [x, plates.y]), ...racks.x.map(x => [x, racks.y]), ...weave.y.map(y => [weave.x, y]), [jump.x, jump.rows[0]], ...beam.bells, ...circuit.mats]) { const p = task.track.points[near(x, y)]; assert.ok(Math.hypot(p[0] - x, p[1] - y) < 16, `${x}, ${y}`) }
+  for (const [x, y] of [...plates.x.map(x => [x, plates.y]), ...racks.x.map(x => [x, racks.y]), ...weave.x.map(x => [x, weave.y]), [jump.x, jump.rows[0]], ...beam.bells, ...circuit.mats]) { const p = task.track.points[near(x, y)]; assert.ok(Math.hypot(p[0] - x, p[1] - y) < 16, `${x}, ${y}`) }
 })
 
 test('who drives it with care gets their stars in a minute or so, and who drives straight on gets none', () => {
@@ -237,6 +240,33 @@ test('who drives it with care gets their stars in a minute or so, and who drives
   // Three stars leave room for a slip or two, and not for more.
   const { most } = careful[0]
   assert.ok(workout.stars[2] >= most - 4 && workout.stars[2] < most, `${workout.stars[2]} of ${most}`)
+})
+
+/** Where a spot is on an upright phone's screen, 390 wide, for a car that comes along at this speed: the follow camera of the garage. */
+function onScreen(car, heading, speed, spot, height) {
+  const lead = 35 + Math.min(50, speed / 7), dx = spot.x - car.x - Math.cos(heading) * lead, dy = spot.y - car.y - Math.sin(heading) * lead
+  const right = (dx - dy) * Math.SQRT1_2, nearer = (dx + dy) * Math.SQRT1_2, scale = deskCameraDistance / (deskCameraDistance - nearer * Math.cos(cameraPitch)) * height / 2 / trackHalfHeight(390, height, false)
+  return { x: 195 + right * scale, y: height / 2 + nearer * groundScale * scale }
+}
+test('on an upright phone the dumbbells of the weave and the racks come from the top of the screen, clear of the controls', () => {
+  // The steering pad and the pedals take up the bottom 170 or so. Worked out, not seen on a phone.
+  for (const height of [664, 844]) for (const { kind, x, y } of campaignEvent('garage', 'task', { seed: 1 }).rule.weights()) if (y > 1500 && kind !== 'mat') for (const ahead of [150, 200, 250, 300]) {
+    const at = onScreen({ x: x + ahead, y: racks.y }, Math.PI, 350, { x, y }, height)
+    assert.ok(at.y < height / 2 + 20 && at.x > 0 && at.x < 390, `${kind} ${ahead} ahead is at ${at.x.toFixed(0)}, ${at.y.toFixed(0)}`)
+  }
+})
+
+test('a car that runs into a dumbbell of the weave is stopped by it, shoves it off the road and drives on without backing up', () => {
+  const game = campaignEvent('garage', 'task', { seed: 3 }), drive = campaignPilot(game), { car } = game.me, [x] = weave.x, y = weave.y - weave.off, gas = { left: false, right: false, gas: true, brake: false }
+  while (!(car.y > 1500 && car.x < 1790)) game.step(drive())
+  Object.assign(car, { x: x + 80, y, heading: Math.PI, vx: -350, vy: 0 })
+  const { hits } = game.rule.tally(), there = () => game.rule.weights().some(each => each.kind === 'dumbbell' && each.y > 1500 && Math.abs(each.x - x) < 200 && Math.abs(each.y - y) < 200)
+  game.run.moments.length = 0
+  let slowest = Infinity
+  for (let k = 0; k < 2 * 120 && car.x > x - 160; k++) { game.step(gas); slowest = Math.min(slowest, -car.vx) }
+  assert.ok(slowest > 0 && slowest < 180, slowest.toFixed(0))
+  assert.equal(game.rule.tally().hits, hits + 1)
+  assert.ok(game.run.moments.includes('bang') && !there() && car.x < x - 150, car.x.toFixed(0))
 })
 
 test('the ramp wants the boost: without it the car comes down in the dumbbells, is slowed by them, and gets on', () => {
@@ -261,7 +291,7 @@ test('what is in the way is solid: a shut bar stops a car, and one that comes do
   // Waits in front of the last bar with the gas on, or under it.
   const at = (x, when) => {
     const game = campaignEvent('garage', 'task', { seed: 3 }), drive = campaignPilot(game), { car } = game.me, heard = []
-    while (!(car.x < 1560 && Math.abs(car.y - racks.y) < 40)) game.step(drive())
+    while (!(car.x < 1100 && car.x > 600 && Math.abs(car.y - racks.y) < 40)) game.step(drive())
     const bar = () => game.rule.weights().find(({ kind, x }) => kind === 'rack' && Math.abs(x - racks.x[0]) < 20)
     while (!when(bar(), game)) { Object.assign(car, { x, y: racks.y, heading: Math.PI, vx: 0, vy: 0 }); game.step({ left: false, right: false, gas: false, brake: false }) }
     game.run.moments.length = 0

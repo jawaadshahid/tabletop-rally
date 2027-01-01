@@ -31,6 +31,7 @@ import { captions } from '../src/campaign/captions.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
 import { strip, toldAs } from '../src/campaign/strips.ts'
 import { handAt } from '../src/nursery/baby.ts'
+import { babyRig, boneNames } from '../src/nursery/baby-rig.ts'
 import { nursery } from '../src/nursery/nursery-course.ts'
 
 /** Half the mower's width over its wheels, as in real-mower.ts, which only a browser can load. */
@@ -203,6 +204,36 @@ test('the baby on the loose: both scenes hold the race still and can be skipped,
   for (let k = 0; k < 120; k++) game.step(idle)
   tot.skip()
   assert.equal(tot.stage, 'pit')
+})
+
+test('the loose baby goes over what is in its way, not through it, and keeps its mouth shut round its pacifier', () => {
+  const metre = 545, walls = nursery.shapes.filter(s => s.k === 'box' && /^(Low wall|Edge block|Foam wall|Mattress)$/.test(s.n)), limbs = ['handL', 'handR', 'foreArmL', 'foreArmR', 'shinL', 'shinR', 'footL', 'footR', 'head'].map(name => boneNames.indexOf(name))
+  const inside = (b, x, y, z) => { const dx = x - b.x, dy = y - b.y, c = Math.cos(b.heading), s = Math.sin(b.heading); return z > b.z0 && z < b.z1 && Math.abs(dx * c + dy * s) < b.halfX && Math.abs(dy * c - dx * s) < b.halfY }
+  const { game, drive } = upTo('freeing'), { tot } = game, seen = new Set(), sucking = { n: 0 }
+  let rig, whose, was, before
+  for (let k = 0; game.run.phase !== 'done'; k++) {
+    game.step(drive())
+    const loose = tot.baby()
+    if (k % 4 || !loose) { if (!loose) was = undefined; continue }
+    if (whose !== loose.life) { whose = loose.life; rig = babyRig(loose.spec, whose); was = undefined }
+    const { at, turn } = rig.at(loose.time, game.me.car), blocks = tot.things().filter(t => t.kind === 'block' && t.size && !t.tilt).map(t => ({ ...t, z0: t.z, z1: t.z + 62, halfX: 31, halfY: 31 }))
+    seen.add(tot.stage)
+    if (tot.stage === 'freeing' || tot.stage === 'pit') for (const i of limbs) {
+      const [x, y, z] = [at[i][0] * metre, -at[i][1] * metre, at[i][2] * metre + loose.lift]
+      assert.ok(z > 6, `${boneNames[i]} in the floor, ${tot.stage}`)
+      for (const b of [...walls, ...blocks]) assert.ok(!inside(b, x, y, z), `${boneNames[i]} in a ${b.n ?? 'block'} at ${[x, y, z].map(Math.round)}, ${tot.stage}`)
+    }
+    if (was && before === tot.stage && tot.stage === 'freeing') for (const i of limbs) assert.ok(Math.hypot(...at[i].map((v, j) => v - was[i][j])) * 30 < 4, `${boneNames[i]} jumps`)
+    was = at
+    before = tot.stage
+    if (loose.dummy && loose.time - whose.sucks > .2) {
+      // Shut, its jaw is .15 rad up from how it is modelled.
+      const [jaw, head] = ['jaw', 'head'].map(name => turn[boneNames.indexOf(name)])
+      assert.ok(Math.abs(2 * Math.acos(Math.min(1, Math.abs(jaw.reduce((sum, v, i) => sum + v * head[i], 0)))) - .15) < 1e-3)
+      sucking.n++
+    }
+  }
+  assert.ok(seen.has('freeing') && seen.has('pit') && sucking.n > 20)
 })
 
 test('the ball pit: one touch ends it, there is no way out while the baby is awake, and only the third or fourth thing dug up is the pacifier', () => {

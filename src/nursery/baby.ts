@@ -13,7 +13,10 @@ export type BabyAct = { kind: 'sit' | 'nap' | 'crawl' | 'reach'; from: number; l
   /** Reaching: at each of these spots in turn, with its right arm (1) or its left (-1). */
   spots: { spot: BabySpot; place: BabyPlace }[]; arm: 1 | -1
   /** Crawling after something that moves, as the campaign's baby does, rather than from `a` to `b`: where it is now, and where it was after so many metres. */
-  path?: { at(t: number): { place: BabyPlace; gone: number; going: number; ahead: number; settled: number }; where(gone: number): BabyPlace } }
+  path?: { at(t: number): { place: BabyPlace; gone: number; going: number; ahead: number; settled: number }; where(gone: number): BabyPlace; over?(): Over } }
+/** How the campaign's baby gets over things, in units: all of it tipped head down by so many radians and raised so far over the mattress
+ *  (or floor) of its spec, `under` how high what lies at a spot is, and how much of its hands is still on the edge at `y` it lets itself down from. */
+export type Over = { tip: number; rise: number; under(x: number, y: number): number; holds?: { much: number; y: number } }
 
 const metre = 545
 export const crawlSpeed = .34 * metre
@@ -120,7 +123,8 @@ export function babyLife(spec: BabySpec, seed: number, lulls: readonly number[] 
   }
   return { actAt }
 }
-export type BabyLife = ReturnType<typeof babyLife>
+/** `sucks`: since when it has had its dummy in its mouth, which only the campaign's baby ever does. */
+export type BabyLife = ReturnType<typeof babyLife> & { sucks?: number }
 
 const mix = (a: Spot, b: Spot, k: number, rise = 0): Spot => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k + rise * Math.sin(Math.PI * k) })
 /** The hand hangs this high over the road, and wanders this far along it and across it; `middle` is how far along from `grab` it does so. */

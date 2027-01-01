@@ -116,9 +116,12 @@ export const circuit = {
   /** Bumper plates that roll from side to side of the straight along the gym floor: where along it, how far either way, and s there and back. */
   plates: { y: 870, x: [-960, -720, -480, -240], far: 44, every: 2.5 },
   /** Racks across the front straight, whose loaded bar is heaved up and dropped: s for the whole of it, and how high it is held. */
-  racks: { y: 1625, x: [1130, 1400, 1670], every: 2.7, high: 74 },
-  /** Dumbbells that lie across one side of the lane down to the front corner, and on the other side of each a mat. */
-  weave: { x: 1900, y: [935, 1150, 1365], off: 50, mat: 36 },
+  racks: { y: 1625, x: [570, 780, 990], every: 2.7, high: 74 },
+  /** Dumbbells that lie across one side of the front straight, before the racks, and on the other side of each a mat. They and the racks are
+   *  there because that straight goes up a phone's screen: on the lane down to it, what comes next is under the steering pad. */
+  weave: { y: 1625, x: [1680, 1440, 1200], off: 58, mat: 32 },
+  /** The lane down to the front straight, and the way back along it from its far end to the ladder. */
+  front: { x: 1900, far: 440, back: 1400 },
   /** Mats through the slalom: how far to the side of the road, going on. */
   mats: [[1560, -505, 34], [1735, -200, -34], [1430, 190, 34], [1562, 465, -34]] as [number, number, number][],
   /** A ramp on the lane by the scooter, and the two rows of dumbbells behind it. A car clears them on its boost, and flat out without it drops just short. */
@@ -128,7 +131,7 @@ export const circuit = {
   /** Where the robot vacuum is put away while this is on: under the workbench. */
   robot: { x: 200, y: -1520, z: 0, heading: 0, pitch: 0, lit: 0 },
 }
-const { beam, jump: hop } = circuit
+const { beam, jump: hop, front } = circuit
 /** Round it, from the treadmill and back on to the treadmill. */
 const laps: Corner[] = [
   onBelt(275), onBelt(634),
@@ -142,9 +145,9 @@ const laps: Corner[] = [
   // Over the ladder by the bicycle, and down through the slalom against the race.
   { x: 1085, y: -850, z: 0 }, { x: 1176, y: -850, z: over.ladder }, { x: 1254, y: -850, z: over.ladder }, { x: 1345, y: -850, z: 0 }, { x: 1432, y: -850, z: 0, round: 150 },
   ...raced(264, 180, 4, 80),
-  // Down to the front of the shed, along it, and back over the ladder there.
-  { x: circuit.weave.x, y: 690, z: 0, round: 130 }, { x: circuit.weave.x, y: circuit.racks.y, z: 0, round: 170 }, { x: 900, y: circuit.racks.y, z: 0, round: 170 },
-  { x: 900, y: 1250, z: 0 }, { x: 900, y: 1144, z: over.ladder }, { x: 900, y: 1036, z: over.ladder }, { x: 900, y: 930, z: 0 }, { x: 900, y: 734, z: 0, round: 130 },
+  // Down to the front of the shed, all along it, round a hairpin, and back over the ladder there.
+  { x: front.x, y: 690, z: 0, round: 130 }, { x: front.x, y: circuit.racks.y, z: 0, round: 170 }, { x: front.far, y: circuit.racks.y, z: 0, round: 110 }, { x: front.far, y: front.back, z: 0, round: 110 },
+  { x: 900, y: front.back, z: 0, round: 110 }, { x: 900, y: 1250, z: 0 }, { x: 900, y: 1144, z: over.ladder }, { x: 900, y: 1036, z: over.ladder }, { x: 900, y: 930, z: 0 }, { x: 900, y: 734, z: 0, round: 130 },
   // One long run of boards home: over the ladder, over its own road and the race's jump, up round the vacuum, and over the rim of the tray
   // to the treadmill.
   { x: 765, y: 734, z: 0 }, { x: 640, y: 734, z: 34 }, { x: beam.x, y: 734, z: 70, round: 125 }, { x: beam.x, y: 560, z: 80 }, { x: beam.x, y: 300, z: beam.high }, { x: beam.x, y: -540, z: beam.high },
@@ -154,12 +157,12 @@ const laps: Corner[] = [
 const own = ([x, y, z]: Spot3) => x > -1030 && x < -150 && y > -500 && y < 110 && z > 0
 /** Where a wall of tins stands: stretches of floor, and the side of the road or both. */
 const walls: [x0: number, y0: number, x1: number, y1: number, side: -1 | 0 | 1][] = [
-  [-1160, 760, -60, 1000, 0], [-1480, 440, -1160, 1000, 1], [1000, -560, 1140, 380, 0], [960, 380, 1200, 680, 1], [1800, 1430, 2000, 1740, -1], [950, 1500, 1800, 1740, 0], [760, 1300, 1000, 1740, -1], [830, 600, 1000, 900, 1],
+  [-1160, 760, -60, 1000, 0], [-1480, 440, -1160, 1000, 1], [1000, -560, 1140, 380, 0], [960, 380, 1200, 680, 1], [1800, 1430, 2000, 1740, -1], [540, 1500, 1110, 1740, 0], [300, 1300, 560, 1740, -1], [780, 1290, 1000, 1480, 1], [830, 600, 1000, 900, 1],
 ]
 function gymCircuit(): Layout {
-  const points = road(laps), { half, boards: wide, weave, robot } = circuit, { surfaces, rails, more, runs } = boardwalk(points, wide, own)
+  const points = road(laps), { half, boards: wide, robot } = circuit, { surfaces, rails, more, runs } = boardwalk(points, wide, own)
   const bar = (name: string, x: number, y: number, halfX: number, halfY: number, heading: number, z1: number): GarageCollider => ({ name, x, y, z0: 0, z1, halfX, halfY, heading })
-  const colliders = [...rails, ...weave.y.map((y, i) => bar('Dumbbell.weave.' + i, weave.x + weave.off * (i % 2 ? 1 : -1), y, 21, 54, Math.PI / 2, 43)), bar('Robot.parked', robot.x, robot.y, 82, 82, 0, 42),
+  const colliders = [...rails, bar('Robot.parked', robot.x, robot.y, 82, 82, 0, 42),
     ...circuit.racks.x.flatMap(x => [-1, 1].map(side => bar('Bar.rack', x, circuit.racks.y + side * (half + 22), 8, 8, 0, 150)))]
   // The ramp up to the jump: the only boards that end in the air.
   const ramp: Spot3[] = [[hop.x, hop.from, 0], [hop.x, hop.lip, hop.high]], long = hop.from - hop.lip, slope = Math.atan2(hop.high, long), up = -Math.PI / 2
