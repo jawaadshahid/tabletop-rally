@@ -298,6 +298,30 @@ test('only the arm that reaches goes out between the bars: the rest of the baby 
   }
 })
 
+test('the baby is never jolted: its body changes pace bit by bit, by the bars too', () => {
+  // By how many m/s its hips, chest and head go quicker or slower, or another way, from one 60th of a second to the next. When the sides of the crib pushed it in
+  // as it came up against them, rather than a little before, that came to .7 in a race and 2.5 in the campaign, where it went 4 cm in one frame.
+  const step = 1 / 60, sides = ['back', 'end', 'front']
+  let now = 0
+  const hear = awakeBaby(spec.baby, () => ({ side: sides[Math.floor(now / 14) % 3], eta: 14 - now % 14 }))([]), awake = { actAt: time => hear.actAt(now = time) }
+  for (const [who, day] of [...[1, 2, 3, 4].map(seed => ['seed ' + seed, babyLife(spec.baby, seed)]), ['awake', awake]]) {
+    const rig = babyRig(spec.baby, day), last = {}
+    for (let t = 0; t < 300; t += step) {
+      const { at } = rig.at(t)
+      for (const name of ['hips', 'chest', 'head']) {
+        const p = at[boneNames.indexOf(name)], { one, two } = last[name] ?? {}, jolt = two ? Math.hypot(...p.map((v, k) => v - 2 * one[k] + two[k])) / step : 0
+        assert.ok(jolt < .3, `${who}, ${name} at ${t.toFixed(2)}: ${jolt.toFixed(2)} m/s in one frame while it ${day.actAt(t).act.kind}s`)
+        last[name] = { one: p, two: one }
+      }
+    }
+  }
+})
+
+test('how the baby is drawn depends on the moment alone, whatever was drawn before', () => {
+  const rig = babyRig(spec.baby, babyLife(spec.baby, 2)), moments = Array.from({ length: 400 }, (_, i) => i * .37), drawn = moments.map(t => rig.at(t))
+  for (let i = 0; i < moments.length; i++) { const k = i * 149 % moments.length; assert.deepEqual(rig.at(moments[k]), drawn[k], 'at ' + moments[k].toFixed(2)) }
+})
+
 /** Drives a car over the lullaby's button. */
 const press = session => { const { car } = session.state, { x, y } = spec.lullaby; Object.assign(car, garageCar(session.world, x - 80, y, 0, 0), { vx: 300 }); for (let i = 0; i < 60; i++) session.tick(idle) }
 test('the lullaby’s button is on the road, off the quickest line, and only driving on to it presses it', () => {
