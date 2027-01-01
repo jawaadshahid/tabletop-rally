@@ -820,10 +820,14 @@ test('every strip has a few panels that say what they show, and the drawings are
   }
 })
 
-test('the campaign is a test page that is built and served, and that no menu leads to', () => {
+test('the campaign is a test page that is built and served, and that only the home screen\'s hidden line leads to', () => {
   assert.match(read('../vite.config.ts'), /campaign: 'campaign\.html'/)
+  // The one way in: the home screen's line, which looks and reads as the line alone and which the keyboard skips.
+  assert.equal(read('../index.html').match(/campaign/gi).length, 2)
+  assert.match(read('../index.html'), /<p class="home-line"><a class="home-secret" href="\.\/campaign\.html" tabindex="-1" draggable="false">No racing indoors\.<\/a><\/p>/)
+  assert.match(read('../src/menus.css'), /\.home-secret[^{]*\{ color: inherit; text-decoration: none; cursor: inherit;/)
   assert.match(read('../server/start.ts'), /path === '\/campaign\.html' \? campaign/)
-  for (const file of ['../index.html', '../garage-shed.html', '../src/main.ts', '../src/menus.ts', '../src/courses.ts', '../server/rooms.ts']) assert.doesNotMatch(read(file), /campaign/i, file)
+  for (const file of ['../index.html', '../garage-shed.html', '../src/main.ts', '../src/menus.ts', '../src/courses.ts', '../server/rooms.ts']) assert.doesNotMatch(file === '../index.html' ? read(file).replace(/<!--[^>]*hidden way in[^>]*-->\s*|<a class="home-secret" href="\.\/campaign\.html" tabindex="-1" draggable="false">/g, '') : read(file), /campaign/i, file)
   // It opens on a race, not on the run seen from behind the car: that is kept for the finale.
   assert.match(read('../src/campaign/campaign-page.ts'), /opening-page\.ts/)
   assert.equal(read('../src/campaign/campaign-page.ts').match(/long-grass\.html/g).length, 1)
