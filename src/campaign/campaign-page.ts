@@ -57,6 +57,7 @@ import { campaignPilot } from './pilot.ts'
 import { strip, toldAs } from './strips.ts'
 import type { StripId } from './strips.ts'
 import { pieces, tornPhoto } from './torn-photo.ts'
+import { download } from '../download.ts'
 import lastSummerPhoto from '../assets/campaign/last-summer.webp'
 
 const find = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -254,7 +255,9 @@ const rivals: Record<BuiltRoom, [string, string]> = { bedroom: ['hyper', crew.bu
 /** In the finale the first is Button, who goes back for Ace if nobody else does. */
 const rivalCars = (finale = false) => [finale ? model(rivals.bedroom[0], shade(rivals.bedroom[1])) : model(rivals[here!][0], shade(rivals[here!][1])), model('dome', 0xe0a326), model('truck', 0x8f98a8)]
 let playing: CampaignEvent | undefined
-const loaded = async (url: string) => { const picture = new Image(); picture.src = url; await picture.decode(); return picture }
+/** A picture for the scene, which the page shows too. Never through an <img>: once hosted, our files come from another host (server/start.ts),
+ *  and WebGL refuses a picture from there that was not fetched. */
+const loaded = async (url: string) => createImageBitmap(await download(url, 'reload'))
 async function build() {
   const chosen = [savedCar(), ...rivalCars()]
   if (here !== 'bedroom' && here !== 'nursery') {

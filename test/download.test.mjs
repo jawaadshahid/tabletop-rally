@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { download, downloadAhead, onDownload, quietSeconds, tries } from '../src/download.ts'
 
@@ -85,4 +86,23 @@ test('progress is told in bytes', async t => {
   const [first, last] = [heard[0], heard.at(-1)]
   assert.equal(last[0] - first[0], 100)
   assert.equal(last[1], first[1])
+})
+
+test('a file the page has shown as a plain picture can be asked for past the kept copy', async t => {
+  const how = []
+  t.mock.method(globalThis, 'fetch', async (_, { cache }) => { how.push(cache); return new Response('photo') })
+  await download('room.glb')
+  await download('photo.webp', 'reload')
+  assert.deepEqual(how, [undefined, 'reload'])
+})
+
+// Once hosted, pictures are sent from another host (server/start.ts). WebGL refuses one from there that an <img> fetched, which no local
+// run shows: the whole of the campaign's Study would not load. Pictures for a scene go through download() instead.
+test('no picture for a scene is fetched by an <img>', () => {
+  const src = new URL('../src/', import.meta.url), shownOnly = ['garage/car-menu.ts', 'menus.ts', 'showroom.ts']
+  const found = readdirSync(src, { recursive: true }).map(name => name.replaceAll('\\', '/')).filter(name => name.endsWith('.ts') && /new Image\(|createElement\('img'\)|HTMLImageElement/.test(readFileSync(new URL(name, src), 'utf8')))
+  assert.deepEqual(found.filter(name => !shownOnly.includes(name)), [])
+  // And the torn photo, which the page shows as well, never comes from the copy kept of that.
+  const page = readFileSync(new URL('campaign/campaign-page.ts', src), 'utf8')
+  assert.match(page, /createImageBitmap\(await download\(url, 'reload'\)\)/)
 })

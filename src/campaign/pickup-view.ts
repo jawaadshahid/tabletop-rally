@@ -9,7 +9,7 @@ import { photo, pieces } from './torn-photo.ts'
 import type { Tear } from './torn-photo.ts'
 
 const size = 58, high = 34, goneIn = .18
-export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star' | 'photo' | 'shell' | 'grocery', picture?: HTMLImageElement) {
+export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star' | 'photo' | 'shell' | 'grocery', picture?: ImageBitmap) {
   const skin = (colour: Color, opacity: number) => {
     const material = new StandardMaterial()
     Object.assign(material, { useLighting: false, useFog: false, useSkybox: false, diffuse: new Color(0, 0, 0), emissive: colour, opacity, blendType: BLEND_NORMAL, depthWrite: false, cull: CULLFACE_NONE })
@@ -75,7 +75,7 @@ export function pickupView(app: AppBase, metres: number, kind: 'bubble' | 'star'
   const torn = kind === 'photo', print = skin(new Color(1, 1, 1), 1), card = skin(new Color(1, .985, .95), 1)
   if (torn && picture) {
     for (const material of [print, card]) Object.assign(material, { blendType: BLEND_NONE, depthWrite: true })
-    print.emissiveMap = new Texture(app.graphicsDevice, { name: 'Torn photo', width: picture.naturalWidth, height: picture.naturalHeight, format: PIXELFORMAT_SRGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
+    print.emissiveMap = new Texture(app.graphicsDevice, { name: 'Torn photo', width: picture.width, height: picture.height, format: PIXELFORMAT_SRGBA8, mipmaps: true, minFilter: FILTER_LINEAR_MIPMAP_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
     print.emissiveMap.setSource(picture)
     print.update()
     card.update()
