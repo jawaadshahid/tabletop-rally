@@ -146,7 +146,66 @@ def limb(a, b, ra, rb, n=7, bulge=0.0):
 
 
 # ------------------------------------------------------------------ the head
+SCULPT = os.path.join(HERE, "baby-head.glb")
+
+
+def sculpted():
+    """Its head as it was sculpted and painted (baby-head.glb), set on its neck: turned to face +x, and made the size of the crib's baby.
+    Its skin's picture is kept in the corners' colours, so the face is cut finer, and round the eyes and mouth finer again."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=SCULPT)
+    obj = next(o for o in set(bpy.data.objects) - before if o.type == "MESH")
+    for o in set(bpy.data.objects) - before - {obj}:
+        bpy.data.objects.remove(o)
+    obj.parent = None
+    mesh = obj.data
+    image = next(n.image for n in mesh.materials[0].node_tree.nodes if n.type == "TEX_IMAGE" and n.image and "diffuse" in n.image.name)
+    wide, high = image.size
+    picture = np.empty(wide * high * 4, np.float32)
+    image.pixels.foreach_get(picture)
+    picture = picture.reshape(high, wide, 4)[:, :, :3]
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)             # it comes cut along the edges of its picture
+    detail = lambda q: q.y < -.50 and ((-.16 < q.z < .13 and .10 < abs(q.x) < .46) or (-.52 < q.z < -.28 and abs(q.x) < .26))
+    for near in (detail, detail):
+        edges = {e for f in bm.faces if near(f.calc_center_median()) for e in f.edges}
+        bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+    # The plain round of its skull, and its neck, need far fewer corners than they came with.
+    bm.to_mesh(mesh)
+    bm.free()
+    plain = obj.vertex_groups.new(name="Plain")
+    for v in mesh.vertices:
+        plain.add([v.index], float(v.co.y > -.30 and abs(v.co.x) < .60 or v.co.z > .42 or v.co.z < -.70), "REPLACE")
+    thin = obj.modifiers.new("Thin", "DECIMATE")
+    share = sum(all(plain.weight(i) > .5 for i in f.vertices) for f in mesh.polygons) / len(mesh.polygons)
+    thin.ratio, thin.vertex_group = 1 - .62 * share, "Plain"           # the ratio is of the whole head, and only the plain part gives
+    settle(obj)
+    mesh = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.verts.index_update()
+    uv = bm.loops.layers.uv.active
+    tone = np.zeros((len(bm.verts), 3))
+    count = np.zeros(len(bm.verts))
+    for f in bm.faces:
+        for loop in f.loops:
+            u, v = loop[uv].uv
+            tone[loop.vert.index] += picture[min(high - 1, max(0, int(v % 1 * high))), min(wide - 1, max(0, int(u % 1 * wide)))]
+            count[loop.vert.index] += 1
+    tone /= np.maximum(count, 1)[:, None]
+    size, turn = .128, Matrix.Rotation(math.pi / 2, 4, "Z")
+    bm.transform(Matrix.Translation(HEAD + Vector((-.004, 0, .012))) @ turn @ Matrix.Scale(size, 4) @ obj.matrix_world)
+    made_ = made(bm)
+    bpy.data.objects.remove(obj)
+    return [(made_, "skin", lambda p, n: tone if len(p) == len(tone) else np.tile(rgb(SKIN), (len(p), 1)), "head")]
+
+
 def head():
+    if os.path.exists(SCULPT):
+        return sculpted()
     c = HEAD
     at = lambda x, y, z: c + Vector((x, y, z))
     blobs = [(at(-.022, 0, .040), (.112, .091, .095)), (at(.010, 0, .000), (.080, .076, .078)), (at(.018, 0, -.045), (.058, .060, .050)), (at(.035, 0, .042), (.067, .073, .064)), (at(.040, 0, -.028), (.058, .058, .050)), (at(.053, 0, -.071), (.022, .026, .020))]
@@ -574,7 +633,8 @@ def build():
         obj, material, paint, _ = hand(side, k)
         # Fingers are shared out by how far along the hand they are; the thumb is a joint of its own.
         parts.append((obj, material, paint, relaxed(obj, hand_shares(obj, side), 3)))
-    for obj, material, paint, bone in head() + eyes():
+    # A sculpted head has its own eyes, painted on it.
+    for obj, material, paint, bone in head() + ([] if os.path.exists(SCULPT) else eyes()):
         p, _ = arrays(obj.data)
         v = np.zeros((len(p), len(ALL)))
         if bone == "head":
