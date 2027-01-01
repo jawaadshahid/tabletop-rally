@@ -11,8 +11,11 @@ import type { Laid } from './garage-race.ts'
 const lingers = 4
 
 /** `laid` is the campaign's: the same room with another road through it (src/campaign/layouts.ts). */
-export const gardenRace = (laid?: Laid) => trackRace(laid?.track ?? garden.track, ({ world, course }) => {
-  const hazards = gardenHazards(garden.hazards, world, course, garden.edges)
+/** With a seed, as the campaign gives, the mole comes up in the same places each time the seed is the same; without one nobody can tell. */
+export const gardenRace = (laid?: Laid, seed?: number) => trackRace(laid?.track ?? garden.track, ({ world, course }) => {
+  let r = (seed ?? 0) >>> 0
+  const random = seed === undefined ? Math.random : () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
+  const hazards = gardenHazards(garden.hazards, world, course, garden.edges, random)
   let left = 0
   return {
     step(cars, busy) {
