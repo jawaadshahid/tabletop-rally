@@ -15,7 +15,7 @@ export const racerRules = {
   tow: { near: 45, line: .28, gain: .15 },
   /** Domino: how far ahead at the start and means to stay until so much of the road is done, and by its end; how fast against the car, how much
    *  it waits or hurries by the metre, and the most of that. */
-  domino: { ahead: 75, until: .5, end: -60, pace: .97, waits: .0022, most: .085, across: .9 },
+  domino: { ahead: 75, until: .5, end: -60, pace: .98, waits: .0022, most: .085, across: .9 },
   /** Its rows: m between, tiles across, and how many are missing. */
   rows: { every: 260, first: 300, tiles: 11, gap: 5, /** m the car must be behind, to have time to see it. */ behind: 48 },
   traffic: { every: 145, pace: [.42, .56] },

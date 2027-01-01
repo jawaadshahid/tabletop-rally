@@ -18,14 +18,14 @@ export const hockeyRules = {
   /** The puck: units/s it can go, how much of its speed it keeps off a side, and loses each second. */
   fastest: 1000, bounce: .92, slows: .06,
   /** Domino: units/s, units/s², how far off its aim is, and how long it stands still after a goal. */
-  domino: { speed: 160, quick: 900, aim: 50, waits: .8, spring: 1.5 },
+  domino: { speed: 168, quick: 900, aim: 50, waits: .8 },
   /** s that the puck may stay in one half. */
   keeps: 3.5,
   /** The car skids a little, as it does on the road, but the air helps it along: units/s forwards and back, what is added to the pull of its
    *  engine and to its reverse, in units/s², and how much it is helped round, in radians/s. */
   car: { speed: 340, back: 270, pull: 350, reverse: 1100, spin: 3.6 },
-  /** How hard it hits, and how much a hit that goes forwards is helped. */
-  spring: 1.8, help: { least: 520, bend: .85 },
+  /** How fast the puck leaves a car, Domino's as well, against how fast the two met, and how far a hit that goes forwards is bent towards the goal. */
+  spring: 1.7, bend: .85,
   /** Stars: one for winning, one for both of the games on the television, and one for letting in no more than this. */
   lets: 2,
 }
@@ -114,10 +114,10 @@ export function hockeyAfter(table: Table, first: ReturnType<typeof arcade>): Rul
     if (over) turn('over'); else serve(ours ? 1 : -1)
   }
 
-  /** A car is a clumsy thing to aim with: a hit that goes forwards is quick enough, and bends towards the goal. */
+  /** A car is a clumsy thing to aim with: a hit that goes forwards bends towards the goal. How fast it goes is the driver's own doing. */
   function help() {
     if (puck.vx < 30) return
-    const { least, bend } = hockeyRules.help, way = Math.atan2(puck.vy, puck.vx), goal = Math.atan2(-puck.y, rink.long - puck.x), to = way + (goal - way) * bend, fast = Math.max(least, Math.hypot(puck.vx, puck.vy))
+    const way = Math.atan2(puck.vy, puck.vx), goal = Math.atan2(-puck.y, rink.long - puck.x), to = way + (goal - way) * hockeyRules.bend, fast = Math.hypot(puck.vx, puck.vy)
     puck.vx = Math.cos(to) * fast
     puck.vy = Math.sin(to) * fast
   }
@@ -200,7 +200,7 @@ export function hockeyAfter(table: Table, first: ReturnType<typeof arcade>): Rul
         playDomino()
         const knock = strike(puck, player(), hockeyRules.spring)
         if (knock > 25) { table.moment(knock > 130 ? 'puckHard' : 'puck'); help() }
-        if (strike(puck, foe, domino.spring) > 25) { table.moment('puck'); aim = (next() - .5) * 2 * domino.aim }
+        if (strike(puck, foe, hockeyRules.spring) > 25) { table.moment('puck'); aim = (next() - .5) * 2 * domino.aim }
         slide()
         if (!left && mine !== theirs && (stage as string) === 'play') turn('over')
       } else hold()
