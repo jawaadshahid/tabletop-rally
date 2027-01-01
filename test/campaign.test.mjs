@@ -904,6 +904,12 @@ test('the finale: turning back for Ace or driving on is up to the driver. Both g
   for (const pace of [.8, .7]) assert.deepEqual([lastPart({ pace }).ending, lastPart({ pace, onward: true }).ending], [undefined, 'left'])
 })
 
+test('the Garden runs the same way twice on one seed: its mole comes up where the seed says', () => {
+  const run = seed => { const game = campaignEvent('garden', 'boss', { seed }), drive = campaignPilot(game, {}), at = []; for (let k = 0; k < 120 * 40; k++) { game.step(drive()); if (k % 120 === 0) at.push(game.me.car.x, game.me.car.y) } return at }
+  assert.deepEqual(run(3), run(3))
+  assert.notDeepEqual(run(3), run(4))
+})
+
 test('the finale: there is time to think again either way, and to do nothing is to leave him', () => {
   // On for three seconds, and then back.
   let past = 0

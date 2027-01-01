@@ -136,7 +136,7 @@ const direct = {
 }
 /** Every other room is the race that its server runs, but for the Bathroom, whose rules ask about its water, and the Study with its cat on the loose. */
 const hosted: Record<Exclude<BuiltRoom, DirectRoom>, (seed: number) => ReturnType<typeof trackRace>> = {
-  bathroom: bathroomRace, desk: officeRace, games: gamesRace, living: livingRace, kitchen: () => kitchenRace(), garage: garageRace, garden: () => gardenRace(), supermarket: supermarketRace, beach: beachRace,
+  bathroom: bathroomRace, desk: officeRace, games: gamesRace, living: livingRace, kitchen: () => kitchenRace(), garage: garageRace, garden: seed => gardenRace(undefined, seed), supermarket: supermarketRace, beach: beachRace,
 }
 /** The Garage without the robot vacuum on its round: it is after the player, or has been put away for the gym circuit. */
 const robotless = { ...shed, gym: shed.gym && { ...shed.gym, robot: { ...shed.gym.robot, height: -1 } } }
@@ -204,7 +204,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
           } }
         } }
     }, sample => study.edges[sample])
-    : routed && room === 'kitchen' ? kitchenRace(routed) : routed && room === 'garden' ? gardenRace(routed) : routed && room === 'supermarket' ? supermarketRace(seed, routed) : routed && room === 'beach' ? beachRace(seed, routed)
+    : routed && room === 'kitchen' ? kitchenRace(routed) : routed && room === 'garden' ? gardenRace(routed, seed) : routed && room === 'supermarket' ? supermarketRace(seed, routed) : routed && room === 'beach' ? beachRace(seed, routed)
     : room === 'garage' && routed && !boss ? trackRace({ ...routed.track, gym: robotless.gym }, () => ({
       // Knocked off the boards of the gym circuit, a car is put back on them (on-boards.ts).
       step() {}, clear: () => true, moving: true, state: () => ({}), driver: session => onBoards(session, circuit.beam.bells.map(([x, y]) => ({ x, y, z: circuit.beam.high }))),
