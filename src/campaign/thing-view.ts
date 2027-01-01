@@ -6,6 +6,7 @@ import type { Mark, Thing, ThingKind } from './rules.ts'
 import { lostNine } from './lost-nine.ts'
 import { roadView, timbers } from './road-view.ts'
 import { realMower } from './real-mower.ts'
+import { puddle } from '../bathroom/puddle.ts'
 
 type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'hoop' | 'disc'
 /** `size` and `at` are in units: along, up and across. */
@@ -170,10 +171,21 @@ export function thingView(app: AppBase, metres: number, room = '') {
   let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked = false, mowing = false, nine: Awaited<ReturnType<typeof lostNine>> | undefined, called = false, found = false
   const deg = 180 / Math.PI
   const drawRoad = roadView(app, metres)
+  // Water an event has spilt, drawn as the Bathroom draws its own puddles: made once for each place, and shown while it is there.
+  const spilt = new Map<string, ReturnType<typeof puddle>>()
+  const spill = ({ x, y, z, heading, size }: Thing, seconds: number) => {
+    const key = x + ',' + y, [long, wide] = size!, cos = Math.cos(heading), sin = Math.sin(heading)
+    // An egg of an outline: a little fuller at one end, as water runs.
+    const made = spilt.get(key) ?? puddle(app, 2 + spilt.size, Array.from({ length: 28 }, (_, i) => { const a = i / 28 * Math.PI * 2, along = Math.cos(a) * long / 2, across = Math.sin(a) * wide / 2 * (1 + .16 * Math.cos(a) + .07 * Math.sin(3 * a)); return [x + cos * along - sin * across, y + sin * along + cos * across] as const }), z, metres, [.35, 1, .3], [])
+    spilt.set(key, made)
+    made.node.enabled = true
+    made.set(seconds, [])
+  }
   return (things: readonly Thing[], marks: readonly Mark[], seconds: number) => {
     used.clear()
     mowing = found = false
     drawRoad(things.find(thing => thing.kind === 'road')?.road)
+    for (const made of spilt.values()) made.node.enabled = false
     for (const { kind, x, y, z, heading, tilt = 0, size } of things) {
       if (kind === 'mower') {
         if (!asked) { asked = true; void realMower(app, metres).then(made => { mower = made }) }
@@ -187,6 +199,7 @@ export function thingView(app: AppBase, metres: number, room = '') {
         found = true
         continue
       }
+      if (kind === 'spill') { spill({ kind, x, y, z, heading, size }, seconds); continue }
       if (!models[kind]) continue
       // A board is wood: planks side by side if a car drives the length of it, one plank if it lies across the way. A post is plain.
       const node = take(kind === 'plank' && size ? size[0] > size[1] * 2.5 ? 'plank:long' : size[2] > size[0] ? kind : 'plank:cross' : kind)

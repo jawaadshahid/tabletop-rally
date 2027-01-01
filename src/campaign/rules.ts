@@ -50,7 +50,7 @@ export type Mark = Spot & { /** How it lies where the road climbs, in radians, a
 export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'clod' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
   | 'note0' | 'note1' | 'note2' | 'note3' | 'note4' | 'landing' | 'landingOn' | 'string'
   /** A room laid out again for one event (layouts.ts): what its road is made of, and its fences. */
-  | 'paper' | 'print' | 'plank' | 'ruler' | 'pencil'
+  | 'paper' | 'print' | 'plank' | 'ruler' | 'pencil' | 'spill'
   /** On the paper as it runs into the shredder (paper-feed.ts): what is in the way, the stripes before the slot, and what is left of a car. */
   | 'stapler' | 'rubber' | 'hazard' | 'shred' | 'strip'
   /** The edge of a road that an event has laid for itself (layouts.ts), and the line it starts from. */
