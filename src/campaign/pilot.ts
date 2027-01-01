@@ -4,8 +4,8 @@ import { aiDriver } from '../../server/ai-driver.ts'
 import { onBed, rules } from './events.ts'
 import type { CampaignEvent } from './events.ts'
 
-/** `careless` never moves over. */
-export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false } = {}) {
+/** `careless` never moves over. `onward` is for the finale: it does not turn back for Ace. */
+export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false, onward = false } = {}) {
   const { boss, race, pickups, me, rule } = game, { course } = race, { n } = course, wrap = (value: number) => ((value % n) + n) % n
   const off = (sample: number) => {
     if (careless) return 0
@@ -25,7 +25,7 @@ export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false 
     caught = me.car.caught ? caught + 1 : 0
     if (caught > 84 && !careless) return { ...mind.drive(me), gas: true, brake: false, boost: true }
     // The Study's paper is driven against, not along (paper-feed.ts). Off it, as round the long way back, the car drives as on any road.
-    const own = !careless && (rule?.advice?.drive?.() ?? game.paper?.drive(pace))
+    const own = !careless && !onward && (rule?.advice?.drive?.() ?? game.paper?.drive(pace))
     if (own) return own
     const controls = mind.drive(me), most = careless ? Infinity : rule?.advice?.most?.() ?? Infinity
     if (Math.hypot(me.car.vx, me.car.vy) > most) Object.assign(controls, { gas: false, boost: false, brake: true })
