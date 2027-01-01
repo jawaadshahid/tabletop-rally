@@ -338,3 +338,49 @@ test('a car that comes off the boards of the circuit, by a kettlebell or otherwi
     if (off) assert.ok(me.sample < spot + 2, `${name}: put on from ${spot} to ${me.sample}`)
   }
 })
+
+/** Drives the vacuum's road as far as this point of it, and there knocks the car off: over the rail, or on to the floor beside it. With no side, it drives on. */
+function knockedOff(spot, side, thrown, pace = 1) {
+  const game = campaignEvent('garage', 'boss', { seed: 3 }), drive = campaignPilot(game, { pace }), { me } = game, { car } = me, { x, y, z, heading } = game.race.course.pose(spot), { n } = game.race.course
+  while (!(game.run.phase === 'running' && (me.sample - spot + n) % n < 8 && Math.abs(car.z - z) < 14)) game.step(drive())
+  const out = side * (thrown ? 40 : 95)
+  if (side) Object.assign(car, { x: x - Math.sin(heading) * out, y: y + Math.cos(heading) * out, heading, vx: 0, vy: 0, vz: 0, ...(thrown ? { z: z + 20, vx: -Math.sin(heading) * side * 260, vy: Math.cos(heading) * side * 260, vz: 60, phase: 'jump', peak: z + 20, airborneFor: 0 } : { z: 0, phase: 'surface' }) })
+  game.run.moments.length = 0
+  return { game, drive }
+}
+const gapBehind = ({ race, rule, me }) => { const { n, length } = race.course, at = rule.threat(); return ((me.sample - race.course.locate(at.x, at.y, at.z).sample + n * 1.5) % n - n / 2) * length / n }
+
+test('a car that comes off the boards of the vacuum’s road is back on them at once, and neither under the vacuum nor rid of it', () => {
+  const { points } = garageLayouts.boss(1).track
+  // Each of the boards over the ladders, one under whose low end a car can lie, and all the way along the bridge home.
+  for (const spot of [95, 105, 138, 363, 454, 847, 857, 865, 875, 885]) for (const side of [-1, 1]) for (const thrown of [false, true]) {
+    assert.ok(points[spot][2] > 5)
+    const { game, drive } = knockedOff(spot, side, thrown), { me } = game, { car } = me, name = `${points[spot]}, side ${side}, ${thrown ? 'thrown' : 'below'}`
+    // The same car, had it not been knocked off.
+    const never = knockedOff(spot)
+    let waited = 0, off = false
+    const on = () => { const [x, y, z] = points[Math.round(me.sample) % points.length]; return car.phase === 'surface' && Math.abs(car.z - z) < 12 && Math.hypot(car.x - x, car.y - y) < 80 && Math.abs(me.sample - spot) < 40 }
+    do { game.step(drive()); waited += 1 / 120; off ||= car.phase === 'surface' && !on() } while (waited < 5 && !(on() && (me.recovery || !off && waited > .6)))
+    assert.ok(waited < 2.5, `${name}: ${waited.toFixed(1)} s, at ${car.x.toFixed(0)}, ${car.y.toFixed(0)}, ${car.z.toFixed(0)}`)
+    // Back where it was, or a little before that, with the vacuum behind it. A car is 38 long, and the vacuum's nose is 22 before its front.
+    if (me.recovery) { assert.ok(me.sample < spot + 2, `${name}: put on from ${spot} to ${me.sample}`); assert.ok(gapBehind(game) > 70, `${name}: ${gapBehind(game).toFixed(0)} behind it`) }
+    // It can get away from there, and has not gained on the vacuum by it.
+    for (let k = 0; k < 4 * 120; k++) game.step(drive())
+    while (never.game.run.time < game.run.time) never.game.step(never.drive())
+    const bites = game.run.moments.filter(name => name === 'grab').length
+    assert.ok(bites <= 1, `${name}: ${bites} bites`)
+    if (!bites) assert.ok(gapBehind(game) < gapBehind(never.game) + 20, `${name}: ${gapBehind(game).toFixed(0)} behind it, and ${gapBehind(never.game).toFixed(0)} if it had stayed on`)
+  }
+  // Nobody shakes off a vacuum that is close behind by going over the side: it has them while they are down there.
+  const { game, drive } = knockedOff(865, 1, true, .7)
+  game.step(drive())
+  for (let k = 0; k < 3 * 120; k++) game.step(drive())
+  assert.equal(game.run.moments.filter(name => name === 'grab').length, 1)
+})
+
+test('a car may wait beside the vacuum’s road on the floor for as long as it likes, as at the washer’s pedal', () => {
+  const game = campaignEvent('garage', 'boss', { seed: 1 }), drive = campaignPilot(game), { car } = game.me, { trigger } = track.washer
+  while (Math.hypot(car.x - trigger.x, car.y - trigger.y) > 40) game.step(drive())
+  for (let k = 0; k < 8 * 120; k++) game.step({ left: false, right: false, gas: false, brake: false })
+  assert.equal(game.me.recovery, 0)
+})

@@ -543,14 +543,18 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
  *  there is to do it in, and need not be whole. `tuning` is how it chases (chase.ts). */
 function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { quick: number; soakings: number; laps: number; soaks: number; tuning: Partial<ChaseTuning> }): Rule {
   const { race } = table, me = race.driver(0), hunt = chaser(quick, { ease: table.ease, tuning }), { chase } = hunt, life = lives(table.ease, soaks), { jet, trigger } = shed.washer!, escaped = narrowEscapes(tuning.bite ?? chaseTuning.bite)
-  let wet = 0, last = -9, over = 0
+  let wet = 0, last = -9, over = 0, putBack = me.recovery
   return {
     step() {
       last += fixedStep
       if (wet >= soakings) { over += fixedStep; chase.stopped = true; return }
-      const caught = hunt.step(table.along(), me.car.phase === 'crashed')
+      // While a car that has come off the boards lies on the floor the vacuum comes on as ever, and can have it there. But it is not put back
+      // on them (on-boards.ts) under the vacuum's nose: then it gets the moment that a car gets after a crash, and no more than that.
+      const helpless = me.car.phase === 'crashed' || putBack !== me.recovery
+      if (putBack !== me.recovery) { putBack = me.recovery; chase.front = Math.min(chase.front, table.along() - 90) }
+      const caught = hunt.step(table.along(), helpless)
       if (caught) { life.lost++; sweep(table, 440); table.moment('grab') }
-      if (escaped(chase.gap, caught || me.car.phase === 'crashed', fixedStep)) closeCall(me.car, table.moment)
+      if (escaped(chase.gap, caught || helpless, fixedStep)) closeCall(me.car, table.moment)
       // The treadmill holds a car back, and would make a present of it.
       if (me.surface === 'treadmill') chase.front -= 170 * fixedStep
       const at = table.place(chase.front - 80)

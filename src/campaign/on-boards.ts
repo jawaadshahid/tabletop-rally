@@ -5,6 +5,7 @@ import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import type { garageSession } from '../garage/garage-physics.ts'
 import { officeUnstick } from '../office/unstick.ts'
+import { project } from '../route.ts'
 import { down } from './rules.ts'
 import type { Spot } from './rules.ts'
 
@@ -14,12 +15,15 @@ const off = { below: 12, wide: 74, fallen: .5, beside: 1.5, strayed: 4 }
 /** How many points of the road it is followed over at once, how many from it the boards may begin, and how near to a place in `clear` no car is put. */
 const window = 16, foot = 6, room = 90
 
-/** `clear` are places on the road where something swings that would only knock the car off again. */
-export function onBoards(session: ReturnType<typeof garageSession>, clear: readonly Spot[] = []) {
+/** `clear` are places on the road where something swings that would only knock the car off again. `chased` is for the Garage's boss, where
+ *  something comes after the car. There it is helped only at the boards: on the floor away from them it may wait beside the road, by the
+ *  washer's pedal. And it is helped sooner where it lies against the foot of them, since it has no time to find its own way out. */
+export function onBoards(session: ReturnType<typeof garageSession>, { clear = [], chased = false }: { clear?: readonly Spot[]; chased?: boolean } = {}) {
   const { state, course } = session, { car } = state, { n, points } = course
   /** The last point of the road that the car was on. Unlike the race's own it does not go over to another stretch of it underneath. */
   let last = state.sample, under = 0, away = 0, seen = state.recoveries
   const height = (sample: number) => points[((Math.round(sample) % n) + n) % n].z
+  const boards = () => Math.max(height(last - foot), height(last + foot)) > off.below
   const on = (spot: ReturnType<typeof course.locate>) => Math.abs(spot.dz) < off.below && spot.score - 2.5 * Math.abs(spot.dz) < off.wide
   function back() {
     let to = Math.round(last)
@@ -37,11 +41,14 @@ export function onBoards(session: ReturnType<typeof garageSession>, clear: reado
       const any = course.locate(car.x, car.y, car.z), far = Math.abs(any.sample - last)
       if (Math.min(far, n - far) < n / 4) spot = any
     }
-    if (on(spot)) { last = spot.sample; under = away = 0 } else {
+    // Against the side of the boards, or under their low end, it can be as near to the road at the foot of them: but what is nearest is over it.
+    const centre = Math.floor(last) + n, beside = chased && height(project(points, car.x, car.y, centre - window, centre + window).sample) > car.z + off.below
+    if (on(spot) && !beside) { last = spot.sample; under = away = 0 } else {
       away += fixedStep
       under = car.z < height(last) - off.below ? under + fixedStep : 0
-      if (under > off.fallen || away > (Math.max(height(last - foot), height(last + foot)) > off.below ? off.beside : off.strayed)) return back()
+      if (under > off.fallen || away > (boards() ? off.beside : chased ? Infinity : off.strayed)) return back()
     }
+    if (chased && !boards()) return
     // Keeping its place on the treadmill it is getting nowhere, and is not stuck.
     if (state.surface !== 'treadmill') unstick.step(controls)
   } }
