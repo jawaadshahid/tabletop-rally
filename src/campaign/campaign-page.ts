@@ -2,6 +2,7 @@
 // (opening-page.ts), then the house map, the comic as sketches, and a race, a task and a boss in every room. Stars are
 // kept on this device and open the next door. No menu leads here.
 // ?room= and a track's ID opens on that room's card, and ?all=1 opens every door, and ?event=race, task or boss with it goes straight to one. ?demo=1 has the game drive it and ?demo=careless has it driven without looking.
+// ?tv=invaders or racer goes straight to that one of the games on the Games Room's television.
 // With ?demo, ?skip=60 starts a minute in. ?fps=1 shows how many pictures a second this device draws, and ?fresh=1 forgets the stars on this device first.
 import { ballPaint } from './pool-boss.ts'
 import '../style.css'
@@ -16,7 +17,7 @@ import beachPicture from '../assets/brand/room-beach.webp'
 import supermarketPicture from '../assets/brand/supermarket.webp'
 import gardenPicture from '../assets/garden/garden-card.webp'
 import { captions } from './captions.ts'
-import { countdownAudio, driveAudio, enableAudio, setMap, setMix, setScene, stopDriving } from '../audio.ts'
+import { countdownAudio, driveAudio, enableAudio, hazardVoices, setMap, setMix, setScene, stopDriving } from '../audio.ts'
 import { fixedStep } from '../driving.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
@@ -32,13 +33,19 @@ import { bedroomHazards } from '../bedroom/hazards.ts'
 import { nursery, shownAs } from '../nursery/nursery-course.ts'
 import { bubbleMachine } from './layouts/nursery.ts'
 import { officeFollower } from '../office/office-camera.ts'
+import { asSeen } from './square-view.ts'
+import { straightTo } from './arcade/arcade.ts'
+import { invaders } from './arcade/invaders.ts'
+import { paintScreen } from './arcade/paint.ts'
+import { racer } from './arcade/racer.ts'
+import { picture as television } from './arcade/screen.ts'
 import { mix } from '../profile.ts'
 import type { CourseId } from '../route.ts'
 import { cutOff, nowPlaying, pauseSheet, pictureCare } from './care.ts'
 import { bossFaced, eventIds, helped, helpAfter, hourNow, keepProgress, lostTitle, nothingYet, openRooms, record, rooms, savedProgress, starsIn, starsToOpen, ticketsFound, tripOpen, trips } from './house.ts'
 import type { EventId, Room } from './house.ts'
 import { campaignEvent, collecting, rules } from './events.ts'
-import type { BuiltRoom, CampaignEvent } from './events.ts'
+import type { BuiltRoom, CampaignEvent, Result } from './events.ts'
 import { crew } from './more-strips.ts'
 import { leaning, roomView, showBubbleMachine, showRaceRoad } from './room-view.ts'
 import type { HostedRoom } from './room-view.ts'
@@ -91,7 +98,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   games: {
     race: { name: 'Your move', what: raceWords('games'), tip: 'Beat Domino. Ace is quicker still.' },
-    task: { name: 'House clearance', what: 'Knock down the 12 little houses and hotels in 40 seconds. You need five. Then Domino traps you on the air hockey table, and the only way off is to win: first to three goals, or ahead when the clock runs out.', tip: 'Flatten the houses!' },
+    task: { name: 'Game on', what: 'Domino is on the console. Play Invaders and Racer on the television, in either order. Each is worth a goal to whoever wins it. Then settle it at air hockey: first to three goals, or ahead when the clock runs out.', tip: 'Pick a game!' },
     boss: { name: 'Snookered', what: 'You’re stuck on the pool table and the cue ball is after you. After the break, the faint line shows where the shot will go: line it up with a ball and a pocket, then dodge when it turns red. Pot all six, the black last. The black down early loses, and three hits and it’s over.', tip: 'Lead the shot, then dodge!' },
   },
   living: {
@@ -329,18 +336,21 @@ shell.append(photoSoFar, noiseBar)
 /** For a scene in the middle of an event: on to the driving. */
 const skipper = document.createElement('button')
 Object.assign(skipper, { type: 'button', id: 'scene-skip', textContent: 'Skip', hidden: true })
-skipper.addEventListener('click', () => { playing?.tot?.skip(); release() })
+skipper.addEventListener('click', () => { playing?.tot?.skip(); playing?.rule?.skipIntro?.(); release() })
 shell.append(skipper)
 
 /** A soft blip for something collected, a low one for a grab. The rest of the sound is the game's own. */
 let ears: AudioContext | undefined
-function blip(from: number, to: number, seconds: number) {
+/** Something knocked, right by the car: `pace` is how high. */
+const voices = hazardVoices(), close0 = { x: 0, y: 0 }
+function rap(material: Parameters<typeof voices.knock>[4], loud: number, pace: number) { voices.knock('rap', false, close0, close0, material, 0); voices.knock('rap', true, close0, close0, material, loud, pace) }
+function blip(from: number, to: number, seconds: number, loud = 1) {
   if (!mix.effects) return
   ears ??= new AudioContext()
   const tone = ears.createOscillator(), level = ears.createGain(), now = ears.currentTime
   tone.frequency.setValueAtTime(from, now)
   tone.frequency.exponentialRampToValueAtTime(to, now + seconds)
-  level.gain.setValueAtTime(.16 * mix.effects / 100, now)
+  level.gain.setValueAtTime(.16 * loud * mix.effects / 100, now)
   level.gain.exponentialRampToValueAtTime(.001, now + seconds)
   tone.connect(level).connect(ears.destination)
   tone.start(now)
@@ -453,7 +463,7 @@ function begin(event: EventId) {
   play(event)
 }
 /** `again` is for somebody who is straight back in after a try at it: the countdown is shorter. */
-async function play(event: EventId, again = false) {
+async function play(event: EventId, again = false, from?: Result['from']) {
   stop()
   const room = here!, words = events[room][event], others = rivalCars(room === 'garden' && event === 'boss')
   show('<div class="column result"><h2>' + words.name + '</h2><p class="soft">Getting the ' + placed(room).name + ' ready…</p></div>')
@@ -463,7 +473,7 @@ async function play(event: EventId, again = false) {
   try { ready = await stage(); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
   const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
-  const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again }), { run, me } = game
+  const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again, from }), { run, me } = game
   // The last event's count and rail go with it.
   for (const old of document.querySelectorAll('.tally, .pot-rail')) old.remove()
   const collect = event === 'task' ? collecting(room) : undefined, tally = collect && tallyBar(find('#lap-number').parentElement!, collect.count, collect.stars), note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
@@ -499,9 +509,9 @@ async function play(event: EventId, again = false) {
   const shopping = room === 'supermarket' && event === 'task'
   photoSoFar.hidden = !torn && !shopping
   let shownPieces = 'none yet'
-  let glance = 0, glanced = { x: 0, y: 0, z: 0 }, shake = 0, wider = 0
+  let turned: number | undefined, watching = false, glance = 0, glanced = { x: 0, y: 0, z: 0 }, shake = 0, wider = 0
   const lean = leaning(), follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
-  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = 5, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
+  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = game.rule?.opens ? 0 : 5, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
   const nextRow = (at: number) => ['1st', '2nd', '3rd', '4th'][at - 1]
   function frame(now: number) {
     looping = requestAnimationFrame(frame)
@@ -512,7 +522,8 @@ async function play(event: EventId, again = false) {
     if (showRate && (pictures++, now - since >= 1000)) { rate = Math.round(pictures * 1000 / (now - since)) + ' fps'; pictures = 0; since = now }
     let controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[actions.get(key)!] = true
-    hands.apply(controls, me.car)
+    // Over a game on the television the stick only goes left and right.
+    hands.apply(controls, asSeen(me.car, turned), watching)
     if (!menuOpen) carry += delta / 1000
     while (carry >= fixedStep && run.phase !== 'done') {
       // Only the last step's start is needed, to draw between it and its end.
@@ -536,7 +547,7 @@ async function play(event: EventId, again = false) {
       return { ...pose, x: from.x + (car.x - from.x) * part, y: from.y + (car.y - from.y) * part, z: from.z + (car.z - from.z) * part, heading: from.heading + turn * part }
     })
     // Whoever is not in the race, such as Ace behind Nine.
-    game.rule?.extras?.().forEach((spot, i) => { if (spot && poses[0]) poses[i] = { ...poses[0], ...spot, lift: 0, pitch: 0, roll: 0, phase: 'surface', wreck: undefined, ride: undefined } })
+    game.rule?.extras?.().forEach((spot, i) => { if (spot && poses[0]) poses[i] = { ...poses[0], lift: 0, pitch: 0, roll: 0, phase: 'surface', wreck: undefined, ride: undefined, ...spot } })
     drawThings([...game.laid(), ...game.rule?.things?.() ?? [], ...game.piece && !run.found ? [{ kind: 'ticket' as const, ...game.piece, heading: 0 }] : []], game.giant?.marks() ?? game.rule?.marks?.() ?? [], now / 1000)
     if (torn && shownPieces !== String(soFar())) photoSoFar.innerHTML = tornPhoto(lastSummerPhoto, soFar(), { name: 'so-far' })
     if (torn) shownPieces = String(soFar())
@@ -548,8 +559,15 @@ async function play(event: EventId, again = false) {
     drawWeights?.(game.rule?.weights?.())
     drawHoney?.(game.rule?.jars?.())
     drawPickups(game.pickups, now / 1000, run.alarm === 'ringing' && run.phase === 'running' ? bedroom.hazards.phone : undefined)
+    const seen = game.rule?.camera?.(innerHeight > innerWidth), set = seen && 'television' in seen.boundary ? seen.boundary.television : undefined
+    const still = seen && set ? { ...seen, boundary: { width: seen.boundary.width, height: seen.boundary.height, television: { near: set.near, from: set.from, ...television, paint: (pen: CanvasRenderingContext2D) => paintScreen(pen, set.shown, hex(savedCar().tint), () => ({ invaders: invaders(7), racer: racer(7) })) } } } : seen
+    turned = still && 'angle' in still.boundary ? still.boundary.angle : undefined
+    watching = !!set
+    // All of it is in the picture, and the map is of the room.
+    shell.classList.toggle('square-on', turned !== undefined || watching)
+    shell.classList.toggle('steer-only', watching && set!.shown.game?.kind !== 'racer')
     if (ready.hosted) {
-      ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.(), game.rule?.camera?.(), shake * Math.sin(now * .09))
+      ready.hosted.draw(game, poses, part, delta, me.recovery, game.rule?.threat?.(), still, shake * Math.sin(now * .09))
       shake *= Math.exp(-delta / 90)
     } else {
       follow(view, poses[0]!, delta, first || me.recovery !== recoveries)
@@ -571,11 +589,12 @@ async function play(event: EventId, again = false) {
     first = false
     recoveries = me.recovery
     care(took)
-    shell.classList.toggle('no-hands', !!(game.tot?.scene || game.giant?.scene))
-    skipper.hidden = !game.tot?.scene
+    shell.classList.toggle('no-hands', !!(game.tot?.scene || game.giant?.scene || game.rule?.intro?.()))
+    skipper.hidden = !game.tot?.scene && !game.rule?.intro?.()
     // The next thing to collect is on the map as well: it is often still out of the picture.
     showPlace([...cars.map(car => car ?? nowhere), game.next() ?? nowhere], 0)
-    driveAudio(world, game.tot?.scene ? { ...me.car, vx: 0, vy: 0 } : me.car, savedCar().engine, controls, delta, game.rivals.flatMap(({ slot }) => cars[slot] ? [{ slot, car: cars[slot], engine: others[slot - 1].engine }] : []),
+    const pace = game.rule?.speed?.()
+    driveAudio(world, game.tot?.scene ? { ...me.car, vx: 0, vy: 0 } : pace === undefined ? me.car : { ...me.car, vx: pace * Math.cos(me.car.heading), vy: pace * Math.sin(me.car.heading) }, savedCar().engine, controls, delta, game.rivals.flatMap(({ slot }) => cars[slot] ? [{ slot, car: cars[slot], engine: others[slot - 1].engine }] : []),
       heard.flatMap(([slot, material, speed]) => cars[slot] ? [{ material, speed, x: cars[slot].x, y: cars[slot].y }] : []))
 
     for (const moment of run.moments.splice(0)) {
@@ -587,6 +606,9 @@ async function play(event: EventId, again = false) {
         if (!calm) shake = Math.max(shake, 7)
       }
       if (moment === 'good') { blip(520, 1040, .16); blip(780, 1560, .22) }
+      // The games on the television: the lights, and a row of dominoes that climbs as it goes.
+      if (moment === 'shot') blip(1500, 700, .05, .3)
+      if (moment.startsWith('chain')) { const n = +moment.slice(5); rap('plastic', .55, 1 + n * .07); blip(330 * 2 ** (n / 6), 330 * 2 ** (n / 6), .09, .7) }
       if (moment === 'warn') blip(880, 880, .1)
       // A near miss, and the boost it gives. Nothing that is being said is talked over, but by the first one of a visit.
       if (moment === 'close') {
@@ -599,6 +621,12 @@ async function play(event: EventId, again = false) {
       if (moment === 'dud') blip(110, 82, .16)
       if (moment.includes(':')) { const [by, pitch] = moment.split(':'); playNote(by as keyof typeof instruments, +pitch) }
       if (moment === 'yawn') blip(620, 190, .9)
+      // The air hockey: a clack off a car, a tick off a side, and a horn or a groan for a goal.
+      if (moment === 'puck') rap('plastic', .6, 1.15)
+      if (moment === 'puckHard') { rap('plastic', 1, .85); blip(240, 90, .09) }
+      if (moment === 'puckRail') rap('wood', .45, 1.5)
+      if (moment === 'goalOurs') { rap('wood', .9, .7); [523, 659, 784, 1047].forEach((tone, i) => setTimeout(() => blip(tone, tone, i === 3 ? .45 : .16), 90 + i * 95)) }
+      if (moment === 'goalTheirs') { rap('wood', .9, .6); [330, 262, 196].forEach((tone, i) => setTimeout(() => blip(tone, tone * .94, .26), 90 + i * 150)) }
       if (moment === 'bang') blip(190, 60, .16)
       if (moment === 'smash') { smash(); if (!calm) shake = Math.max(shake, 10) }
       if (moment === 'ticket') {
@@ -635,8 +663,8 @@ async function play(event: EventId, again = false) {
     write(find('#lap-time'), clock(game.rule?.clock?.() ?? (collect && !game.paper ? run.clock : run.time)))
     write(find('#best-lap'), rate)
     const skipped = me.route.told.missed
-    write(status, run.phase === 'countdown' ? String(Math.ceil(run.left)) + ' · ' + words.tip : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : toldFor > 0 ? told : '')
-    status.classList.toggle('counting', run.phase === 'countdown')
+    write(status, run.phase === 'countdown' && run.left > 0 ? String(Math.ceil(run.left)) + ' · ' + (from ? 'Win the table!' : words.tip) : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : toldFor > 0 ? told : '')
+    status.classList.toggle('counting', run.phase === 'countdown' && run.left > 0)
     // A breath to see how it ended, then the result.
     if (run.phase === 'done' && (ended += delta) > 900) results(event, run.result!, torn ? soFar() : undefined, game.done(), run.close)
   }
@@ -646,7 +674,7 @@ async function play(event: EventId, again = false) {
 /** How far each event has been got through in this visit, 0 to 1, for whoever loses it again. */
 const furthest = new Map<string, number>()
 /** `got` is how much of it was done, 0 to 1, where that can be said, and `close` how many near misses there were. */
-function results(event: EventId, { stars: won, line }: { stars: number; line: string }, found?: number[], got?: number, close = 0) {
+function results(event: EventId, { stars: won, line, from }: Result, found?: number[], got?: number, close = 0) {
   cancelAnimationFrame(looping)
   stopDriving()
   release()
@@ -670,7 +698,7 @@ function results(event: EventId, { stars: won, line }: { stars: number; line: st
   show(`<div class="column result"><h2>${won ? events[room][event].name : lostTitle(far)}</h2>${stars(won)}${found ? tornPhoto(lastSummerPhoto, found) : ''}<p>${line}</p>${way}${wayWords || shaves ? `<p class="soft">${[wayWords, shaves].filter(Boolean).join(' ')}</p>` : ''}${best > won && won ? `<p class="soft">Your best here is ${best} stars.</p>` : ''}
     ${opened ? `<p><b>A door has opened: the ${door.name}.</b></p>` : ''}${bag ? '<p>There’s an open shopping bag by the door, too. The Supermarket is on the map.</p>' : ''}${!won && helped(progress, room, event) && event === 'boss' ? `<p class="soft">From now on ${easier[room]}, for two stars at most.</p>` : ''}
     <button type="button" class="go" id="on">${onward}</button><div class="row">${won || opened ? '<button type="button" class="plain" id="again">Again</button>' : ''}<button type="button" class="plain" id="card">${own.name}</button></div></div>`, true)
-  const go = () => firstBoss ? comic(ending, () => room === 'garden' ? comic('ending', () => comic('loft', house)) : house()) : opened ? house() : !won ? play(event, true) : following ? begin(following) : house()
+  const go = () => firstBoss ? comic(ending, () => room === 'garden' ? comic('ending', () => comic('loft', house)) : house()) : opened ? house() : !won ? play(event, true, from) : following ? begin(following) : house()
   on('#on', () => found && won ? comic('desk/task', go, true) : go())
   on('#again', () => play(event, true))
   on('#card', card)
@@ -720,6 +748,8 @@ addEventListener('graphicslost', () => {
 })
 
 enableAudio(mix)
+const wanted = asked.get('tv')
+if (wanted === 'invaders' || wanted === 'racer') straightTo.pick = wanted
 const straight = asked.get('event') as EventId | null, first = asked.get('room')
 const cut = cutOff()
 if (cut) interrupted(cut)

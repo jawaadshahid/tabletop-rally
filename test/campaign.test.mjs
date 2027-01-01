@@ -20,6 +20,11 @@ import { onPaper, paper, paperLength, paperTurn } from '../src/campaign/paper-fe
 import { furGap } from '../src/office/cat.ts'
 import { tune } from '../src/campaign/car-band.ts'
 import { rink } from '../src/campaign/hockey.ts'
+import { invaderRules, invaders, waves } from '../src/campaign/arcade/invaders.ts'
+import { racer, racerRules } from '../src/campaign/arcade/racer.ts'
+import { field, middle } from '../src/campaign/arcade/screen.ts'
+import { asSeen, squareView } from '../src/campaign/square-view.ts'
+import { aimHeading } from '../src/drive-stick.ts'
 import { cloth, poolRules } from '../src/campaign/pool-boss.ts'
 import { missing, pieces } from '../src/campaign/torn-photo.ts'
 import { captions } from '../src/campaign/captions.ts'
@@ -298,7 +303,9 @@ test('every other task and boss: a driver who knows its rules gets through, and 
   const won = (room, event, driver = {}) => play(room, event, driver).stars
   for (const name of ['bathroom/task', 'bathroom/boss', 'desk/boss', 'games/task', 'games/boss', 'living/task', 'living/boss', 'kitchen/task', 'garage/task', 'garage/boss', 'garden/task', 'garden/boss', 'supermarket/boss', 'beach/boss']) {
     const [room, event] = name.split('/')
-    assert.ok(won(room, event) >= 1, name)
+    // The Games Room's is two matches against somebody, and either can be lost: three tries at it.
+    if (name === 'games/task') assert.ok([3, 4, 5].some(seed => play(room, event, {}, { seed }).stars >= 1), name)
+    else assert.ok(won(room, event) >= 1, name)
   }
   for (const name of ['bathroom/task', 'desk/boss', 'games/task', 'games/boss', 'living/task', 'living/boss', 'kitchen/boss', 'garage/task', 'garden/boss']) {
     const [room, event] = name.split('/')
@@ -462,23 +469,106 @@ test('the Study’s task and boss are on roads of their own, laid over the room,
   }
 })
 
-test('air hockey: first the houses, then a match that always ends, with the car and the puck on the table', () => {
+const playArcade = (game, drive = () => game.pilot()) => {
+  for (let k = 0; k < 240 * 120 && !game.over; k++) { const { steer, gas, brake } = drive(); game.step(steer, !!gas, !!brake); game.events.length = 0 }
+  return game
+}
+test('Domino invaders: the end tile takes its whole row, a double stops it, and one in the middle falls away from the side it was hit on', () => {
+  const start = wave => { const game = invaders(1); while (game.wave < wave) playArcade(game, () => { if (game.wave === wave) game.over = 'test'; return game.pilot() }); game.over = undefined; return game }
+  const left = game => game.tiles.filter(({ gone, waits }) => gone === undefined && waits === undefined)
+  /** One shot, just under this tile. */
+  const shoot = (game, tile, side = 0) => { const { x, y } = game.tileAt(tile); game.drops = []; game.shots = [{ x: x + side, y: y + 18 }]; const before = left(game).length; for (let k = 0; k < 130; k++) { game.shots.length = Math.min(game.shots.length, k < 6 ? 1 : 0); game.drops = []; game.step(0) } return before - left(game).length }
+  const first = invaders(1), row = first.tiles.filter(tile => tile.row === 2)
+  assert.equal(row.length, waves[0][2].length)
+  assert.equal(shoot(first, row[0]), row.length, 'the end one')
+  const again = invaders(1), middleOne = again.tiles.find(({ row, col }) => row === 2 && col === 4)
+  assert.equal(shoot(again, middleOne, -5), 6, 'hit on its left, it falls to the right')
+  const second = start(2), line = second.tiles.filter(({ row }) => row === 0)
+  assert.equal(shoot(second, line[0]), line.findIndex(({ double }) => double), 'up to the double')
+})
+test('Domino invaders: it always ends, the car stays on the screen, and somebody who plays wins more often than not', () => {
   let won = 0
-  for (let seed = 1; seed < 9; seed++) for (const plays of [true, false]) {
-    const game = campaignEvent('games', 'task', { seed }), drive = campaignPilot(game)
-    let met = false
-    for (let k = 0; k < 260 * 120 && game.run.phase !== 'done'; k++) {
-      const { puck } = game.run.state
-      game.step(plays || !puck ? drive() : idle)
+  for (let seed = 1; seed < 9; seed++) {
+    const game = invaders(seed)
+    playArcade(game, () => { assert.ok(Math.abs(game.x - middle) <= field); return game.pilot(.2) })
+    assert.ok(game.over, 'seed ' + seed)
+    won += Number(game.over === 'won')
+    assert.equal(playArcade(invaders(seed), () => ({ steer: 0 })).over, 'lost', 'nobody at the wheel')
+  }
+  assert.ok(won >= 5, won + ' of 8 won')
+  assert.ok(invaderRules.lives > 1)
+})
+test('the television’s racer: every row of dominoes has a way through, driving well wins, and holding the gas without steering loses', () => {
+  let won = 0
+  for (let seed = 1; seed < 9; seed++) {
+    const game = playArcade(racer(seed)), { tiles, gap } = racerRules.rows
+    assert.ok(game.over, 'seed ' + seed)
+    won += Number(game.over === 'won')
+    for (const row of game.rows) assert.ok(row.gap >= 0 && row.gap + gap <= tiles)
+    assert.equal(playArcade(racer(seed), () => ({ steer: 0, gas: true })).over, 'lost')
+  }
+  assert.ok(won >= 5, won + ' of 8 won')
+  // Both of the pilot's hands off the pedals, and it never leaves the line.
+  assert.equal(playArcade(racer(3), () => ({ steer: 0 })).z, 0)
+})
+
+test('the Games Room task: an opening, both games on the television whichever is picked, each worth a goal on the table, and only the table again after losing there', () => {
+  let won = 0, lost = 0
+  const picked = new Set()
+  for (let seed = 1; seed < 9; seed++) {
+    const game = campaignEvent('games', 'task', { seed }), drive = campaignPilot(game), played = [], { rule, run } = game
+    assert.equal(run.left, 0, 'no countdown before the opening')
+    assert.ok(rule.intro())
+    let brought, filmed = 0
+    for (let k = 0; k < 400 * 120 && run.phase !== 'done'; k++) {
+      const { puck } = run.state, shown = rule.camera(true).boundary.television?.shown
+      game.step(drive())
+      if (rule.intro()) { filmed++; assert.ok(!shown.game, 'nothing to play yet') }
+      if (shown?.game && played.at(-1) !== shown.game) played.push(shown.game)
       if (!puck) continue
-      met = true
+      // The score of the two games is the score that the table starts at.
+      if (!brought) { brought = { mine: played.filter(({ over }) => over === 'won').length, theirs: played.filter(({ over }) => over === 'lost').length }; assert.equal(rule.hud(), `You ${brought.mine} · Domino ${brought.theirs}`) }
       assert.ok(Math.abs(puck[0] - rink.x) < rink.long + 60 && Math.abs(puck[1] - rink.y) < rink.wide + 1, puck.join())
     }
-    assert.deepEqual([game.run.phase, met], ['done', true], 'seed ' + seed)
-    if (!plays) assert.equal(game.run.result.stars, 0, 'nobody at the wheel, seed ' + seed)
-    else won += Number(game.run.result.stars > 0)
+    assert.equal(run.phase, 'done', 'seed ' + seed)
+    assert.ok(filmed > 3 * 120 && filmed < 6 * 120, 'the opening is a few seconds')
+    assert.deepEqual(played.map(({ kind }) => kind).sort(), ['invaders', 'racer'], 'both, once each')
+    picked.add(played[0].kind)
+    assert.equal(brought.mine + brought.theirs, 2)
+    const { stars, from } = run.result
+    if (stars) { won++; assert.equal(from, undefined); continue }
+    lost++
+    assert.deepEqual(from, brought)
   }
-  assert.ok(won >= 4, won + ' of 8 won')
+  assert.equal(picked.size, 2)
+  assert.ok(won >= 3, won + ' of 8 won')
+  // Nobody at the wheel: both games start all the same, and are lost, and so is the table.
+  const parked = campaignEvent('games', 'task', { seed: 1 })
+  for (let k = 0; k < 400 * 120 && parked.run.phase !== 'done'; k++) parked.step(idle)
+  assert.deepEqual([parked.run.phase, parked.run.result?.stars, parked.run.result?.from], ['done', 0, { mine: 0, theirs: 2 }])
+  // Straight back in: on the table, at that score, after a countdown.
+  const back = campaignEvent('games', 'task', { seed: 2, again: true, from: parked.run.result.from })
+  assert.ok(back.run.left > 0 && !back.rule.intro())
+  assert.equal(back.rule.hud(), 'You 0 · Domino 2')
+  assert.equal(back.rule.camera(true).boundary.television, undefined)
+  // Any other way back in goes to the games, without the opening. And the opening can be skipped.
+  assert.ok(!campaignEvent('games', 'task', { again: true }).rule.intro())
+  const hurried = campaignEvent('games', 'task')
+  hurried.step(idle)
+  hurried.rule.skipIntro()
+  assert.ok(!hurried.rule.intro())
+})
+
+test('a table seen square on: up the screen is towards the far end when held upright and to the right when held sideways, for the stick as well', () => {
+  const table = { x: 0, y: 0, z: 0, long: 300, wide: 190 }, off = angle => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)))
+  for (const [upright, push] of [[true, [0, -1]], [false, [1, 0]]]) {
+    const { boundary } = squareView(table, upright)
+    // The car already points at the far end, so the push that points there on screen asks for no turn at all.
+    assert.ok(off(aimHeading(...push) - asSeen({ heading: 0, vx: 0, vy: 0 }, boundary.angle).heading) < 1e-6, 'upright: ' + upright)
+    assert.ok(upright ? boundary.width > 380 && boundary.height > 600 : boundary.width > 600 && boundary.height > 380, 'all of it is in the picture')
+  }
+  const car = { heading: 1, vx: 3, vy: 4 }
+  assert.deepEqual(asSeen(car), car)
 })
 
 test('the pool table: a break off the rack, the line keeps its promises, the car cannot leave, and the black goes down last', () => {
@@ -678,7 +768,7 @@ test('the campaign steers as the game does: the stick, or the bar for whoever ch
   assert.match(read('../campaign.html'), /data-drive-stick/)
   const hands = read('../src/campaign/hands.ts')
   assert.match(hands, /savedSteering\(\)/)
-  for (const file of ['campaign-page', 'opening-page']) assert.match(read(`../src/campaign/${file}.ts`), /hands\.apply\(controls, me\.car/)
+  for (const file of ['campaign-page', 'opening-page']) assert.match(read(`../src/campaign/${file}.ts`), /hands\.apply\(controls, (asSeen\()?me\.car/)
 })
 
 test('every strip has a few panels that say what they show, and the drawings are whole', () => {

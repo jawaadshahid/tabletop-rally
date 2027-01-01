@@ -16,7 +16,7 @@ const seesAhead = 500
 /** The campaign's games of air hockey and pool: where the puck and the balls are, in place of the ones that run by themselves. */
 export type HockeyMatch = Pick<GamesClock, 'puck' | 'pool'>
 /** On the air a car hardly steers, which is no way to play a match. */
-const matchTrack = { ...games.track, surfaces: games.track.surfaces.map(surface => surface.kind === 'oil' ? { ...surface, grip: .8 } : surface) }
+const matchTrack = { ...games.track, surfaces: games.track.surfaces.map(surface => surface.kind === 'oil' ? { ...surface, grip: .95 } : surface) }
 
 /** `seed` picks which of the bridge's blocks are loose: others each race, the same for everyone in it. */
 export const gamesRace = (seed = Math.floor(Math.random() * 1e9), match?: HockeyMatch) => trackRace(match ? matchTrack : games.track, ({ world, props, course }) => {

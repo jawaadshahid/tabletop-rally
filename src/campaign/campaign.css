@@ -70,9 +70,15 @@ main.last-summer #game canvas { filter: sepia(.52) saturate(.86) contrast(1.06) 
 #thought { position: absolute; z-index: 3; left: 50%; top: 21dvh; width: min(86vw, 520px); transform: translateX(-50%); text-align: center; font: var(--display); font-size: clamp(23px, 6.6vw, 34px); line-height: 1.2; color: #fff4d6; text-shadow: 0 2px 0 #2a1405, 0 0 18px #2a1405, 0 0 6px #2a1405; opacity: 0; pointer-events: none; transition: opacity .35s; }
 #thought.shown { opacity: 1; }
 #thought:not(.shown) { transition-duration: 1.1s; }
+/* The games on the television and the air hockey: all of it is in the picture, and there is no boost. */
+main.square-on .course-map, main.square-on .keyboard-help, main.square-on .boost-meter { opacity: 0; }
+/* In some there is nothing to do but steer. */
+main.steer-only .pedals { opacity: 0; pointer-events: none; }
 main.telling-it .course-map, main.telling-it #status { opacity: 0; }
 main .controls { transition: opacity .35s; }
 main.no-hands .controls, main.no-hands .keyboard-help, main.no-hands .boost-meter, main.no-hands #solo-recover, main.no-hands .race-info { opacity: 0; pointer-events: none; }
+/* The television's opening has nothing to time yet. */
+main.no-hands.square-on #game-title { opacity: 0; }
 #scene-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 6; min-width: 76px; min-height: 44px; border: 0; border-radius: 22px; background: rgb(12 16 24 / .62); color: #fff; font: 700 15px/1 system-ui, sans-serif; }
 #scene-skip[hidden] { display: none; }
 

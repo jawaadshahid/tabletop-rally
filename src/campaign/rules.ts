@@ -18,7 +18,7 @@ import type { CourseId } from '../route.ts'
 import type { trackRace } from '../../server/garage-race.ts'
 import { catBoss } from './cat-boss.ts'
 import type { HockeyMatch } from '../../server/games-race.ts'
-import type { SharedView } from '../track-camera.ts'
+import type { SharedView, Shot } from '../track-camera.ts'
 import { carBand } from './car-band.ts'
 import { dinnerRush } from './crockery.ts'
 import { eggDelivery } from './egg.ts'
@@ -27,6 +27,8 @@ import { lavaBoss } from './lava-boss.ts'
 import type { Lava, Pad } from './lava-boss.ts'
 import { poolBoss } from './pool-boss.ts'
 import { hockeyAfter } from './hockey.ts'
+import { arcade } from './arcade/arcade.ts'
+import type { Score, Shown } from './arcade/arcade.ts'
 import { chaser, chaseTuning } from './chase.ts'
 import { trolleyRun } from './layouts/supermarket.ts'
 import { beeLine } from './honey.ts'
@@ -64,7 +66,8 @@ export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; si
  *  `age` is s since it reached the car, `at`, less than nothing before; it stays for `lasts`, and leaves the places in `dry` alone. */
 export type Water = { kind: 'surge'; front: number; spine: Spot[]; step: number; ahead: number; wide: number; high: number; left: number; time: number }
   | { kind: 'tide'; at: Spot; age: number; lasts: number; high: number; dry: (Spot & { radius: number })[] }
-export type Outcome = { stars: number; line: string }
+/** `from` is the score that the next try may start with, where only the last part has to be done again. */
+export type Outcome = { stars: number; line: string; from?: Score }
 /** What a driver who knows the rules would do: where across the road to be, and whether to lift, brake, boost or do something else altogether. */
 export type Advice = { off?: (sample: number) => number; most?: () => number; push?: () => boolean; drive?: () => Controls | undefined }
 export type Rule = {
@@ -72,6 +75,11 @@ export type Rule = {
   before?(controls: Controls): Controls
   step(hits: readonly Hit[]): void
   outcome(): Outcome | undefined
+  /** It begins in its own time, and needs no countdown. */
+  opens?: boolean
+  /** Is its opening scene still on, with nothing to drive? `skipIntro` goes on from it. */
+  intro?(): boolean
+  skipIntro?(): void
   /** How much of it is done, 0 to 1, for whoever is told that they lost. */
   done?(): number
   /** Under the event's name, and what the clock shows if it is not the time so far. */
@@ -99,20 +107,26 @@ export type Rule = {
   cat?: CatNow
   /** What is after the car: the picture leans back towards it, so that it is seen coming. */
   threat?(): Spot | undefined
-  /** Where the picture stands still, and how much of the room it takes in. Otherwise it follows the car. */
-  camera?(): Spot & { boundary: SharedView } | undefined
+  /** Where the picture stands still, and how much of the room it takes in. Otherwise it follows the car. `upright` is a screen taller than it is wide. */
+  camera?(upright: boolean): Spot & { boundary: (SharedView & { television?: undefined }) | Watching } | undefined
+  /** How fast the car is to be heard going, units/s, when that is not how fast it is moving. */
+  speed?(): number
   /** The Bedroom's snake, when it is out of its tank. */
   snake?(): ReturnType<typeof snakeAt>
   /** Something to steer for, for the map. */
   goal?(): Spot | undefined
   /** Cars that are not in the race, by slot, such as Ace in the finale. */
-  extras?(): (Spot & { heading: number } | undefined)[]
+  extras?(): (Spot & { heading: number; roll?: number } | undefined)[]
   advice?: Advice
 }
+/** The picture on the Games Room's television, which the page draws (arcade/paint.ts). */
+export type Watching = { width: number; height: number; angle?: undefined; television: { near: number; from: Shot; shown: Shown } }
 /** A note of the Living Room's tune: what plays it, and which of five it is. */
 export type Played = `${'piano' | 'record' | 'guitar'}:${number}`
 export type Table = {
   race: Race; seed: number; ease: boolean
+  /** Somebody who is straight back in, and the score that they carry over if it is only the last part again. */
+  again?: boolean; from?: Score
   /** What the car would stand on here, in the rooms that have a rule about it. */
   support?: GarageWorld['support']
   /** The pressure washer, as it stands. */
@@ -123,7 +137,7 @@ export type Table = {
   place(units: number): Spot & { heading: number }
   /** The player's lap, from 0. */
   lap(): number
-  moment(name: 'take' | 'grab' | 'good' | 'warn' | 'bang' | 'smash' | 'dud' | 'close' | Played): void
+  moment(name: 'shot' | `chain${number}` | 'go' | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'take' | 'grab' | 'clunk' | 'good' | 'warn' | 'bang' | 'smash' | 'dud' | 'close' | Played): void
   say(text: string, seconds?: number): void
   bathroom?: ReturnType<typeof bathroomHazards>
   /** The Games Room's air hockey puck and pool balls, once somebody is playing with them. */
@@ -521,36 +535,6 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
   }
 }
 
-// ---------------------------------------------------------------- the Games Room's houses
-function clearance({ moment, race }: Table, { clock, stars }: { clock: number; stars: number[] }): Rule & { flat(): number } {
-  const lots = games.track.loose.flatMap(({ name, x, y, z }, index) => /^(House|Hotel)/.test(name) ? [{ index, x, y, z, down: false }] : []), me = race.driver(0)
-  let left = clock, flat = 0, backing = 0, stuck = 0, steps = 0
-  const next = () => lots.filter(lot => !lot.down).sort((a, b) => Math.hypot(a.x - me.car.x, a.y - me.car.y) - Math.hypot(b.x - me.car.x, b.y - me.car.y))[0]
-  return {
-    flat: () => flat,
-    step() {
-      left = Math.max(0, left - fixedStep)
-      if (steps++ % 6) return
-      for (const [index, x, y] of race.propChanges()) { const lot = lots.find(lot => lot.index === index && !lot.down); if (lot && (x === undefined || Math.hypot(x - lot.x, y! - lot.y) > 12)) { lot.down = true; flat++; moment('take') } }
-    },
-    outcome: () => left && flat < lots.length ? undefined : { stars: stars.filter(least => flat >= least).length, line: flat === lots.length ? `The whole street, with ${left.toFixed(1)} s to spare!` : `${flat} of ${lots.length} flattened.` + (flat < stars[0] ? ` You need ${stars[0]}.` : '') },
-    done: () => clamp(flat / stars[0], 0, 1),
-    hud: () => `${flat} of ${lots.length} houses`,
-    clock: () => left,
-    goal: () => { const lot = next(); return lot && { x: lot.x, y: lot.y, z: 0 } },
-    marks: () => lots.filter(lot => !lot.down).map(({ x, y, z }) => ({ x, y, z, radius: 34, tone: 'warn' })),
-    advice: { drive() {
-      const lot = next(), { car } = me
-      if (!lot) return
-      const turn = Math.atan2(lot.y - car.y, lot.x - car.x) - car.heading, off = Math.atan2(Math.sin(turn), Math.cos(turn)), speed = Math.hypot(car.vx, car.vy)
-      stuck = speed < 25 ? stuck + 1 : 0
-      if (stuck > 60) { backing = 70; stuck = 0 }
-      if (backing-- > 0) return { left: false, right: false, gas: false, brake: true, steering: off > 0 ? -1 : 1 }
-      return { left: false, right: false, gas: speed < (Math.abs(off) > .6 ? 130 : 230), brake: false, steering: Math.max(-1, Math.min(1, off * 2.5)) }
-    } },
-  }
-}
-
 // ---------------------------------------------------------------- the Garage's robot vacuum
 /** It follows the car round. Hit the washer's pedal with the vacuum close behind, and it drives into the jet. `laps` is how many times round
  *  there is to do it in, and need not be whole. `tuning` is how it chases (chase.ts). */
@@ -697,7 +681,7 @@ const quick = { bedroom: 370, bathroom: 376, garage: 370, garden: 382, supermark
 const trolley = { tuning: { cruise: 1.08, slowest: .74, fastest: 1.4, keep: 200, pull: .9 } as Partial<ChaseTuning>, skids: .55, sees: 150, tins: 5.4 }
 const sink = bathroom.hazards.sink
 /** Where on the lap an event begins, if not on the grid. */
-export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/task': 214, 'games/boss': 146, 'living/task': 772, 'garage/task': 762, 'garden/boss': 962 }
+export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/boss': 146, 'living/task': 772, 'garage/task': 762, 'garden/boss': 962 }
 export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) => Rule>> = {
   'bedroom/task': table => snakeHunt(table, { quick: quick.bedroom, taps: 3, bites: 2, clock: 170 }),
   'bathroom/task': table => dryRun(table, { laps: 1, clock: 75, most: [0, 1, 3], brisk: [56, 64] }),
@@ -706,7 +690,7 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
     return chased(table, { skin: 'wave', quick: quick.bathroom, units: ((there - from) % course.n + course.n) % course.n * table.per, soaks: 2, caught: 'Soaked!', unit: 'soaking', lost: 'The wave washed you away.', won: 'Down the plughole it goes!', clean: 'Down the plughole, and you’re still dry!' })
   },
   'desk/boss': table => catBoss(table, { soaks: 2 }),
-  'games/task': table => hockeyAfter(table, clearance(table, { clock: 40, stars: [5, 8, 12] }), 5),
+  'games/task': table => hockeyAfter(table, arcade(table)),
   'games/boss': table => poolBoss(table),
   'living/task': table => carBand(table),
   'living/boss': table => lavaBoss(table, table.pads!.pads, table.pads!.triangles),

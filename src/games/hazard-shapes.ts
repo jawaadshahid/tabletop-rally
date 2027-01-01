@@ -3,7 +3,7 @@
 import { bridgeHandMesh } from './cue-hand.ts'
 import { Quat, Vec3 } from 'playcanvas'
 import type { Entity } from 'playcanvas'
-import { blockAt, buttonAt, diceAt, dominoAt, playerAt, poolNow, puckAt, topAt, toppleAgain } from './hazards.ts'
+import { blockAt, buttonAt, diceAt, dominoAt, matchPuck, playerAt, poolNow, puckAt, topAt, toppleAgain } from './hazards.ts'
 import type { gamesHazards, GamesHazards } from './hazards.ts'
 
 type Tools = {
@@ -161,6 +161,8 @@ export function hazardShapes(spec: GamesHazards, { clock, blocks }: ReturnType<t
     show(strip, clock.toppled >= toppleAgain)
     const slid = clock.puck ?? puckAt(puck, time)
     place(disc, slid.x, slid.y, puck.z)
+    const across = clock.puck ? matchPuck : 1
+    disc.setLocalScale(across, 1, across)
 
     const loose = blocks()
     for (const { row, half, entity } of painted) show(entity, !loose.some(b => b.row === row && b.half === half))

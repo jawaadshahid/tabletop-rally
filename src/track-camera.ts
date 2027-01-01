@@ -1,7 +1,13 @@
 import { cameraPitch, groundPoint, groundScale } from './isometric.ts'
 
 export const deskCameraDistance = 1200
-export interface SharedView { width: number; height: number }
+/** Where a camera is, what it looks at, in units, x, y and up, and how much it takes in from top to bottom, in degrees. */
+export type Shot = { eye: [number, number, number]; look: [number, number, number]; fov: number }
+/** Straight in front of the Games Room's television, for the campaign's games on it: `near` is how far in the picture has come, 0 to 1, `from` there, and
+ *  `paint` draws what is on the screen, on a canvas this wide and high. */
+export interface TelevisionView { near: number; from: Shot; paint(pen: CanvasRenderingContext2D): void; wide: number; high: number }
+/** `angle` turns the camera round the middle of the picture. Only the campaign's own tables and arenas have one (campaign/square-view.ts). */
+export interface SharedView { width: number; height: number; angle?: number; television?: TelevisionView }
 
 // Original elimination area, retained regardless of the negotiated shape.
 export const deskSharedView: Readonly<SharedView> = { width: 760, height: 427.5 }
