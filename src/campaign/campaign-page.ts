@@ -292,9 +292,14 @@ async function build() {
   let teen: ReturnType<typeof giantView> | undefined, up: Awaited<ReturnType<typeof giantView>> | undefined
   let was = packBedroom(quiet.hazards!.bedroom!.clock)
   return finishBuild(app, setCar, 'star', { world, draw, note: (game: CampaignEvent) => { was = packBedroom(game.hazards!.bedroom!.clock) },
-    async fetchGiant() { up = await (teen ??= import('./giant-view.ts').then(({ giantView }) => giantView(app, metres))) },
-    drawGiant(game: CampaignEvent) { up?.draw(game.giant?.body, game.me.car, app.root.findByName('Camera')!.getPosition(), !!game.giant?.scene, game.giant?.spot()) },
-    tell(game: CampaignEvent, part: number) { hazards.rise(game.giant?.risen ?? 0); hazards.show(bedroomBetween(was, packBedroom(game.hazards!.bedroom!.clock), part, bedroom.hazards.dust.length)) } })
+    async fetchGiant() {
+      if (up) return
+      up = await (teen ??= import('./giant-view.ts').then(({ giantView }) => giantView(app, metres)))
+      // Drawn once while the loading screen is still up: building their shaders stops the picture, on a phone for seconds, and would do it just as they wake.
+      up.warm()
+    },
+    drawGiant(game: CampaignEvent) { up?.draw(game.giant?.body, game.me.car, app.root.findByName('Camera')!.getPosition(), !!game.giant?.scene, game.giant?.spot(), game.giant?.under()) },
+    tell(game: CampaignEvent, part: number) { hazards.rise(game.giant?.leaving); hazards.show(bedroomBetween(was, packBedroom(game.hazards!.bedroom!.clock), part, bedroom.hazards.dust.length)) } })
 }
 function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], setCar: (i: number, car: ReturnType<typeof savedCar>) => Promise<void>, kind: 'bubble' | 'star', more: T) {
   carMenu(savedCar(), car => setCar(0, car))

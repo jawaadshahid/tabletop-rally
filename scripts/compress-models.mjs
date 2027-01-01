@@ -2,58 +2,45 @@
 // UV and colour unpacks to the same numbers the art scripts exported, and names, materials and the pixels of textures are left alone.
 // Blender 5 labels every texture as sRGB with a 488-byte colour profile. That is what the game takes them for anyway, so the label goes.
 // Run it after an art script has written a room model again: node scripts/compress-models.mjs
-// Name files to pack others: node scripts/compress-models.mjs src/assets/garage/garage-loose.glb
+// Name files to pack others: node scripts/compress-models.mjs src/assets/office/office-cat.glb
 // A model that is already packed is left as it is, so running it twice is harmless. Name one to drop its texture labels too.
+// The Garage Shed's two models are prepared first (garage-models.mjs): the shed is cut into sections, and its pictures move to
+// a file of their own, which the props use too. Then art/garage/phone_pictures.py makes the phone's copy of that file.
 //
 // It writes the glTF extension EXT_meshopt_compression. The game unpacks it with the decoder in src/model-decoder.ts.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
+import { assert, bytesIn, pad, parts, read, write } from './glb.mjs'
+import { sections, sharePictures, takePictures } from './garage-models.mjs'
 
-const rooms = ['garage/garage-shed', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants',
+const rooms = ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants',
   'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room', 'living/living-things', 'supermarket/supermarket-room', 'supermarket/supermarket-things', 'beach/beach-room', 'beach/beach-plants'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
 const extension = 'EXT_meshopt_compression'
-const bytesIn = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }, parts = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }
-const magic = 0x46546c67, jsonChunk = 0x4e4f534a, binChunk = 0x004e4942
-const pad = n => n + 3 & ~3
-
-function read(file) {
-  assert(file.readUInt32LE(0) === magic && file.readUInt32LE(4) === 2, 'not a binary glTF 2 file')
-  const jsonLength = file.readUInt32LE(12)
-  assert(file.readUInt32LE(16) === jsonChunk, 'no JSON chunk')
-  const gltf = JSON.parse(file.subarray(20, 20 + jsonLength).toString()), at = 20 + jsonLength
-  assert(file.readUInt32LE(at + 4) === binChunk, 'no binary chunk')
-  return { gltf, bin: file.subarray(at + 8, at + 8 + file.readUInt32LE(at)) }
+const megabytes = bytes => (bytes / 1e6).toFixed(1) + ' MB'
+const pack = (source, { count, stride, mode }) => Buffer.from(MeshoptEncoder.encodeGltfBuffer(source, count, stride, mode))
+function unpack(packed, { count, stride, mode }) {
+  const data = new Uint8Array(count * stride)
+  MeshoptDecoder.decodeGltfBuffer(data, count, stride, packed, mode)
+  return data
 }
-
-function write(gltf, bin) {
-  const text = Buffer.from(JSON.stringify(gltf)), json = Buffer.alloc(pad(text.length), ' '), data = Buffer.alloc(pad(bin.length))
-  text.copy(json)
-  bin.copy(data)
-  const head = Buffer.alloc(12), jsonHead = Buffer.alloc(8), binHead = Buffer.alloc(8)
-  head.writeUInt32LE(magic, 0)
-  head.writeUInt32LE(2, 4)
-  head.writeUInt32LE(28 + json.length + data.length, 8)
-  jsonHead.writeUInt32LE(json.length, 0)
-  jsonHead.writeUInt32LE(jsonChunk, 4)
-  binHead.writeUInt32LE(data.length, 0)
-  binHead.writeUInt32LE(binChunk, 4)
-  return Buffer.concat([head, jsonHead, json, binHead, data])
-}
-
-function assert(ok, why) { if (!ok) throw Error(why) }
 
 /** How a buffer view can be packed, or undefined to leave it as it is: pictures, and any layout the codec does not take. */
-function packing(gltf, index) {
+function packing(gltf, index, source) {
   const view = gltf.bufferViews[index]
   const accessors = gltf.accessors.filter(accessor => accessor.bufferView === index)
-  if (accessors.length !== 1 || accessors[0].sparse || accessors[0].byteOffset) return
+  // Several only where they share each corner between them, one field after another.
+  if (!accessors.length || accessors.some(({ sparse, count }) => sparse || count !== accessors[0].count)) return
+  if (accessors.length > 1 ? !view.byteStride : accessors[0].byteOffset) return
   const [accessor] = accessors, size = bytesIn[accessor.componentType] * parts[accessor.type]
   const drawn = gltf.meshes.flatMap(mesh => mesh.primitives).filter(part => gltf.accessors[part.indices] === accessor)
   if (drawn.length) {
-    // Lists of corners. The triangle codec may start a triangle at another of its corners, so this keeps to the one that returns every
-    // number in its place.
+    // Lists of corners. The triangle codec packs them best, but may start a triangle at another of its corners. Where it would, the other
+    // one is used, which returns every number in its place.
     if (view.byteStride || view.byteLength !== accessor.count * size) return
-    return { mode: 'INDICES', stride: size, count: accessor.count }
+    const how = { mode: 'TRIANGLES', stride: size, count: accessor.count }
+    if (accessor.count % 3 === 0 && Buffer.compare(source, unpack(pack(source, how), how)) === 0) return how
+    return { ...how, mode: 'INDICES' }
   }
   const stride = view.byteStride ?? size
   if (stride % 4 || stride > 256 || view.byteLength % stride) return
@@ -99,8 +86,8 @@ function compress(file) {
   const pieces = []
   let length = 0, unpacked = 0
   const bufferViews = gltf.bufferViews.map((view, index) => {
-    const source = bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength), how = packing(gltf, index)
-    const packed = how ? Buffer.from(MeshoptEncoder.encodeGltfBuffer(source, how.count, how.stride, how.mode)) : source
+    const source = bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength), how = packing(gltf, index, source)
+    const packed = how ? pack(source, how) : source
     const byteOffset = length
     pieces.push(packed, Buffer.alloc(pad(packed.length) - packed.length))
     length += pad(packed.length)
@@ -132,18 +119,28 @@ function check(before, after) {
     assert(written.byteLength === view.byteLength && written.byteStride === view.byteStride && written.target === view.target, `buffer view ${index} changed shape`)
     let data = to.bin.subarray(written.byteOffset, written.byteOffset + written.byteLength)
     if (packed) {
-      data = new Uint8Array(packed.count * packed.byteStride)
-      MeshoptDecoder.decodeGltfBuffer(data, packed.count, packed.byteStride, to.bin.subarray(packed.byteOffset, packed.byteOffset + packed.byteLength), packed.mode)
+      data = unpack(to.bin.subarray(packed.byteOffset, packed.byteOffset + packed.byteLength), { ...packed, stride: packed.byteStride })
     }
     assert(Buffer.compare(source, data) === 0, `buffer view ${index} does not unpack to what it was`)
   })
 }
 
+function prepared(name, path, file) {
+  const beside = other => path instanceof URL ? new URL(other, path) : join(dirname(path), other), pictures = 'garage-pictures.glb'
+  if (name === 'garage-shed.glb') {
+    const shed = sections(file), taken = takePictures(shed, readFileSync(beside('garage-loose.glb')), pictures)
+    if (!taken) return shed
+    writeFileSync(beside(pictures), taken.pictures)
+    console.log(pictures, megabytes(taken.pictures.length), '- now make the phone\'s: blender -b -P art/garage/phone_pictures.py')
+    return taken.shed
+  }
+  return name === 'garage-loose.glb' ? sharePictures(file, readFileSync(beside(pictures)), pictures) : file
+}
+
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready])
 const named = process.argv.slice(2)
-const megabytes = bytes => (bytes / 1e6).toFixed(1) + ' MB'
 for (const path of named.length ? named : rooms) {
-  const file = readFileSync(path), name = String(path).split('/').pop(), plain = withoutLabels(file)
+  const file = readFileSync(path), name = String(path).split('/').pop(), plain = prepared(name, path, withoutLabels(file))
   const result = compress(plain) ?? (named.length && plain !== file ? plain : undefined)
   if (!result) { console.log(name, 'is already packed, or has nothing to pack'); continue }
   writeFileSync(path, result)

@@ -168,9 +168,22 @@ Rules of thumb:
   object a `custom_uv` custom property.
 - Faces pointing straight down are dropped on export (the camera never sees them), and
   everything is joined and baked into one lightmap, so the exact polygon count matters
-  less than file size: keep `garage-shed.glb` under 15 MB. The exporter leaves out faces that the camera can never see (`seen_from`).
+  less than file size: keep `garage-shed.glb` under 15 MB. Then follow [After an export](#after-an-export).
+  The exporter leaves out faces that the camera can never see (`seen_from`).
 - To see props.blend changes in an open garage-shed.blend, right-click `props.blend` in the Outliner's *Blender File* view and choose *Reload*, or reopen the file. Then check
   them in place.
+
+### After an export
+
+```sh
+node scripts/compress-models.mjs
+blender -b -P art/garage/phone_pictures.py
+```
+
+The first packs the files. It also cuts the shed into 2 m sections, so that the game skips what is off the screen, and moves the pictures to
+`garage-pictures.glb`, which the shed and the props both use (`scripts/garage-models.mjs`). The second makes `garage-pictures-phone.glb`, the same pictures smaller
+wherever a phone cannot show their full detail. `phoneDetail` in `garage-models.mjs` sets how much they keep. `npm test` says if either step was missed.
+Phones load the smaller pictures, and tablets and computers the full ones. To see them on a computer, use the browser's phone view.
 
 **The lawn mower** is a full model of a petrol rotary mower, lying upside down: pressed
 steel deck with caked grass inside, the blade on its spindle across the rim, engine with
@@ -348,6 +361,7 @@ All the Blender-built tracks share these thirteen cars. The browser remembers th
 props.blend ──linked into──►
 garage-shed.blend ──export_garage.py──►  src/assets/garage/
    Visual        ─► garage-shed.glb        one joined mesh: materials, UVMap (detail) + Lightmap UVs
+   (its pictures) ─► garage-pictures.glb, garage-pictures-phone.glb   made after the export, as above
    (Cycles bake) ─► garage-lightmap.webp   sun, bounce light and AO, on a log scale
    (same bake)   ─► garage-ground.webp     how bright the ground is under a car, on the floor and on the bench
    (panorama)    ─► garage-car-env.webp    360° render of the shed for reflections, with tube lights

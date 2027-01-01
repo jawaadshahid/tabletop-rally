@@ -8,7 +8,9 @@ import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
 import { babyRules } from '../src/campaign/baby-boss.ts'
 import { pace, sharpness } from '../src/campaign/care.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
-import { covered } from '../src/campaign/giant.ts'
+import { covered, giantRules, leavingAt } from '../src/campaign/giant.ts'
+import { bedroom } from '../src/bedroom/bedroom-course.ts'
+import { foldAt, thrownOpen } from '../src/bedroom/sleeper.ts'
 import { bossFaced, eventIds, hidesTicket, ticketsFound, tripOpen, trips, helpAfter, helped, hourNow, lostTitle, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, starsIn } from '../src/campaign/house.ts'
 import { closeCall, justMissed, lastMoment, narrowEscapes, nearMiss } from '../src/campaign/near-miss.ts'
 import { acts, cutShort, lastScene, lastStraight, straight } from '../src/campaign/last-straight.ts'
@@ -335,6 +337,45 @@ function chasedOut(at, options = {}, drives = true, help = false) {
   }
   return { ...game.run.result, moments, giant: game.giant }
 }
+
+test('the giant throws the duvet open before getting out from under it, and a car on the bed comes down to the sheet', () => {
+  const { bed, sleeper } = bedroom.hazards, { duvet, wakes } = giantRules
+  const game = campaignEvent('bedroom', 'boss', { seed: 3 })
+  game.step(idle)
+  while (game.run.phase !== 'running') game.step(idle)
+  const at = { x: sleeper.x + 60, y: sleeper.hips + 20 }
+  Object.assign(game.me.car, at, { z: bed.z + 130, vx: 0, vy: 0, vz: 0 })
+  game.run.noise = 1.05
+  game.step(idle)
+  const hem = game.hazards.bedroom.duvet.hem
+  let was = leavingAt(0), gripped = 0
+  for (let k = 1; k < wakes * 120; k++) {
+    game.step(idle)
+    const now = game.giant.leaving, { hips, down, hands, feet } = game.giant.body
+    for (const part of ['back', 'open', 'flat']) assert.ok(now[part] >= was[part] && now[part] - was[part] < .05, `${part} goes one way, without a jump`)
+    was = now
+    // Their shoulders do not come up through it.
+    const high = -down[2] * 288
+    if (high > 130) assert.ok(foldAt(sleeper, hem, now.open, hips.x, hips.y - down[1] * 288).s > 0, `it is off their shoulders at ${(k / 120).toFixed(2)} s`)
+    if (k / 120 > duvet.held && k / 120 < duvet.lets) {
+      const edge = thrownOpen(bed, sleeper, hem, now.open, sleeper.x + 112, hem)
+      assert.ok(Math.hypot(hands[0].x - edge.x, hands[0].y - edge.y) < 30, 'the hand is on its edge')
+      gripped++
+    }
+    // Nobody steps through what is left of it.
+    if (k / 120 >= duvet.feet) for (const foot of feet) assert.ok(foldAt(sleeper, hem, now.open, foot.x, foot.y).s > 0, 'their feet are out')
+  }
+  assert.ok(gripped > 60)
+  assert.deepEqual(was, { back: 1, open: 1, flat: 1 })
+  assert.deepEqual([game.me.car.x, game.me.car.y], [at.x, at.y])
+  assert.ok(Math.abs(game.me.car.z - bed.z) < 8, `the car is ${Math.round(game.me.car.z - bed.z)} over the sheet`)
+  // All of it stays on the bed or hangs over its foot, and no two spots side by side on it end up far apart.
+  for (const open of [.2, .5, .8, 1]) for (let x = bed.x0; x <= bed.x1; x += 50) for (let y = hem; y < bed.y1; y += 10) {
+    const a = thrownOpen(bed, sleeper, hem, open, x, y), b = thrownOpen(bed, sleeper, hem, open, x, y + 10)
+    assert.ok(a.y < bed.y1 + 60 && a.up >= 0)
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.up - a.hangs - b.up + b.hangs) < 24, `torn at ${x}, ${y}, ${open} open`)
+  }
+})
 
 test('the giant gets up: waking them is the end of it. The car waits, they walk over and pick it up, wherever it was and whatever the driver does', () => {
   const game = campaignEvent('bedroom', 'boss', { seed: 3 }), drive = campaignPilot(game)

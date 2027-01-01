@@ -8,7 +8,7 @@ import { noteHit } from '../garage/garage-physics.ts'
 import type { GarageCar, GarageCourse, GarageWorld } from '../garage/garage-physics.ts'
 import { knockOff } from '../garage/gym.ts'
 import { alarmAt, armLong, duvetAt, duvetOver, duvetTop, framesOf, headOf, joints, poised, sleeperLife, smooth } from './sleeper.ts'
-import type { BedSpec, Duvet, SleeperSpec } from './sleeper.ts'
+import type { BedSpec, Duvet, Leaving, SleeperSpec } from './sleeper.ts'
 
 type Spot = { x: number; y: number; z: number }
 type Way = [number, number]
@@ -239,11 +239,11 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
   let now = 0, life = sleeperLife(seed), lifeOf = seed, duvet: Duvet = duvetAt(bed, sleeper, life, 0)
   /** The duvet as it lies at the clock's time: made again whenever that has moved on, or the sleeper is another. */
   let duvetFor = 0
-  /** How far the sleeper is out from under it (the campaign's boss), and when they left: what they last did to it is how it stays. */
-  let risen = 0, left = 0
+  /** How the sleeper is getting out from under it (the campaign's boss), and when they began: what they last did to it is how it stays. */
+  let leaving: Leaving | undefined, left = 0
   function lies() {
     if (clock.seed !== lifeOf) { lifeOf = clock.seed; life = sleeperLife(lifeOf); duvetFor = -1 }
-    if (duvetFor !== clock.time) { duvetFor = clock.time; duvet = risen ? { ...duvetAt(bed, sleeper, life, left), flat: risen } : duvetAt(bed, sleeper, life, clock.time) }
+    if (duvetFor !== clock.time) { duvetFor = clock.time; duvet = leaving ? duvetAt(bed, sleeper, life, left, leaving) : duvetAt(bed, sleeper, life, clock.time) }
     return duvet
   }
   const lift = (x: number, y: number) => duvetOver(bed, duvet, x, y)
@@ -495,7 +495,7 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
           }
         }
       }
-      if (onBed && !risen) {
+      if (onBed && !leaving) {
         // Nobody drives over their face.
         const hit = knockOff(car, { ...head, vx: 0, vy: 0, radius: headRound })
         if (hit) { car.x += hit.nx * hit.depth; car.y += hit.ny * hit.depth }
@@ -524,8 +524,14 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
   }
   /** What a room's server says it is, or a moment between two steps, for drawing. */
   const show = (to: BedroomClock) => { Object.assign(clock, to); lies() }
-  const rise = (by: number) => { if (by === risen) return; if (!risen) left = clock.time; risen = by; duvetFor = -1; lies() }
-  return { clock, step, show, spec, rise, get risen() { return risen }, get duvet() { return lies() }, lift: (x: number, y: number) => { lies(); return lift(x, y) } }
+  const rise = (by?: Leaving) => {
+    if (by?.back === leaving?.back && by?.open === leaving?.open && by?.flat === leaving?.flat) return
+    if (!leaving) left = clock.time
+    leaving = by
+    duvetFor = -1
+    lies()
+  }
+  return { clock, step, show, spec, rise, /** Is the sleeper up, or getting up? */ get risen() { return !!leaving }, get duvet() { return lies() }, lift: (x: number, y: number) => { lies(); return lift(x, y) } }
 }
 
 /** Is a car standing here out of reach of everything, whenever it comes? For where a round starts again. */
