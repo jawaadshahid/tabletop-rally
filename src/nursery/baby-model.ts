@@ -27,7 +27,8 @@ function read(file: ArrayBuffer) {
       positions.set([x, z, -y], i * 3)
       normals.set([faces[i * 3] / 127, faces[i * 3 + 2] / 127, -faces[i * 3 + 1] / 127], i * 3)
       colours.set([tint[i * 3], tint[i * 3 + 1], tint[i * 3 + 2], 255], i * 4)
-      if (laid) uvs.set([laid[i * 2] / fine, laid[i * 2 + 1] / fine], i * 2)
+      // The picture is stored from its top row down, and the file counts up it from the bottom.
+      if (laid) uvs.set(look.look === 'suit' ? [laid[i * 2] / fine, laid[i * 2 + 1] / fine] : [laid[i * 2] / fine, 1 - laid[i * 2 + 1] / fine], i * 2)
     }
     return { look: look.look, positions, normals, colours, uvs, joints: new Float32Array(joints), shares: Float32Array.from(shares, v => v / 255), order }
   })
