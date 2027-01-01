@@ -1138,6 +1138,21 @@ def save(path):
             corner, axis = keys // 3, keys % 3
             p, n, colour, w = p[corner], n[corner], colour[corner], w[corner]
             uv = np.stack([np.where(axis == 0, p[:, 1], p[:, 0]), np.where(axis == 2, p[:, 1], p[:, 2])], 1) / .10
+        if look == "skin" and obj.name.startswith("Baby"):
+            # The game's sun is hard, and skin is not: lit by each face's own slope, the hollows beside its nose go grey, with an edge
+            # like a tear's track from the corner of each eye. So the light sees its face as rounder than it is. Its shape is unchanged.
+            t = tri.reshape(-1, 3)
+            ends = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+            ends = np.concatenate([ends, ends[:, ::-1]])
+            soft = np.clip((p[:, 0] - .062) / .016, 0, 1) * np.clip((p[:, 2] - .330) / .012, 0, 1) * np.clip((.412 - p[:, 2]) / .012, 0, 1)
+            round_ = n.copy()
+            for _ in range(24):
+                total = np.zeros_like(round_)
+                np.add.at(total, ends[:, 0], round_[ends[:, 1]])
+                total = round_ * .4 + total / np.maximum(1e-9, np.linalg.norm(total, axis=1))[:, None] * .6
+                round_ = total / np.maximum(1e-9, np.linalg.norm(total, axis=1))[:, None]
+            n = n + (round_ - n) * soft[:, None]
+            n = n / np.maximum(1e-9, np.linalg.norm(n, axis=1))[:, None]
         looks.setdefault(look, []).append((p, n, colour, w, tri, uv))
     head_, blob = [], b""
     for look, list_ in looks.items():
