@@ -638,7 +638,7 @@ def build():
         # The model's head and sleepsuit are two shells, which part when it sits up: a neck of its own joins them. It is narrow under
         # the skull and broadens into the shoulders; up its nape it is the colour of the hair, so the skull's lower edge does not show on it.
         blobs = limb(Vector((.026, 0, .356)), Vector((.012, 0, .300)), .045, .046, 5) + limb(Vector((.012, 0, .300)), Vector((.004, 0, .262)), .046, .054, 4)
-        blobs += [(Vector((-.016, k * .026, .262)), (.030, .030, .022)) for k in (1, -1)] + [(Vector((.000, 0, .250)), (.060, .068, .026))]
+        blobs += [(Vector((-.016, k * .026, .262)), (.027, .027, .020)) for k in (1, -1)] + [(Vector((.000, 0, .248)), (.050, .054, .024))]
         # Under the back of its skull, which the model leaves open, is the rest of its head.
         blobs += [(Vector((-.010, 0, .356)), (.040, .052, .038)), (Vector((-.002, 0, .336)), (.043, .050, .030))]
         neck = thinned(melted(blobs, .0035, 6), 900)
@@ -995,6 +995,10 @@ def modelled():
                 share = np.zeros(len(ALL))
                 up, low = np.clip((q[2] - .290) / .05, 0, 1), np.clip((.298 - q[2]) / .034, 0, 1)
                 share[INDEX["head"]], share[INDEX["neck"]], share[INDEX["chest"]] = up, (1 - up) * (1 - low), (1 - up) * low
+                # Under its jaw the skin goes with its head: hung between head and neck it would stretch into a flat flap
+                # either side of its throat when its head tips back. Behind, it goes with the neck as the neck's own skin does.
+                front = min(1, max(0, (rest[i, 0] + .004) / .030))
+                share = share * (1 - front) + np.eye(len(ALL))[INDEX["head"]] * front
                 new_p.append(q)
                 new_c.append(tone[i] + (nape - tone[i]) * (.5 if z is None else 1))
                 new_w.append(w[i] * .5 + share * .5 if z is None else share)
@@ -1023,6 +1027,17 @@ def modelled():
                 np.add.at(total, pairs[:, 0], v[pairs[:, 1]])
                 np.add.at(count, pairs[:, 0], 1)
                 v[count > 0] = v[count > 0] * .5 + total[count > 0] / count[count > 0, None] * .5
+    if new_p:
+        # Each new face looks out from its neck. The game lights both sides of its skin by the way a face looks, so one that looked
+        # in would be lit from inside: a dark flap under its jaw.
+        made = faces[-len(new_f):]
+        mid = rest[made].mean(1)
+        along = np.clip((top[2] - mid[:, 2]) / (top[2] - foot[2]), 0, 1)[:, None]
+        away = mid - (top + (foot - top) * along)
+        looks = np.cross(rest[made[:, 1]] - rest[made[:, 0]], rest[made[:, 2]] - rest[made[:, 0]])
+        wrong = (looks * away).sum(1) < 0
+        made[wrong] = made[wrong][:, ::-1]
+        print("SKIRT turned", int(wrong.sum()), "of", len(made))
     size, n = CRAWL["size"], len(points)
     hair = np.median(tone[:n][~cloth[:n] & (points[:, 0] < .22 * size) & (points[:, 2] > .55 * size) & (points[:, 2] < .85 * size)], 0)
     under = hairline(rest)[:, None] * (~cloth)[:, None]
@@ -1111,6 +1126,8 @@ def save(path):
             ao = np.maximum(ao, .84)
         if look == "skin" and obj.name.startswith("Baby"):          # its head: its hands keep the shadow between their fingers
             ao = np.maximum(ao, .76)                                    # its chin lifts off its throat: the shadow there stays a soft one
+            # Its eyelids are modelled lower than the game holds them, and throw shade down its cheeks that is not there with its eyes open.
+            ao = np.maximum(ao, .95 * ((p[:, 0] > .070) & (p[:, 2] > .338) & (p[:, 2] < .408)))
         warm = np.stack([ao ** .75, ao, ao ** 1.12], 1) if look == "skin" else ao[:, None]
         colour, uv = np.clip(tone * warm, 0, 1), np.zeros((len(p), 2))
         if look == "suit":
