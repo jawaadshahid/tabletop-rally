@@ -15,7 +15,7 @@ import type { Rule, Spot, Table } from './rules.ts'
  *  edges of the steel that the road goes over ring at 390 under a good driver. A crash of any kind is a knock, the burners' too. `rest` is s
  *  before the next can count. Delivered within each of `brisk`, in s, it is worth a star more.
  *  After `clock` it has gone cold, and that is that. `eases` is what a driver who knows the humps does over them, units/s. */
-export const eggs = { knock: 235, land: 600, toast: 400, bump: 150, rest: 1, brisk: [53], clock: 85, eases: 350,
+export const eggs = { knock: 200, land: 510, toast: 400, bump: 130, rest: 1, brisk: [53], clock: 85, eases: 320,
   /** units from the end of the road that it is delivered, s it is in the air to the pan, and s the pan is looked at before the result. */
   reach: 80, flies: .75, served: 1.5,
   /** How it rides: units it may slide along the roof and across it, and how hard it is pushed by what the car does. */

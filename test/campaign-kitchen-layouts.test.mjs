@@ -170,6 +170,15 @@ test('special delivery: carried carefully and briskly the egg arrives whole, slo
   assert.ok(clumsy.every(stars => stars <= 1) && clumsy.filter(stars => !stars).length >= 4, 'clumsy: ' + clumsy)
 })
 
+test('the egg takes a brush with the kerb, and rocks at it, but not a knock', () => {
+  for (const [material, brush, hit] of [['wood', 190, 210], ['bump', 125, 135], ['landing', 490, 520], ['steel', 390, 410], ['food', 430]]) {
+    const { rule, run } = campaignEvent('kitchen', 'task', { seed: 1 }), cracks = speed => { rule.step([[0, material, speed]]); return rule.egg().cracks }
+    assert.equal(cracks(brush), 0, `${material} at ${brush}`)
+    if (hit) assert.equal(cracks(hit), 1, `${material} at ${hit}`)
+    assert.equal(run.moments.filter(moment => moment === 'grab').length, hit ? 1 : 0)
+  }
+})
+
 test('the egg is seen on the roof, cracks and rocks more where it is knocked, and ends in the pan or broken on the ground', () => {
   const game = campaignEvent('kitchen', 'task', { seed: 1 }), drive = campaignPilot(game, { pace: 1, careless: true }), cracked = [], rolled = [0, 0, 0], [, , pan] = kitchen.hazards.burners
   let far = 0, stopped = false, smashed = 0, knocks = 0
