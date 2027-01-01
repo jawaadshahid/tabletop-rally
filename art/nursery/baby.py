@@ -423,7 +423,7 @@ def made(bm):
 
 # ------------------------------------------------------------------ the hands
 # How long its fingers are, first to little: a baby's are short and fat, well under the length of its palm.
-FINGERS = (.024, .027, .0255, .020)
+FINGERS = (.029, .0325, .0305, .024)
 
 
 def hand(side, k):
@@ -438,17 +438,19 @@ def hand(side, k):
     blobs += [(at(.022, .010, .001), (.0178)), (at(.022, -.010, .001), (.0172)), (at(.034, .013), .0156), (at(.034, 0, .003), .0160), (at(.034, -.013), .0148), (at(.016, .017, -.004), .0146)]
     # Four short fat fingers, a little apart, and dimples over the knuckles.
     dimples = []
-    for i, across in enumerate((.0205, .0070, -.0070, -.0200)):
-        long, aim = FINGERS[i], (.16, .04, -.06, -.20)[i]
+    for i, across in enumerate((.0225, .0076, -.0076, -.0220)):
+        long, aim = FINGERS[i], (.24, .07, -.09, -.28)[i]
         way = (f * math.cos(aim) + s * math.sin(aim)).normalized()
-        root = at(.041, across)
+        root = at(.042, across)
         dimples.append(root + up * .012)
         for j, t in enumerate((0, .16, .33, .5, .67, .84, 1)):
-            r = (.0102, .0100, .0096, .0098, .0092, .0090, .0082)[j] * (1, 1.03, 1, .90)[i]
+            r = (.0084, .0083, .0080, .0082, .0077, .0075, .0069)[j] * (1, 1.03, 1, .90)[i]
             blobs.append((root + way * long * t - up * (.0052 * t * t), r))
     aim = (thumb_end - thumb).normalized()
-    blobs += [(thumb + aim * .027 * t, r) for t, r in ((0, .0122), (.25, .0112), (.5, .0100), (.75, .0096), (1, .0084))]
-    nails = [(at(.041, a) + (f * math.cos(q) + s * math.sin(q)) * (l + .001) + up * (.0066 - .0052), up) for a, l, q in zip((.0205, .0070, -.0070, -.0200), FINGERS, (.16, .04, -.06, -.20))]
+    # Its thumb stands out from the side of its hand, a finger of its own.
+    aim = (aim + s * .45).normalized()
+    blobs += [(thumb + aim * .036 * t, r) for t, r in ((0, .0116), (.25, .0104), (.5, .0092), (.75, .0088), (1, .0078))]
+    nails = [(at(.041, a) + (f * math.cos(q) + s * math.sin(q)) * (l + .001) + up * (.0066 - .0052), up) for a, l, q in zip((.0225, .0076, -.0076, -.0220), FINGERS, (.24, .07, -.09, -.28))]
 
     def dents(p, n):
         m = np.zeros_like(p)
@@ -458,7 +460,7 @@ def hand(side, k):
         for spot, deep in ((-.002, .0034), (-.036, .0026)):                 # the crease of a fat wrist, and one more above it
             m -= n * (deep * np.exp(-((along - spot) / .0030) ** 2))[:, None]
         return m
-    obj = thinned(melted(blobs, .0013, 3, [dents]), 2500)
+    obj = thinned(melted(blobs, .0011, 2, [dents]), 3200)
 
     def paint(p, n):
         skin = np.tile(rgb(SKIN), (len(p), 1))
@@ -640,6 +642,20 @@ def build():
             bm.to_mesh(obj.data)
             bm.free()
             parts.append((obj, material, (lambda paint: lambda p, n: paint(p, n) * (skin + nape_tone) / 2 / rgb(SKIN))(paint), relaxed(obj, hand_shares(obj, side), 3)))
+        # The model's sleeves stop at a cut edge, open and wider than a wrist. A gathered cuff closes each down on to its wrist.
+        for side in "LR":
+            wrist, fore = JOINT["hand" + side][2], (JOINT["hand" + side][2] - JOINT["foreArm" + side][2]).normalized()
+            u = fore.cross(Vector((0, 0, 1))).normalized()
+            w_ = fore.cross(u)
+            rounds = ((.044, .0285, .0082), (.034, .0290, .0086), (.024, .0284, .0084), (.015, .0256, .0074), (.008, .0222, .0060))
+            cuff = thinned(melted([(wrist - fore * back + (u * math.cos(q) + w_ * math.sin(q)) * ring, r) for back, ring, r in rounds for q in (math.tau * i / 20 for i in range(20))], .0022, 5), 700)
+            v = np.zeros((len(cuff.data.vertices), len(ALL)))
+            v[:, INDEX["foreArm" + side]] = 1
+            def gathered(q, n, wrist=np.array(wrist), fore=np.array(fore)):
+                back = -(q - wrist) @ fore                                  # the rib: a darker line where it gathers
+                return np.clip(blue * 1.02, 0, 1) * (1 - .10 * np.exp(-((back - .013) / .004) ** 2))[:, None]
+            parts.append((cuff, "suit", gathered, v))
+            LIT.add(cuff.name)
         # The model's head and sleepsuit are two shells, which part when it sits up: a neck of its own joins them. It is narrow under
         # the skull and broadens into the shoulders; up its nape it is the colour of the hair, so the skull's lower edge does not show on it.
         blobs = limb(Vector((.026, 0, .356)), Vector((.012, 0, .300)), .045, .046, 5) + limb(Vector((.012, 0, .300)), Vector((.004, 0, .262)), .046, .054, 4)
