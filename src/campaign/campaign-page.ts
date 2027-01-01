@@ -1,7 +1,7 @@
 // The page behind campaign.html: the campaign in rough, with nine rooms and two trips out. It opens on last summer's final
 // (opening-page.ts), then the house map, the comic as sketches, and a race, a task and a boss in every room. Stars are
 // kept on this device and open the next door. No menu leads here.
-// ?room= and a track's ID opens on that room's card, and ?all=1 opens every door, and ?event=race, task or boss with it goes straight to one. ?demo=1 has the game drive it and ?demo=careless has it driven without looking.
+// ?room= and a track's ID opens on that room's card, and ?all=1 opens every door, and ?event=race, task or boss with it goes straight to one. ?demo=1 has the game drive it ?demo=careless has it driven without looking, and ?demo=onward has the finale driven without going back for Ace.
 // ?tv=invaders or racer goes straight to that one of the games on the Games Room's television.
 // With ?demo, ?skip=60 starts a minute in. ?fps=1 shows how many pictures a second this device draws, and ?fresh=1 forgets the stars on this device first.
 import { ballPaint } from './pool-boss.ts'
@@ -54,7 +54,7 @@ import { drivingHands } from './hands.ts'
 import { pickupView } from './pickup-view.ts'
 import { listed, shoppingList } from './shopping.ts'
 import { campaignPilot } from './pilot.ts'
-import { strip } from './strips.ts'
+import { strip, toldAs } from './strips.ts'
 import type { StripId } from './strips.ts'
 import { pieces, tornPhoto } from './torn-photo.ts'
 import lastSummerPhoto from '../assets/campaign/last-summer.webp'
@@ -113,13 +113,13 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   garage: {
     race: { name: 'Under repair', what: raceWords('garage'), tip: 'Beat Dusty. Ace is quicker still.' },
-    task: { name: 'Gym circuit', what: `A full workout. Dodge the weights on the treadmill, hit the pads, get past the kettlebell and leap over the plates. ${workout.stars[0]} reps earns a star.`, tip: 'Keep up with the belt!' },
+    task: { name: 'Gym circuit', what: `A full workout, once round the shed. Dodge what rolls and swings, go under the bars while they are up, drive over the gold mats, and keep your boost for the ramp. Then sprint home on the treadmill. ${workout.stars[0]} reps earns a star.`, tip: 'Dodge the weights!' },
     boss: { name: 'The robot vacuum', what: `It’s gone haywire and it’s after you. With it close behind, drive over the blue pedal and the pressure washer will soak it. Twice should do. You can be caught three times.`, tip: 'Lead it to the washer.' },
   },
   garden: {
     race: { name: 'The final, again', what: raceWords('garden'), tip: 'Beat Sprout. Ace is quicker still.' },
     task: { name: 'Bee line', what: 'One lap of the whole garden, and the bees are faster than you. Knock over the honey jars at the edge of the road and they’ll stop to eat. Miss one and they’ll carry you off, back down the road. You can be stung twice.', tip: 'Knock over the honey!' },
-    boss: { name: 'The mower', what: 'The finale. Outrun it down the stripes, find Nine and tow him clear. Then go back for Ace, and get everyone out.', tip: 'Tow Nine to safety!' },
+    boss: { name: 'The mower', what: 'The finale. Outrun it down the stripes, find Nine and tow him clear. Ace is in there somewhere too.', tip: 'Tow Nine to safety!' },
   },
   supermarket: {
     race: { name: 'Express lane', what: raceWords('supermarket'), tip: 'Beat Trundle. Ace is quicker still.' },
@@ -212,7 +212,8 @@ function card() {
 /** The pieces of the photo that have ever been saved: every one, for whoever has got past the Study without. */
 const savedPieces = () => { const have = pieces.map((_, i) => i).filter(i => progress.seen.includes('photo/' + i)); return have.length ? have : pieces.map((_, i) => i) }
 /** A strip of the comic, once, unless it is asked for `again`. A tap brings the next panel, and after the last one goes on. */
-function comic(id: StripId, then: () => void, again = false) {
+function comic(name: StripId, then: () => void, again = false) {
+  const id = toldAs(name, progress.seen)
   if (!again && progress.seen.includes(id)) return then()
   if (here) void stage()
   const panels = strip(id, hex(savedCar().tint), tornPhoto(lastSummerPhoto, savedPieces(), { mended: true })), words = captions[id]
@@ -250,7 +251,8 @@ const model = (id: string, tint: number) => ({ ...garageCars.find(car => car.id 
 const shade = (colour: string) => parseInt(colour.slice(1), 16)
 const rivals: Record<BuiltRoom, [string, string]> = { bedroom: ['hyper', crew.button], nursery: ['speedster', crew.wobble], bathroom: ['rally', crew.socks], desk: ['muscle', crew.scuff], games: ['widebody', crew.domino], living: ['speedster', crew.teacup],
   kitchen: ['endurance', crew.crumbs], garage: ['truck', crew.dusty], garden: ['rally', crew.sprout], supermarket: ['endurance', crew.trundle], beach: ['speedster', crew.sandy] }
-const rivalCars = (nine = false) => [nine ? model('classic', 0xc8202a) : model(rivals[here!][0], shade(rivals[here!][1])), model('dome', 0xe0a326), model('truck', 0x8f98a8)]
+/** In the finale the first is Button, who goes back for Ace if nobody else does. */
+const rivalCars = (finale = false) => [finale ? model(rivals.bedroom[0], shade(rivals.bedroom[1])) : model(rivals[here!][0], shade(rivals[here!][1])), model('dome', 0xe0a326), model('truck', 0x8f98a8)]
 let playing: CampaignEvent | undefined
 const loaded = async (url: string) => { const picture = new Image(); picture.src = url; await picture.decode(); return picture }
 async function build() {
@@ -486,7 +488,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   hosted?.begin(game)
   if (!hosted && 'app' in ready) showRaceRoad(ready.app, room, !game.own)
   if ('begin' in ready) ready.begin(game)
-  const drive = demo ? campaignPilot(game, { careless: demo === 'careless' }) : undefined
+  const drive = demo ? campaignPilot(game, { careless: demo === 'careless', onward: demo === 'onward' }) : undefined
   nowPlaying(room + '/' + event)
   pause.during({ leave: card, again: () => void play(event, true) }, 'Leave this event')
   screen.hidden = true
@@ -501,7 +503,8 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   // Where the car plays the tune itself, the room's own song would drown it.
   if (room === 'living' && event === 'task') setMix({ ...mix, music: 0 })
   // ?skip= has the game's driver get this many seconds in before anything is drawn.
-  if (drive) for (let k = Number(asked.get('skip')) / fixedStep; k > 0 && run.phase !== 'done'; k--) game.step(drive())
+  const skipTo = drive ? Number(asked.get('skip')) || 0 : 0
+  for (let k = skipTo / fixedStep; k > 0 && run.phase !== 'done'; k--) game.step(drive!())
   run.moments.length = 0
   // ?wake=1 has the sleeping giant wake there and then.
   if (asked.get('wake') && game.boss === 'sleeper') run.noise = 1.05
@@ -516,7 +519,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   let shownPieces = 'none yet'
   let turned: number | undefined, watching = false, glance = 0, glanced = { x: 0, y: 0, z: 0 }, shake = 0, wider = 0
   const lean = leaning(), follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
-  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = game.rule?.opens ? 0 : 5, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
+  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = game.rule?.opens ? 0 : 5 - skipTo, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
   const nextRow = (at: number) => ['1st', '2nd', '3rd', '4th'][at - 1]
   function frame(now: number) {
     looping = requestAnimationFrame(frame)
@@ -589,7 +592,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
       const close = game.giant?.threat(), wish = away > .02 ? 1 : close ? Math.max(0, Math.min(1, (1500 - Math.hypot(close.x - me.car.x, close.y - me.car.y)) / 700)) * .85 : 0
       wider += (wish - wider) * (1 - Math.exp(-delta / 320))
       if ('drawGiant' in ready) ready.drawGiant(game)
-      ready.draw({ ...view, x: ax + x + (glanced.x - ax - x) * away + jolt, y: ay + y + (glanced.y - ay - y) * away + jolt, z: az + (glanced.z - az) * away }, poses as Parameters<typeof ready.draw>[1], game.props, { mine: 0, snake: game.rule?.snake?.(), loose: game.tot?.baby(), side: game.tot?.side(), away: glance > .5, effect: game.giant ? { orbit: 0, zoom: 1 - .36 * wider } : undefined, shot: game.tot?.shot() })
+      ready.draw({ ...view, x: ax + x + (glanced.x - ax - x) * away + jolt, y: ay + y + (glanced.y - ay - y) * away + jolt, z: az + (glanced.z - az) * away }, poses as Parameters<typeof ready.draw>[1], game.props, { mine: 0, snake: game.rule?.snake?.(), loose: game.tot?.baby(), side: game.tot?.side(), knock: game.tot?.knock(), away: glance > .5, effect: game.giant ? { orbit: 0, zoom: 1 - .36 * wider } : undefined, shot: game.tot?.shot() })
     }
     first = false
     recoveries = me.recovery
@@ -622,6 +625,8 @@ async function play(event: EventId, again = false, from?: Result['from']) {
         if (!taughtClose) { taughtClose = true; told = 'Near miss! That fills your boost.'; toldFor = 3 }
       }
       if (moment === 'giggle') [0, 1, 2, 3].forEach(i => setTimeout(() => blip(720 - i * 40, 1050 - i * 60, .11), i * 135))
+      // A car into the side of the crib.
+      if (moment === 'knock') { rap('wood', 1, .7); blip(190, 60, .16) }
       if (moment === 'clunk') { blip(150, 55, .22); setTimeout(() => blip(210, 90, .12), 90) }
       if (moment === 'dud') blip(110, 82, .16)
       if (moment.includes(':')) { const [by, pitch] = moment.split(':'); playNote(by as keyof typeof instruments, +pitch) }
@@ -679,16 +684,18 @@ async function play(event: EventId, again = false, from?: Result['from']) {
 /** How far each event has been got through in this visit, 0 to 1, for whoever loses it again. */
 const furthest = new Map<string, number>()
 /** `got` is how much of it was done, 0 to 1, where that can be said, and `close` how many near misses there were. */
-function results(event: EventId, { stars: won, line, from }: Result, found?: number[], got?: number, close = 0) {
+function results(event: EventId, { stars: won, line, from, ending: went }: Result, found?: number[], got?: number, close = 0) {
   cancelAnimationFrame(looping)
   stopDriving()
   release()
   nowPlaying()
   pause.during()
   setScene('results')
-  const room = here!, own = placed(room), ending = `${room}/end` as const, firstBoss = event === 'boss' && won > 0 && !progress.seen.includes(ending)
+  const room = here!, own = placed(room), ending: StripId = went === 'left' ? 'garden/left' : toldAs(`${room}/end`, progress.seen), firstBoss = event === 'boss' && won > 0 && !progress.seen.includes(ending)
   const bag = room === 'kitchen' && event === 'boss' && won > 0 && !progress.stars['kitchen/boss']
   if (won) for (const i of found ?? []) if (!progress.seen.includes('photo/' + i)) progress.seen.push('photo/' + i)
+  // Which way the finale went is kept as soon as it is won, whether or not its comic is watched: the Beach is told by it (toldAs).
+  if (won && room === 'garden' && event === 'boss') { const way = went === 'left' ? 'ace/left' : 'ace/fetched'; if (!progress.seen.includes(way)) progress.seen.push(way) }
   const opened = record(progress, room, event, won), door = openRooms(progress).at(-1)!
   keepProgress(progress)
   if (opened) justOpened = door.id
@@ -703,7 +710,7 @@ function results(event: EventId, { stars: won, line, from }: Result, found?: num
   show(`<div class="column result"><h2>${won ? events[room][event].name : lostTitle(far)}</h2>${stars(won)}${found ? tornPhoto(lastSummerPhoto, found) : ''}<p>${line}</p>${way}${wayWords || shaves ? `<p class="soft">${[wayWords, shaves].filter(Boolean).join(' ')}</p>` : ''}${best > won && won ? `<p class="soft">Your best here is ${best} stars.</p>` : ''}
     ${opened ? `<p><b>A door has opened: the ${door.name}.</b></p>` : ''}${bag ? '<p>There’s an open shopping bag by the door, too. The Supermarket is on the map.</p>' : ''}${!won && helped(progress, room, event) && event === 'boss' ? `<p class="soft">From now on ${easier[room]}, for two stars at most.</p>` : ''}
     <button type="button" class="go" id="on">${onward}</button><div class="row">${won || opened ? '<button type="button" class="plain" id="again">Again</button>' : ''}<button type="button" class="plain" id="card">${own.name}</button></div></div>`, true)
-  const go = () => firstBoss ? comic(ending, () => room === 'garden' ? comic('ending', () => comic('loft', house)) : house()) : opened ? house() : !won ? play(event, true, from) : following ? begin(following) : house()
+  const go = () => firstBoss ? comic(ending, () => room === 'garden' ? comic(went === 'left' ? 'ending/left' : 'ending', () => comic('loft', house)) : house()) : opened ? house() : !won ? play(event, true, from) : following ? begin(following) : house()
   on('#on', () => found && won ? comic('desk/task', go, true) : go())
   on('#again', () => play(event, true))
   on('#card', card)

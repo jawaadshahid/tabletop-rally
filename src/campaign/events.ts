@@ -43,6 +43,7 @@ import type { GarageWorld } from '../garage/garage-physics.ts'
 import { layPads, padSurfaces } from './lava-boss.ts'
 import { studyLayouts } from './layouts.ts'
 import { roomLayouts } from './room-layouts.ts'
+import { solidRows } from './rows.ts'
 import { shoppingSpots } from './layouts/supermarket.ts'
 import type { Layout } from './layouts.ts'
 import { paperFeed, paperStart } from './paper-feed.ts'
@@ -97,7 +98,7 @@ export const rules = {
 
 export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean; /** Where the car is, while this bubble has it. */ carrying?: { x: number; y: number; z: number } }
 export type Result = Outcome
-export type Moment = Played | 'shot' | `chain${number}` | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam' | 'close'
+export type Moment = Played | 'shot' | `chain${number}` | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'knock' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam' | 'close'
 
 const wrap = (value: number, n: number) => ((value % n) + n) % n
 const plural = (count: number, one: string) => count + ' ' + one + (count === 1 ? '' : 's')
@@ -135,7 +136,7 @@ const direct = {
 const hosted: Record<Exclude<BuiltRoom, DirectRoom>, (seed: number) => ReturnType<typeof trackRace>> = {
   bathroom: bathroomRace, desk: officeRace, games: gamesRace, living: livingRace, kitchen: () => kitchenRace(), garage: garageRace, garden: () => gardenRace(), supermarket: supermarketRace, beach: beachRace,
 }
-/** The Garage without the robot vacuum on its round: it is after the player. */
+/** The Garage without the robot vacuum on its round: it is after the player, or has been put away for the gym circuit. */
 const robotless = { ...shed, gym: shed.gym && { ...shed.gym, robot: { ...shed.gym.robot, height: -1 } } }
 /** The Study's cat during the paper round: on the floor in the middle of it with its yarn, looking up at whoever goes by in front of it. */
 const catSits = { x: -640, y: 318, z: 0, heading: -Math.PI / 2, lift: 0 }, none: Thing[] = []
@@ -171,7 +172,9 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   }
   const round = room === 'desk' && event === 'task' ? studyLayouts.paperRound() : undefined, study = round ?? (room === 'desk' && boss ? studyLayouts.catArena() : undefined)
   // Any other room with a road of its own for this (room-layouts.ts): its race is run on that road, with everything else in the room as it is.
-  const routed = study || event === 'race' ? undefined : roomLayouts[room]?.[event]?.(seed), layout: Layout | undefined = study ?? routed
+  const route = study || event === 'race' ? undefined : roomLayouts[room]?.[event]?.(seed), paved = route && pave(route.track, route.things, room)
+  // What stands in the rows beside it is as solid as it is drawn (rows.ts).
+  const routed = route && paved && { ...route, track: { ...route.track, colliders: solidRows(route.track.colliders, paved.paving) } }, layout: Layout | undefined = study ?? routed
   const race = drawn ? trackRace(routed?.track ?? direct[drawn].track, scene => {
     props = scene.props
     const run = hazards = direct[drawn].run(scene, seed, boss === 'baby' ? () => coming() : undefined, room === 'bedroom' && event === 'task', () => !!tot?.escaped)
@@ -200,7 +203,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
         } }
     }, sample => study.edges[sample])
     : routed && room === 'kitchen' ? kitchenRace(routed) : routed && room === 'garden' ? gardenRace(routed) : routed && room === 'supermarket' ? supermarketRace(seed, routed) : routed && room === 'beach' ? beachRace(seed, routed)
-    : room === 'garage' && (boss || routed) ? trackRace(routed ? { ...routed.track, gym: boss ? robotless.gym : routed.track.gym } : robotless, undefined, routed && (sample => routed.edges[sample])) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
+    : room === 'garage' && (boss || routed) ? trackRace(routed ? { ...routed.track, gym: robotless.gym } : robotless, undefined, routed && (sample => routed.edges[sample])) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
   const { n, finishSample } = race.course
   const sides = room !== 'nursery' ? [] : [...new Set(nursery.hazards.baby.spots.map(spot => spot.side))].map(side => {
     const here = nursery.hazards.baby.spots.filter(spot => spot.side === side), { grab } = here[Math.floor(here.length / 2)]
@@ -302,13 +305,13 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     // Once they are up it is the way to the line that counts.
     : boss === 'sleeper' ? Math.max(0, Math.min(1, far(0) / rules.laps)) : undefined
 
-  function finish(stars: number, line: string, from?: Result['from']) {
+  function finish(stars: number, line: string, from?: Result['from'], ending?: Result['ending']) {
     run.phase = 'done'
-    run.result = { stars: help ? Math.min(helpedStars, stars) : stars, line, from }
+    run.result = { stars: help ? Math.min(helpedStars, stars) : stars, line, from, ending }
   }
   function judge() {
     const over = rule?.outcome()
-    if (over) finish(over.stars, over.line, over.from)
+    if (over) finish(over.stars, over.line, over.from, over.ending)
     if (rule) return
     if (event === 'race') {
       if (me.laps < rules.laps) return
@@ -413,7 +416,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   const next = () => pickups.filter(pickup => pickup.shown && !pickup.taken).map(pickup => ({ ...pickup, ahead: wrap(pickup.sample - me.sample + 6, n) })).sort((a, b) => a.ahead - b.ahead)[0] ?? rule?.goal?.()
   /** What the event has laid out in the room, and whatever of that moves. */
   // A room's own road is drawn in one piece (paving.ts); the Study's are paper and fences, and stay as they are.
-  const paved = routed ? pave(routed.track, routed.things, room) : undefined, own: Thing[] | undefined = paved && [...paved.rest, { kind: 'road', x: 0, y: 0, z: 0, heading: 0, road: paved.paving }]
+  const own: Thing[] | undefined = paved && [...paved.rest, { kind: 'road', x: 0, y: 0, z: 0, heading: 0, road: paved.paving }]
   const laid = (): Thing[] => layout ? paper ? [...layout.things, ...paper.things()] : own ?? layout.things : none
   return { get giant() { return awake }, /** Is the car in a bubble of the task's own? */ get floating() { return !!held }, room, event, boss, rule, tot, piece, next, run, race, hazards, props, pickups, rivals, me, task, step, cars, position, far, done, laid, paper, /** Is it on a road of its own (layouts.ts)? */ own: !!layout }
 }

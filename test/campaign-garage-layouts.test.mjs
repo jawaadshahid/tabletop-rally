@@ -1,13 +1,16 @@
-// The Garage's boss on its own road (src/campaign/layouts/garage.ts), driven by a computer driver. Nobody plays it here.
+// The Garage's task and its boss, each on its own road (src/campaign/layouts/garage.ts), driven by a computer driver. Nobody plays it here.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { campaignEvent } from '../src/campaign/events.ts'
-import { garageLayouts } from '../src/campaign/layouts/garage.ts'
+import { circuit, garageLayouts } from '../src/campaign/layouts/garage.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
+import { heaves, rolls, swings, workout } from '../src/campaign/workout.ts'
 import { maxRoadSpeed } from '../src/driving.ts'
 import { track } from '../src/garage/garage-course.ts'
 import { aiDriver } from '../server/ai-driver.ts'
 import { trackRace } from '../server/garage-race.ts'
+import { cameraPitch, groundScale } from '../src/isometric.ts'
+import { deskCameraDistance, trackHalfHeight } from '../src/track-camera.ts'
 
 /** `clumsy` taps the steering to full lock one way or the other every second or so, as somebody does who cannot hold a line. */
 function play(driver, seed = 1, clumsy = false) {
@@ -35,8 +38,7 @@ function clear(box, x, y) {
 const lengthOf = points => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + Math.hypot(q[0] - p[0], q[1] - p[1]) }, 0)
 const inside = (zone, x, y) => Math.abs(x - zone.x) < zone.halfX && Math.abs(y - zone.y) < zone.halfY
 
-test('the vacuum has a road of its own all round the shed, as long as seven tenths of the race, and the gym circuit keeps the road of the race', () => {
-  assert.equal(garageLayouts.task, undefined)
+test('the vacuum has a road of its own all round the shed, as long as seven tenths of the race', () => {
   const { track: own, edges, things } = garageLayouts.boss(1), { points } = own, n = points.length
   assert.equal(edges.length, n)
   assert.ok(Math.min(...edges) >= 60)
@@ -168,4 +170,138 @@ test('once round it with nothing after the car: no crash, no fall, nobody put ba
   assert.ok(beneath > 10)
   // Over the road on its bridge, and no higher.
   assert.ok(top > 58 && top < 63, top.toFixed(1))
+})
+
+// ---------------------------------------------------------------- the gym circuit
+const task = garageLayouts.task(1), { weave, jump, beam, racks, plates } = circuit
+/** Everything that is in the way on it and does not move, for what it goes over: its own rails and weights, and not what is under its boards. */
+const near = (x, y) => task.track.points.reduce((best, p, i) => Math.hypot(p[0] - x, p[1] - y) < Math.hypot(task.track.points[best][0] - x, task.track.points[best][1] - y) ? i : best, 0)
+function gym(driver, seed = 1, each = () => {}) {
+  const game = campaignEvent('garage', 'task', { seed }), drive = campaignPilot(game, driver), moments = []
+  for (let k = 0; k < 130 * 120 && game.run.phase !== 'done'; k++) { const controls = drive(); game.step(each(game, controls) ?? controls); moments.push(...game.run.moments.splice(0)) }
+  assert.equal(game.run.phase, 'done', 'seed ' + seed)
+  return { game, stars: game.run.result.stars, time: game.run.time, moments, ...game.rule.tally() }
+}
+
+test('the gym circuit has a road of its own round the shed, from the treadmill back to the treadmill, and most of it is not the road of the race', () => {
+  const { points } = task.track, n = points.length
+  assert.ok(lengthOf(points) > 13000, lengthOf(points).toFixed(0))
+  assert.equal(task.edges.length, n)
+  // Where it lies on the race's road and goes the same way: its treadmill.
+  const way = (list, i) => { const a = list[i], b = list[(i + 1) % list.length]; return Math.atan2(b[1] - a[1], b[0] - a[0]) }
+  const shared = points.filter(([x, y, z], i) => track.points.some((p, j) => Math.hypot(p[0] - x, p[1] - y) < 40 && Math.abs(p[2] - z) < 15 && Math.cos(way(points, i) - way(track.points, j)) > .8)).length
+  assert.ok(shared < n * .1, `${shared} of ${n}`)
+  // On the floor nothing of the shed's stands on it or within 4 of its edge. Off it, it is over what is there: ladders, the plank by the
+  // treadmill and the race's jump. The tray and the treadmill are the room's own.
+  const own = ([x, y, z]) => z > 0 && x > -1060 && x < -50 && y > -790 && y < 130
+  for (const at of points) if (!own(at)) for (const box of track.colliders) if (box.z0 < at[2] + 30 && box.z1 > at[2] + 2 && !/Ladder/.test(box.name)) assert.ok(clear(box, at[0], at[1]) > circuit.half + 4 || at[2] > 0 && at[2] < 56 && /Plank/.test(box.name) && clear(box, at[0], at[1]) > 0, `${box.name} at ${at}`)
+  for (const [x, y, z] of points) for (const box of track.colliders) if (/Ladder/.test(box.name) && clear(box, x, y) < 0) assert.ok(z > box.z1 + 2, `${box.name} at ${x}, ${y}, ${z}`)
+  // Two stretches of it side by side have a rail or a wall of tins between them.
+  const walls = task.things.filter(({ kind }) => ['kerbRed', 'kerbWhite', 'pencil'].includes(kind))
+  for (let i = 0; i < n; i++) for (let j = i + 25; j < n; j++) {
+    if (n - (j - i) < 25 || Math.hypot(points[i][0] - points[j][0], points[i][1] - points[j][1]) >= 2.2 * circuit.half + 20 || Math.abs(points[i][2] - points[j][2]) > 40) continue
+    assert.ok(walls.some(wall => Math.hypot(wall.x - (points[i][0] + points[j][0]) / 2, wall.y - (points[i][1] + points[j][1]) / 2) < 60), `nothing between ${points[i]} and ${points[j]}`)
+  }
+})
+
+test('nothing is taped on the treadmill, and the robot vacuum is put away', () => {
+  const belt = track.gym.treadmill, cos = Math.cos(belt.heading), sin = Math.sin(belt.heading)
+  for (const { kind, x, y } of task.things) if (['bed', 'lane', 'grid'].includes(kind)) {
+    const ahead = (x - belt.x) * cos + (y - belt.y) * sin, aside = (y - belt.y) * cos - (x - belt.x) * sin
+    assert.ok(!(ahead > 0 && ahead < belt.length && Math.abs(aside) < belt.half), `${kind} at ${x}, ${y}`)
+  }
+  const game = campaignEvent('garage', 'task'), { x, y } = game.run.state.rogue
+  assert.ok(y < -1199 && task.track.points.every(p => Math.hypot(p[0] - x, p[1] - y) > 300))
+})
+
+test('there is a way past everything on it: wide enough for a car, or open for long enough', () => {
+  // A car is 20 wide. Past a plate at either end of its roll, a dumbbell in the weave, and a kettlebell.
+  const { half } = circuit, most = of => Math.max(...Array.from({ length: 200 }, (_, k) => Math.abs(of(0, k * .02).off)))
+  assert.ok(half + most(rolls) - workout.plate.low > 3 * 20)
+  assert.ok(circuit.boards + most(swings) - workout.bell.radius > 4 * 20)
+  assert.ok(half + weave.off - 54 > 2.5 * 20)
+  // Each dumbbell there lies across the side of the road that its mat is not on.
+  const lying = campaignEvent('garage', 'task', { seed: 1 }).rule.weights().filter(({ y }) => y > 1500), on = of => lying.filter(({ kind }) => kind === of).sort((a, b) => b.x - a.x)
+  assert.equal(on('dumbbell').length, weave.x.length)
+  on('dumbbell').forEach(({ x, y }, i) => { const mat = on('mat')[i]; assert.ok(Math.abs(mat.x - x) < 12 && (mat.y - weave.y) * (y - weave.y) < 0, `${x}, ${y}`) })
+  // A bar is up for longer than a car takes to get under it, and down for long enough to matter.
+  const times = Array.from({ length: 1000 }, (_, k) => heaves(0, k / 1000 * racks.every)), up = times.filter(({ lift }) => lift > 20).length / 1000 * racks.every, shut = times.filter(({ lift }) => lift < 16).length / 1000 * racks.every
+  assert.ok(up > 1.4 && shut > .5, `${up} ${shut}`)
+  // All of it is on the road.
+  for (const [x, y] of [...plates.x.map(x => [x, plates.y]), ...racks.x.map(x => [x, racks.y]), ...weave.x.map(x => [x, weave.y]), [jump.x, jump.rows[0]], ...beam.bells, ...circuit.mats]) { const p = task.track.points[near(x, y)]; assert.ok(Math.hypot(p[0] - x, p[1] - y) < 16, `${x}, ${y}`) }
+})
+
+test('who drives it with care gets their stars in a minute or so, and who drives straight on gets none', () => {
+  const careful = [1, 2, 3, 4].map(seed => gym({}, seed)), slower = [5, 6].map(seed => gym({ pace: .8 }, seed)), careless = [1, 2, 3, 4].map(seed => gym({ careless: true }, seed))
+  assert.ok(careful.every(({ stars, time }) => stars >= 2 && time > 58 && time < 85), careful.map(({ stars, time }) => stars + '/' + time.toFixed(0)).join())
+  assert.ok(slower.every(({ stars }) => stars >= 2), slower.map(({ stars }) => stars).join())
+  assert.ok(careless.every(({ stars }) => stars === 0), careless.map(({ stars }) => stars).join())
+  assert.ok(careless.every(({ hits }) => hits >= 5))
+  // Three stars leave room for a slip or two, and not for more.
+  const { most } = careful[0]
+  assert.ok(workout.stars[2] >= most - 4 && workout.stars[2] < most, `${workout.stars[2]} of ${most}`)
+})
+
+/** Where a spot is on an upright phone's screen, 390 wide, for a car that comes along at this speed: the follow camera of the garage. */
+function onScreen(car, heading, speed, spot, height) {
+  const lead = 35 + Math.min(50, speed / 7), dx = spot.x - car.x - Math.cos(heading) * lead, dy = spot.y - car.y - Math.sin(heading) * lead
+  const right = (dx - dy) * Math.SQRT1_2, nearer = (dx + dy) * Math.SQRT1_2, scale = deskCameraDistance / (deskCameraDistance - nearer * Math.cos(cameraPitch)) * height / 2 / trackHalfHeight(390, height, false)
+  return { x: 195 + right * scale, y: height / 2 + nearer * groundScale * scale }
+}
+test('on an upright phone the dumbbells of the weave and the racks come from the top of the screen, clear of the controls', () => {
+  // The steering pad and the pedals take up the bottom 170 or so. Worked out, not seen on a phone.
+  for (const height of [664, 844]) for (const { kind, x, y } of campaignEvent('garage', 'task', { seed: 1 }).rule.weights()) if (y > 1500 && kind !== 'mat') for (const ahead of [150, 200, 250, 300]) {
+    const at = onScreen({ x: x + ahead, y: racks.y }, Math.PI, 350, { x, y }, height)
+    assert.ok(at.y < height / 2 + 20 && at.x > 0 && at.x < 390, `${kind} ${ahead} ahead is at ${at.x.toFixed(0)}, ${at.y.toFixed(0)}`)
+  }
+})
+
+test('a car that runs into a dumbbell of the weave is stopped by it, shoves it off the road and drives on without backing up', () => {
+  const game = campaignEvent('garage', 'task', { seed: 3 }), drive = campaignPilot(game), { car } = game.me, [x] = weave.x, y = weave.y - weave.off, gas = { left: false, right: false, gas: true, brake: false }
+  while (!(car.y > 1500 && car.x < 1790)) game.step(drive())
+  Object.assign(car, { x: x + 80, y, heading: Math.PI, vx: -350, vy: 0 })
+  const { hits } = game.rule.tally(), there = () => game.rule.weights().some(each => each.kind === 'dumbbell' && each.y > 1500 && Math.abs(each.x - x) < 200 && Math.abs(each.y - y) < 200)
+  game.run.moments.length = 0
+  let slowest = Infinity
+  for (let k = 0; k < 2 * 120 && car.x > x - 160; k++) { game.step(gas); slowest = Math.min(slowest, -car.vx) }
+  assert.ok(slowest > 0 && slowest < 180, slowest.toFixed(0))
+  assert.equal(game.rule.tally().hits, hits + 1)
+  assert.ok(game.run.moments.includes('bang') && !there() && car.x < x - 150, car.x.toFixed(0))
+})
+
+test('the ramp wants the boost: without it the car comes down in the dumbbells, is slowed by them, and gets on', () => {
+  const on = ({ car }) => car.x > jump.x - 110 && car.x < jump.x + 110 && car.y < jump.from + 200 && car.y > jump.rows[1] - 200
+  const leap = (speed, boost) => {
+    let before, after, slowest = Infinity
+    gym({}, 6, (game, controls) => {
+      if (!on(game.me)) return
+      const { car } = game.me, v = Math.hypot(car.vx, car.vy), { reps } = game.rule.tally()
+      before ??= reps
+      after = reps
+      if (car.y < jump.lip) slowest = Math.min(slowest, v)
+      return { ...controls, gas: v < speed || boost, brake: !boost && v > speed + 20, boost: boost && car.y > jump.lip }
+    })
+    return { won: after - before, slowest }
+  }
+  assert.equal(leap(450, true).won, workout.worth.jump)
+  for (const speed of [200, 330, 450]) { const { won, slowest } = leap(speed, false); assert.equal(won, 0, speed + ' units/s'); assert.ok(slowest < 150) }
+})
+
+test('what is in the way is solid: a shut bar stops a car, and one that comes down on it flattens it', () => {
+  // Waits in front of the last bar with the gas on, or under it.
+  const at = (x, when) => {
+    const game = campaignEvent('garage', 'task', { seed: 3 }), drive = campaignPilot(game), { car } = game.me, heard = []
+    while (!(car.x < 1100 && car.x > 600 && Math.abs(car.y - racks.y) < 40)) game.step(drive())
+    const bar = () => game.rule.weights().find(({ kind, x }) => kind === 'rack' && Math.abs(x - racks.x[0]) < 20)
+    while (!when(bar(), game)) { Object.assign(car, { x, y: racks.y, heading: Math.PI, vx: 0, vy: 0 }); game.step({ left: false, right: false, gas: false, brake: false }) }
+    game.run.moments.length = 0
+    let furthest = Infinity, crashed = false
+    for (let k = 0; k < 40; k++) { game.step({ left: false, right: false, gas: true, brake: false }); heard.push(...game.run.moments.splice(0)); furthest = Math.min(furthest, car.x); crashed ||= car.phase === 'crashed' }
+    return { furthest, crashed, heard }
+  }
+  const shut = at(racks.x[0] + 62, ({ lift }) => lift === 0)
+  assert.ok(shut.furthest > racks.x[0] + 50 && !shut.crashed, shut.furthest.toFixed(0))
+  let last = 0
+  const under = at(racks.x[0], ({ lift }) => { const falls = lift < last; last = lift; return falls && lift > 30 })
+  assert.ok(under.crashed && under.heard.includes('smash'), under.heard.join())
 })

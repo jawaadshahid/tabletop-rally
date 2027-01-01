@@ -31,8 +31,9 @@ import { cloth, poolRules } from '../src/campaign/pool-boss.ts'
 import { missing, pieces } from '../src/campaign/torn-photo.ts'
 import { captions } from '../src/campaign/captions.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
-import { strip } from '../src/campaign/strips.ts'
+import { strip, toldAs } from '../src/campaign/strips.ts'
 import { handAt } from '../src/nursery/baby.ts'
+import { babyRig, boneNames } from '../src/nursery/baby-rig.ts'
 import { nursery } from '../src/nursery/nursery-course.ts'
 
 /** Half the mower's width over its wheels, as in real-mower.ts, which only a browser can load. */
@@ -142,7 +143,7 @@ test('progress from two devices is made into one, the same whichever way round, 
   const everything = nothingYet()
   for (const room of rooms) for (const event of eventIds) everything.stars[room.id + '/' + event] = 3
   for (const trip of trips) for (const event of eventIds) everything.stars[trip.id + '/' + event] = 3
-  everything.seen = ['opening', 'ending', 'loft', ...rooms.map(({ id }) => 'ticket/' + id), ...[...rooms, ...trips].flatMap(room => ['open', 'boss', 'end'].map(part => room.id + '/' + part))]
+  everything.seen = ['opening', 'ending', 'loft', 'garden/left', 'ending/left', 'beach/open/left', 'beach/end/left', ...rooms.map(({ id }) => 'ticket/' + id), ...[...rooms, ...trips].flatMap(room => ['open', 'boss', 'end'].map(part => room.id + '/' + part))]
   assert.ok(JSON.stringify(everything).length < 1900, JSON.stringify(everything).length + ' characters')
 })
 
@@ -205,6 +206,56 @@ test('the baby on the loose: both scenes hold the race still and can be skipped,
   for (let k = 0; k < 120; k++) game.step(idle)
   tot.skip()
   assert.equal(tot.stage, 'pit')
+})
+
+test('the loose baby goes over what is in its way, not through it, and keeps its mouth shut round its pacifier', () => {
+  const metre = 545, walls = nursery.shapes.filter(s => s.k === 'box' && /^(Low wall|Edge block|Foam wall|Mattress)$/.test(s.n)), limbs = ['handL', 'handR', 'foreArmL', 'foreArmR', 'shinL', 'shinR', 'footL', 'footR', 'head'].map(name => boneNames.indexOf(name))
+  const inside = (b, x, y, z) => { const dx = x - b.x, dy = y - b.y, c = Math.cos(b.heading), s = Math.sin(b.heading); return z > b.z0 && z < b.z1 && Math.abs(dx * c + dy * s) < b.halfX && Math.abs(dy * c - dx * s) < b.halfY }
+  const { game, drive } = upTo('freeing'), { tot } = game, seen = new Set(), sucking = { n: 0 }
+  let rig, whose, was, before
+  for (let k = 0; game.run.phase !== 'done'; k++) {
+    game.step(drive())
+    const loose = tot.baby()
+    if (k % 4 || !loose) { if (!loose) was = undefined; continue }
+    if (whose !== loose.life) { whose = loose.life; rig = babyRig(loose.spec, whose); was = undefined }
+    const { at, turn } = rig.at(loose.time, game.me.car), blocks = tot.things().filter(t => t.kind === 'block' && t.size && !t.tilt).map(t => ({ ...t, z0: t.z, z1: t.z + 62, halfX: 31, halfY: 31 }))
+    seen.add(tot.stage)
+    if (tot.stage === 'freeing' || tot.stage === 'pit') for (const i of limbs) {
+      const [x, y, z] = [at[i][0] * metre, -at[i][1] * metre, at[i][2] * metre + loose.lift]
+      assert.ok(z > 6, `${boneNames[i]} in the floor, ${tot.stage}`)
+      for (const b of [...walls, ...blocks]) assert.ok(!inside(b, x, y, z), `${boneNames[i]} in a ${b.n ?? 'block'} at ${[x, y, z].map(Math.round)}, ${tot.stage}`)
+    }
+    if (was && before === tot.stage && tot.stage === 'freeing') for (const i of limbs) assert.ok(Math.hypot(...at[i].map((v, j) => v - was[i][j])) * 30 < 4, `${boneNames[i]} jumps`)
+    was = at
+    before = tot.stage
+    if (loose.dummy && loose.time - whose.sucks > .2) {
+      // Shut, its jaw is .15 rad up from how it is modelled.
+      const [jaw, head] = ['jaw', 'head'].map(name => turn[boneNames.indexOf(name)])
+      assert.ok(Math.abs(2 * Math.acos(Math.min(1, Math.abs(jaw.reduce((sum, v, i) => sum + v * head[i], 0)))) - .15) < 1e-3)
+      sucking.n++
+    }
+  }
+  assert.ok(seen.has('freeing') && seen.has('pit') && sucking.n > 20)
+})
+
+test('Ace lets the baby out: he hits the side of the crib before it moves, it is down before the baby stirs, and he goes out through the gap', () => {
+  const { game: { tot } } = upTo('freeing'), bars = -671.7, ace = () => tot.extras()[2]
+  let hit, dropped, stirred, left, pace = 0, before = ace()
+  for (let t = 0; t < babyRules.climb.turns - .05; t += 1 / 120) {
+    tot.film()
+    const now = ace(), nose = now.y + 19, { life, time, place } = tot.baby(), { act } = life.actAt(time), baby = act.kind === 'crawl' ? place : act.a
+    assert.ok(Math.hypot(now.x - before.x, now.y - before.y, now.z - before.z) < 8, `he jumps at ${t.toFixed(2)} s`)
+    if (hit === undefined && tot.knock()) { hit = t; assert.ok(bars - nose > 0 && bars - nose < 12, 'his nose is at the bars: ' + nose.toFixed(0)); assert.ok(pace > 300, 'at a run: ' + pace.toFixed(0)) }
+    pace = Math.hypot(now.x - before.x, now.y - before.y) * 120
+    if (hit === undefined) assert.equal(tot.side(), 0, 'nothing moves until he hits it')
+    if (dropped === undefined && tot.side() === 1) dropped = t
+    if (dropped === undefined) assert.ok(nose < bars, 'he is behind the bars while they are up')
+    if (left === undefined && now.y > bars) left = t
+    if (stirred === undefined && act.kind === 'crawl') stirred = t
+    assert.ok(Math.hypot(now.x - baby.x, now.y - baby.y) > 100, 'clear of the baby')
+    before = now
+  }
+  assert.ok(hit > 2 && hit < dropped && dropped < left && dropped < stirred, [hit, dropped, left, stirred].join(', '))
 })
 
 test('the ball pit: one touch ends it, there is no way out while the baby is awake, and only the third or fourth thing dug up is the pacifier', () => {
@@ -363,7 +414,8 @@ test('every other task and boss: a driver who knows its rules gets through, and 
     if (name === 'games/task') assert.ok([3, 4, 5].some(seed => play(room, event, {}, { seed }).stars >= 1), name)
     else assert.ok(won(room, event) >= 1, name)
   }
-  for (const name of ['bathroom/task', 'desk/boss', 'games/task', 'games/boss', 'living/task', 'living/boss', 'kitchen/boss', 'garage/task', 'garden/boss']) {
+  // Not the finale: whoever drives on through it has only chosen the other ending.
+  for (const name of ['bathroom/task', 'desk/boss', 'games/task', 'games/boss', 'living/task', 'living/boss', 'kitchen/boss', 'garage/task']) {
     const [room, event] = name.split('/')
     assert.equal(won(room, event, { careless: true }), 0, name + ' without looking')
   }
@@ -781,23 +833,69 @@ test('the floor is lava: the loose books of a race are put away, and lie on the 
   assert.equal(campaignEvent('living', 'race', { seed: 3 }).race.propChanges().filter(row => row.length === 1).length, 0)
 })
 
-test('the finale: Nine is towed clear, Ace is fetched, and nobody gets out without him', () => {
-  const stages = [], game = campaignEvent('garden', 'boss', { seed: 3 }), drive = campaignPilot(game)
-  for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) { game.step(drive()); const stage = game.rule.hud().split(' ').slice(0, 2).join(' '); if (stage !== stages.at(-1)) stages.push(stage) }
-  assert.deepEqual(stages, ['Tow Nine', 'Go back', 'Way out'])
-  assert.ok(game.run.result.stars >= 2)
-  // Driving on is called back, again and again, and the way out is never reached.
-  const alone = campaignEvent('garden', 'boss', { seed: 3 }), away = campaignPilot(alone, { careless: true }), said = new Set()
-  for (let k = 0; k < 240 * 120 && alone.run.phase !== 'done'; k++) { alone.step(away()); if (alone.run.said) said.add(alone.run.said.text) }
-  assert.equal(alone.run.result.stars, 0)
-  assert.ok([...said].some(text => /Not without Ace/.test(text)) && [...said].some(text => /Ace is behind you/.test(text)), [...said].join(' | '))
+/** The finale to its end: what was said, the order its stages came in, and whether anything of it was ever nowhere. */
+function lastPart(driver = {}, drives = (game, drive) => drive()) {
+  const game = campaignEvent('garden', 'boss', { seed: 3 }), drive = campaignPilot(game, driver), stages = [], said = []
+  let button = false
+  for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) {
+    game.step(drives(game, drive))
+    const stage = game.rule.hud().split(' ')[0]
+    if (stage !== stages.at(-1)) stages.push(stage)
+    if (game.run.said) { said.push(game.run.said.text); game.run.said = undefined }
+    const cars = game.rule.extras()
+    for (const at of [...cars, ...game.rule.things()]) assert.ok(!at || [at.x, at.y, at.z, at.heading].every(Number.isFinite))
+    button ||= !!cars[1]
+  }
+  assert.equal(game.run.phase, 'done')
+  return { ...game.run.result, stages, said: said.join(' | '), button, time: game.run.time }
+}
+const coast = { left: false, right: false, gas: false, brake: false }
+
+test('the finale: turning back for Ace or driving on is up to the driver. Both get Nine out, and only the ending differs', () => {
+  const back = lastPart(), on = lastPart({ onward: true }), careless = lastPart({ careless: true })
+  assert.deepEqual(back.stages, ['Tow', 'Way', 'Ace', 'Way'])
+  assert.deepEqual([back.ending, back.button], [undefined, false])
+  assert.match(back.said, /You came back/)
+  assert.match(back.line, /nobody was left behind/)
+  for (const left of [on, careless]) {
+    assert.deepEqual([left.stages, left.ending, left.button], [['Tow', 'Way'], 'left', true])
+    assert.match(left.line, /Nine is out.*Button/)
+    assert.doesNotMatch(left.said, /You came back/)
+  }
+  // The choice costs no star, and going back is the longer way. But the road on is the harder one: the mower spits what it has run over
+  // down on it, and whoever does not look out for that pays with lives.
+  assert.ok(back.stars >= 2 && on.stars >= 2)
+  // Where a clod lands depends on where the car is by then, so one run can be lucky: over four, not looking out costs half the stars.
+  const total = driver => [1, 2, 3, 5].reduce((sum, seed) => sum + play('garden', 'boss', driver, { seed }).stars, 0)
+  const looking = total({ onward: true }), blind = total({ careless: true })
+  assert.ok(looking >= 10 && blind <= 6 && blind < looking - 3, `${blind} stars in four without looking, against ${looking}`)
+  assert.ok(back.time > on.time + 3, `${back.time} s against ${on.time}`)
+  // The game never says which to do.
+  for (const { said, stages } of [back, on]) assert.doesNotMatch(said + stages, /Go back|Turn round|Wrong way|Not without/)
+  for (const pace of [.8, .7]) assert.deepEqual([lastPart({ pace }).ending, lastPart({ pace, onward: true }).ending], [undefined, 'left'])
 })
 
-test('the gym: weights come down the belt, and only a car that dodges, aims and jumps gets its stars', () => {
+test('the finale: there is time to think again either way, and to do nothing is to leave him', () => {
+  // On for three seconds, and then back.
+  let past = 0
+  const late = lastPart({}, (game, drive) => game.rule.hud().startsWith('Way') && past++ < 360 ? { ...coast, gas: Math.hypot(game.me.car.vx, game.me.car.vy) < 250, steering: 0 } : drive())
+  assert.deepEqual([late.ending, late.stages], [undefined, ['Tow', 'Way', 'Ace', 'Way']])
+  // Turned back, and then off after all: Nine is on the rope again.
+  const game = campaignEvent('garden', 'boss', { seed: 3 }), drive = campaignPilot(game), away = campaignPilot(game, { onward: true }), ropes = () => game.rule.things().filter(({ kind }) => kind === 'rope').length
+  let turned = false
+  for (let k = 0; k < 120 * 120 && game.run.phase !== 'done'; k++) { game.step(turned ? away() : drive()); if (!turned && game.rule.hud().startsWith('Ace')) { assert.equal(ropes(), 0); turned = true } }
+  assert.deepEqual([turned, game.run.result.ending, ropes()], [true, 'left', 2])
+  // Whoever only sits there has Button go for him, before the mower is there.
+  let sat = 0
+  const sitting = lastPart({ onward: true }, (game, drive) => game.rule.hud().startsWith('Way') && sat++ < 14 * 120 ? { ...coast, brake: Math.hypot(game.me.car.vx, game.me.car.vy) > 20 } : drive())
+  assert.deepEqual([sitting.ending, sitting.button], ['left', true])
+})
+
+test('the gym: weights come down the belt and stand, roll and swing round the circuit, and only a car that dodges, aims and jumps gets its stars', () => {
   const game = campaignEvent('garage', 'task', { seed: 2 }), drive = campaignPilot(game), kinds = new Set()
   let quickest = 0
-  for (let k = 0; k < 60 * 120 && game.run.phase !== 'done'; k++) { game.step(drive()); for (const { kind } of game.rule.weights()) kinds.add(kind); quickest = Math.max(quickest, game.rule.belt()) }
-  assert.deepEqual([...kinds].sort(), ['dumbbell', 'plate'])
+  for (let k = 0; k < 105 * 120 && game.run.phase !== 'done'; k++) { game.step(drive()); for (const { kind } of game.rule.weights()) kinds.add(kind); quickest = Math.max(quickest, game.rule.belt()) }
+  assert.deepEqual([...kinds].sort(), ['bell', 'dumbbell', 'mat', 'plate', 'rack'])
   assert.ok(quickest > 20 && game.run.result.stars >= 2)
   assert.equal(play('garage', 'task', { careless: true }).stars, 0)
 })
@@ -864,7 +962,7 @@ test('the campaign steers as the game does: the stick, or the bar for whoever ch
 })
 
 test('every strip has a few panels that say what they show, and the drawings are whole', () => {
-  for (const id of ['prologue', 'opening', 'ending', 'loft', 'desk/task', ...[...rooms, ...trips].flatMap(({ id }) => ['open', 'boss', 'end'].map(part => id + '/' + part))]) {
+  for (const id of ['prologue', 'opening', 'ending', 'ending/left', 'loft', 'desk/task', 'garden/left', 'beach/open/left', 'beach/end/left', ...[...rooms, ...trips].flatMap(({ id }) => ['open', 'boss', 'end'].map(part => id + '/' + part))]) {
     const panels = strip(id, '#ffffff')
     assert.ok(panels.length >= 1 && panels.length <= 4, id)
     assert.equal(captions[id].length, panels.length, id + ' has words for every panel')
@@ -874,6 +972,46 @@ test('every strip has a few panels that say what they show, and the drawings are
       for (const tag of ['g', 'svg', 'text']) assert.equal((art.match(new RegExp(`<${tag}[ >]`, 'g')) ?? []).length, (art.match(new RegExp(`</${tag}>`, 'g')) ?? []).length, id + ' ' + tag)
     }
   }
+})
+
+test('Ace is frightened, not wicked: he cracks a little in each room, and has the photo’s last corner from the Study to the end', () => {
+  const told = id => captions[id].join(' ')
+  for (const [id, words] of [['bedroom/open', /“Nine’s gone,” says Ace\. “I looked\.”/], ['bathroom/boss', /flinches.*shower/], ['living/boss', /isn’t Ace.*lava.*Ace is caught/], ['kitchen/open', /“I was scared\.”/], ['garage/end', /Ace has gone, and so has the mower/], ['garden/boss', /Ace has gone in first.*a year late/]]) assert.match(told(id), words)
+  // The fan blows it out into the garden, he is the first to get to it there, and it is he who gives it back.
+  assert.match(told('desk/task'), /corner has blown out into the garden/)
+  assert.match(told('desk/end'), /Ace gets to it first/)
+  assert.match(told('garden/end'), /gives back the corner/)
+  // Left behind, he leaves it on the step, and is not in the last picture. Each ending is told once, whichever comes first.
+  assert.match(told('ending/left'), /Nobody saw Ace leave these.*corner.*gap/)
+  const last = id => strip(id, '#ffffff').at(-1).art.includes('#e0a326')
+  assert.deepEqual([last('ending'), last('ending/left')], [true, false])
+  const page = read('../src/campaign/campaign-page.ts')
+  assert.match(page, /went === 'left' \? 'garden\/left' : toldAs\(`\$\{room\}\/end`, progress\.seen\)/)
+  assert.match(page, /went === 'left' \? 'ending\/left' : 'ending'/)
+})
+
+test('after the finale Ace is one of the crew at the Beach only for whoever went back for him', () => {
+  const left = ['garden/left', 'ending/left', 'loft'], back = ['garden/end', 'ending', 'loft']
+  for (const id of ['beach/open', 'beach/end']) {
+    assert.deepEqual([toldAs(id, []), toldAs(id, back), toldAs(id, left)], [id, id, id + '/left'])
+    // The way it went is kept when the finale is won, so a comic that was never watched does not matter.
+    assert.deepEqual([toldAs(id, ['ace/left']), toldAs(id, ['ace/fetched']), toldAs(id, ['ace/left', 'ace/fetched'])], [id + '/left', id, id])
+    // Both endings seen, in any order: he has been fetched.
+    assert.deepEqual([toldAs(id, [...left, ...back]), toldAs(id, [...back, ...left])], [id, id])
+    // He is in both drawings, full size beside the others in one and far off in the other.
+    const aces = name => [...strip(name, '#ffffff')[0].art.matchAll(/scale\((-?[\d.]+) [\d.]+\)">\s*<path [^>]*fill="#e0a326"/g)].map(found => Math.abs(found[1]))
+    const [near] = aces(id), [far] = aces(id + '/left')
+    assert.deepEqual([aces(id).length, aces(id + '/left').length], [1, 1])
+    assert.ok(far < near * .7, `${id}: ${far} beside ${near}`)
+  }
+  assert.match(captions['beach/open/left'][0], /Ace.*on his own/)
+  assert.match(captions['beach/end/left'][0], /room in the row/)
+  assert.match(strip('beach/end/left', '#ffffff')[0].art, /stroke-dasharray/)
+  // Every other strip is told one way, and none of those that can come after the finale has him in it.
+  for (const id of ['garden/end', 'ending', 'loft', 'beach/boss', 'supermarket/open', 'supermarket/boss', 'supermarket/end']) assert.equal(toldAs(id, left), id)
+  for (const id of ['loft', 'beach/boss', 'supermarket/open', 'supermarket/boss', 'supermarket/end']) assert.doesNotMatch(captions[id].join(' '), /Ace/)
+  // The page asks before it shows a strip, and before it decides whether the last one has been seen.
+  assert.match(read('../src/campaign/campaign-page.ts'), /const id = toldAs\(name, progress\.seen\)/)
 })
 
 test('the campaign is a test page that is built and served, and that only the home screen\'s hidden line leads to', () => {

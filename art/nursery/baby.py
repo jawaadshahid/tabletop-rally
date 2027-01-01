@@ -39,6 +39,7 @@ def bones():
 
 
 ALL = bones()
+HAIRY = {}                                                              # for a part with hair on it: how much grows where, which is not to shine
 LIT = set()                                                             # parts that cloth covers as it is made and a bend uncovers: not shaded as if shut in
 INDEX = {b[0]: i for i, b in enumerate(ALL)}
 JOINT = {b[0]: b for b in ALL}
@@ -344,6 +345,7 @@ def head():
             brow = np.exp(-((z - (eye.z - c.z) - .0215 - .0070 * np.sin(np.clip(t, 0, 1) * math.pi * .8)) / .0024) ** 2) * (t > 0) * (t < 1) * np.sin(np.clip(t, 0, 1) * math.pi) ** .5 * front
             wash("#9c6d4b", .50 * brow)
         return skin
+    HAIRY[skull.name] = hairline
     return [(skull, "skin", paint, "head")]
 
 
@@ -422,6 +424,10 @@ def made(bm):
 
 
 # ------------------------------------------------------------------ the hands
+# How long its fingers are, first to little: a baby's are short and fat, well under the length of its palm.
+FINGERS = (.0315, .035, .033, .026)
+
+
 def hand(side, k):
     wrist, knuckle, bend, tip, thumb, thumb_end = (JOINT["hand" + side][2], JOINT["fingers" + side][2], JOINT["tips" + side][2], JOINT["tips" + side][3], JOINT["thumb" + side][2], JOINT["thumb" + side][3])
     f = (tip - wrist).normalized()
@@ -429,22 +435,30 @@ def hand(side, k):
     up = f.cross(s).normalized() * k
     up = up if up.z > 0 else -up
     fore = (wrist - JOINT["foreArm" + side][2]).normalized()
-    at = lambda a, b, c=0.0: wrist + f * a + s * b + up * c
-    blobs = limb(wrist - fore * .055, wrist - fore * .012, .0275, .0215, 6) + limb(wrist - fore * .008, at(.010, 0), .0205, .0200, 3)
-    blobs += [(at(.022, .010), (.0165)), (at(.022, -.010), (.0160)), (at(.034, .013), .0148), (at(.034, 0, .002), .0150), (at(.034, -.013), .0140), (at(.016, .017, -.004), .0140)]
+    H = .84                                                                # a baby's hand is small: all of it but its wrist is brought down by this
+    at = lambda a, b, c=0.0: wrist + (f * a + s * b + up * c) * H
+    blobs = limb(wrist - fore * .055, wrist - fore * .012, .0275, .0232, 6) + limb(wrist - fore * .008, at(.010, 0), .0222, .0208, 3)
+    blobs += [(centre, r * H) for centre, r in [(at(.022, .010, .001), (.0178)), (at(.022, -.010, .001), (.0172)), (at(.034, .013), .0156), (at(.034, 0, .003), .0160), (at(.034, -.013), .0148), (at(.016, .019, -.006), .0165), (at(.026, .021, -.006), .0140), (at(.018, -.016, -.004), .0150), (at(.038, .007, -.003), .0135), (at(.038, -.008, -.003), .0130),
+              (at(.011, .015), .0172), (at(.011, -.015), .0172), (at(.037, .0205, .001), .0132), (at(.037, -.0205, .001), .0130), (at(.024, -.0195, .001), .0150)]]
     # Four short fat fingers, a little apart, and dimples over the knuckles.
-    dimples = []
-    for i, across in enumerate((.0205, .0070, -.0070, -.0200)):
-        long, aim = (.036, .040, .038, .031)[i], (.13, .03, -.05, -.17)[i]
+    dimples, creases = [], []
+    for i, across in enumerate((.0252, .0086, -.0086, -.0248)):
+        long, aim = FINGERS[i] * H, (.22, .06, -.08, -.26)[i]
         way = (f * math.cos(aim) + s * math.sin(aim)).normalized()
-        root = at(.041, across)
+        root = at(.044, across)
         dimples.append(root + up * .012)
-        for j, t in enumerate((0, .16, .33, .5, .67, .84, 1)):
-            r = (.0086, .0083, .0077, .0080, .0072, .0072, .0066)[j] * (1, 1.03, 1, .92)[i]
+        # Each is three fat segments, with a crease between one and the next, and a round end.
+        for j, t in enumerate((0, .13, .26, .40, .52, .64, .76, .88, 1)):
+            r = (.0073, .0082, .0089, .0087, .0089, .0087, .0082, .0080, .0071)[j] * (1, 1.03, 1, .90)[i] * H * 1.06
             blobs.append((root + way * long * t - up * (.0052 * t * t), r))
+            if j in (3, 6):
+                creases.append((root + way * long * t - up * (.0052 * t * t), way))
     aim = (thumb_end - thumb).normalized()
-    blobs += [(thumb + aim * .034 * t, r) for t, r in ((0, .0118), (.25, .0106), (.5, .0092), (.75, .0088), (1, .0074))]
-    nails = [(at(.041, a) + (f * math.cos(q) + s * math.sin(q)) * (l + .001) + up * (.0066 - .0052), up) for a, l, q in zip((.0205, .0070, -.0070, -.0200), (.036, .040, .038, .031), (.13, .03, -.05, -.17))]
+    # Its thumb stands out from the side of its hand, a finger of its own.
+    aim = (aim + s * .45).normalized()
+    blobs += [(thumb + aim * .040 * H * t, r * H) for t, r in ((0, .0128), (.2, .0120), (.4, .0110), (.55, .0104), (.7, .0104), (.85, .0100), (1, .0088))]
+    creases.append((thumb + aim * .040 * H * .55, aim))
+    nails = [(at(.041, a) + (f * math.cos(q) + s * math.sin(q)) * (l * H + .001) + up * (.0066 - .0052) * H, up) for a, l, q in zip((.0252, .0086, -.0086, -.0248), FINGERS, (.22, .06, -.08, -.26))]
 
     def dents(p, n):
         m = np.zeros_like(p)
@@ -453,20 +467,31 @@ def hand(side, k):
         along = (p - np.array(wrist)) @ np.array(fore)
         for spot, deep in ((-.002, .0034), (-.036, .0026)):                 # the crease of a fat wrist, and one more above it
             m -= n * (deep * np.exp(-((along - spot) / .0030) ** 2))[:, None]
+        for a, b in ((.0169, .22), (0, 0), (-.0167, -.22)):                 # the clefts between its fingers, cut back to its palm
+            d = p - np.array(at(.049, a))
+            m -= n * (.0034 * np.exp(-((d @ np.array(s)) / .0024) ** 2 - ((d @ np.array(f)) / .0075) ** 2))[:, None]
+        for spot, way in creases:                                           # the folds of its fingers, deepest underneath
+            d = p - np.array(spot)
+            on = d @ np.array(way)
+            m -= n * (.0011 * np.clip(-(n @ np.array(up)) + .15, 0, 1) * np.exp(-(on / .0016) ** 2) * (np.linalg.norm(d, axis=1) < .013))[:, None]
         return m
-    obj = thinned(melted(blobs, .0013, 3, [dents]), 2500)
+    obj = thinned(melted(blobs, .0011, 4, [dents]), 4200)
 
     def paint(p, n):
         skin = np.tile(rgb(SKIN), (len(p), 1))
         along = (p - np.array(wrist)) @ np.array(f)
         under = np.clip(-(n @ np.array(up)), 0, 1)
-        k = .50 * np.clip((along - .055) / .025, 0, 1) + .28 * under * (along > 0)
+        k = .30 * np.clip((along - .050) / .020, 0, 1) + .16 * under * (along > 0)
         for d in dimples:
             k = k + .30 * np.exp(-((p - np.array(d)) ** 2).sum(1) / .0050 ** 2)
         skin = skin + (rgb(ROSY) - skin) * np.clip(k, 0, .8)[:, None]
         for spot in (-.002, -.036):
             crease = np.exp(-((((p - np.array(wrist)) @ np.array(fore)) - spot) / .0022) ** 2) * (along < .01)
             skin = skin + (rgb("#cf8a72") - skin) * (.6 * crease)[:, None]
+        for spot, way in creases:
+            d = p - np.array(spot)
+            fold = np.exp(-((d @ np.array(way)) / .0012) ** 2) * (np.linalg.norm(d, axis=1) < .013) * np.clip(-(n @ np.array(up)) + .35, 0, 1)
+            skin = skin + (rgb("#cf8a72") - skin) * (.45 * fold)[:, None]
         for spot, _ in nails:
             d = np.linalg.norm(p - np.array(spot), axis=1)
             skin = skin + (rgb("#f7d9cc") - skin) * (np.clip(1.4 - d / .0045, 0, 1) * (n @ np.array(up) > .3) * .8)[:, None]
@@ -622,19 +647,34 @@ def build():
         parts, skin, blue, hair, nape_tone = modelled()
         for side, k in (("L", 1), ("R", -1)):
             obj, material, paint, _ = hand(side, k)
-            # Its hands are the colour of the ones the model came with.
+            # Its hands are between the colour of the ones the model came with and that of its neck, so that they are not redder than its face.
             wrist, fore = JOINT["hand" + side][2], (JOINT["hand" + side][2] - JOINT["foreArm" + side][2]).normalized()
             bm = bmesh.new()
             bm.from_mesh(obj.data)
-            # Its forearm goes on up inside the sleeve, a little thinner there so that it does not show through the cloth.
+            # Its forearm goes on up inside the sleeve, a little thinner there so that it does not show through the cloth: but only past
+            # its cuff, which its wrist fills.
             for v in bm.verts:
                 back = -(v.co - wrist).dot(fore)
-                if back > 0:
+                if back > .030:
                     on = wrist - fore * back
-                    v.co = on + (v.co - on) * (1 - .22 * min(1, back / .015))
+                    v.co = on + (v.co - on) * (1 - .22 * min(1, (back - .030) / .015))
             bm.to_mesh(obj.data)
             bm.free()
-            parts.append((obj, material, (lambda paint: lambda p, n: paint(p, n) * skin / rgb(SKIN))(paint), relaxed(obj, hand_shares(obj, side), 3)))
+            parts.append((obj, material, (lambda paint: lambda p, n: paint(p, n) * (skin + nape_tone) / 2 / rgb(SKIN))(paint), relaxed(obj, hand_shares(obj, side), 3)))
+        # The model's sleeves stop at a cut edge, open and wider than a wrist. A gathered cuff closes each down on to its wrist.
+        for side in "LR":
+            wrist, fore = JOINT["hand" + side][2], (JOINT["hand" + side][2] - JOINT["foreArm" + side][2]).normalized()
+            u = fore.cross(Vector((0, 0, 1))).normalized()
+            w_ = fore.cross(u)
+            rounds = ((.044, .0285, .0082), (.034, .0290, .0086), (.024, .0284, .0084), (.015, .0256, .0074), (.008, .0222, .0060))
+            cuff = thinned(melted([(wrist - fore * back + (u * math.cos(q) + w_ * math.sin(q)) * ring, r) for back, ring, r in rounds for q in (math.tau * i / 20 for i in range(20))], .0022, 5), 700)
+            v = np.zeros((len(cuff.data.vertices), len(ALL)))
+            v[:, INDEX["foreArm" + side]] = 1
+            def gathered(q, n, wrist=np.array(wrist), fore=np.array(fore)):
+                back = -(q - wrist) @ fore                                  # the rib: a darker line where it gathers
+                return np.clip(blue * 1.02, 0, 1) * (1 - .10 * np.exp(-((back - .013) / .004) ** 2))[:, None]
+            parts.append((cuff, "suit", gathered, v))
+            LIT.add(cuff.name)
         # The model's head and sleepsuit are two shells, which part when it sits up: a neck of its own joins them. It is narrow under
         # the skull and broadens into the shoulders; up its nape it is the colour of the hair, so the skull's lower edge does not show on it.
         blobs = limb(Vector((.026, 0, .356)), Vector((.012, 0, .300)), .045, .046, 5) + limb(Vector((.012, 0, .300)), Vector((.004, 0, .262)), .046, .054, 4)
@@ -649,6 +689,7 @@ def build():
         def nape(p, n):
             return nape_tone + (hair - nape_tone) * hairline(p)[:, None]
         parts.append((neck, "skin", nape, v))
+        HAIRY[neck.name] = hairline
         LIT.add(neck.name)
         # Its legs are a baby's: a thick thigh that narrows little, a knee that is a soft round and no joint to see, a short shin
         # with its calf behind, a crease where the sleepsuit gathers at the ankle, and a foot that is short, broad and deep.
@@ -935,8 +976,10 @@ def modelled():
     # Its legs came bent double under it, and straightening them pulled the cloth into pipes: the baby has legs of its own (see build).
     legs = sum(w[:, INDEX[part + side]] for part in ("thigh", "shin", "foot") for side in "LR")
     # The cloth's cut edge above its seat is drawn in, so that it goes into the seat all the way round and no hem hangs off its back.
-    waist = cloth & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5) & (rest[:, 2] < .085)
-    rest[waist, :2] = np.array([.013, 0]) + (rest[waist, :2] - np.array([.013, 0])) * (1 - .16 * np.clip((.085 - rest[waist, 2]) / .04, 0, 1))[:, None]
+    # It is drawn in from higher up and further than it was: the edge is what is left of the cloth's leg holes, ragged at its hips, and it
+    # showed as tears at its sides and a ledge under its tummy.
+    waist = cloth & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5) & (rest[:, 2] < .108)
+    rest[waist, :2] = np.array([.013, 0]) + (rest[waist, :2] - np.array([.013, 0])) * (1 - .30 * np.clip((.108 - rest[waist, 2]) / .058, 0, 1) ** 1.3)[:, None]
     rise = cloth & (off < .100) & (rest[:, 2] > .270)                 # what is left of the cloth's top edge lies flat, under its yoke
     rest[rise, 2] = .270 + (rest[rise, 2] - .270) * .25
     stays = ~ragged & ~slivers & ~(legs[faces] > .2).any(1) & ~(cloth[faces].all(1) & ((rest[faces, 2] < .030) & (w[:, INDEX["hips"]] + w[:, INDEX["spine"]] > .5)[faces]).any(1))    # and its seat
@@ -1056,6 +1099,8 @@ def modelled():
         used, back = np.unique(keep, return_inverse=True)
         obj, colours = mesh_of(rest[used], back.reshape(-1, 3), "Baby " + look), tone[used]
         if look == "skin":
+            HAIRY[obj.name] = hairline
+        if look == "skin":
             # A face shows the picture where none of its corners has been given another colour: its face, ears and scalp. The rest is
             # painted by corner as before: the hair brought down its nape, and the skin carried on in to its neck.
             with np.errstate(invalid="ignore"):
@@ -1077,7 +1122,7 @@ def hand_shares(obj, side):
     along = (p - j("hand")) @ f
     step = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1)
     one, two = (j("fingers") - j("hand")) @ f, (j("tips") - j("hand")) @ f
-    tips, fingers, palm = step(along, two - .006, two + .007), step(along, one - .008, one + .007), step(along, -.012, .008)
+    tips, fingers, palm = step(along, two - .006, two + .007), step(along, one - .008, one + .007), step(along, -.030, .010)
     a, d = j("thumb"), np.array(JOINT["thumb" + side][3]) - j("thumb")
     t = ((p - a) @ d) / (d @ d)
     off = np.linalg.norm(p - a - np.clip(t, 0, 1)[:, None] * d, axis=1)
@@ -1207,13 +1252,14 @@ def save(path):
             tri = tri.ravel()
             corner = keys[:, 0]
             p, n, w, colour, uv = p[corner], n[corner], w[corner], keys[:, 3:] / 255, keys[:, 1:3] / 8192
-        looks.setdefault(look, []).append((p, n, colour, w, tri, uv))
+        dull = np.clip(HAIRY[obj.name](p) * 1.6, 0, 1) if obj.name in HAIRY else np.zeros(len(p))
+        looks.setdefault(look, []).append((p, n, colour, w, tri, uv, dull))
     head_, blob = [], b""
     cut = pictured([uv for list_ in looks.get("skin", []) for uv in [list_[5]]], os.path.splitext(path)[0] + ".webp") if PICTURE else None
     for look, list_ in looks.items():
-        base, P, N, C, W, T, UV = 0, [], [], [], [], [], []
-        for p, n, c, w, t, uv in list_:
-            P.append(p); N.append(n); C.append(c); W.append(w); T.append(t + base); UV.append(uv)
+        base, P, N, C, W, T, UV, DULL = 0, [], [], [], [], [], [], []
+        for p, n, c, w, t, uv, dull in list_:
+            P.append(p); N.append(n); C.append(c); W.append(w); T.append(t + base); UV.append(uv); DULL.append(dull)
             base += len(p)
         P, N, C, W, T = (np.concatenate(v) for v in (P, N, C, W, T))
         order = np.argsort(-W, 1)[:, :4]
@@ -1225,6 +1271,8 @@ def save(path):
         lo, size = P.min(0), (P.max(0) - P.min(0)).max()
         assert len(P) < 65536
         chunks = [np.round((P - lo) / size * 65535).astype("<u2").tobytes(), np.round(N * 127).astype("i1").tobytes(), np.round(C * 255).astype("u1").tobytes(), order.astype("u1").tobytes(), four.astype("u1").tobytes(), *([np.round(np.concatenate(UV) * 2048).astype("<i2").tobytes()] if look == "suit" else [np.round(cut(np.concatenate(UV)) * 32767).astype("<i2").tobytes()] if look == "skin" and cut else []), T.astype("<u2").tobytes()]
+        if look == "skin":                                              # last, after its corners' order: how far each is from shining
+            chunks.append(np.round(np.concatenate(DULL) * 255).astype("u1").tobytes())
         head_.append({"look": look, "corners": len(P), "indices": len(T), "low": [round(float(v), 6) for v in lo], "size": round(float(size), 6)})
         for c in chunks:
             blob += c + b"\0" * (-len(c) % 4)

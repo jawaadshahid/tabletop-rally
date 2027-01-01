@@ -4,8 +4,7 @@
 // and its pedal, along by the garage door, over the ladder on a board, across the gym floor, over the next ladder, down the lane by the
 // scooter, round the bicycle, back up through the slalom the wrong way, and home over a long bridge of boards that crosses its own road.
 //
-// The task, the gym circuit, keeps the road of the race: its treadmill, pads, kettlebell and plates stand one after another in a pen of
-// rollers and bars with one way through it, which is the race's, so there is no other road to lay between them (workout.ts).
+// The task, the gym circuit (`gymCircuit`, below), has a road of its own too. workout.ts runs what moves on it.
 import type { GarageCollider, GarageSurfaceGroup } from '../../garage/garage-physics.ts'
 import { track } from '../../garage/garage-course.ts'
 import { floorRoute, ribbon, road } from '../layouts.ts'
@@ -68,35 +67,124 @@ const kerbs: [x0: number, y0: number, x1: number, y1: number, side: -1 | 1][] = 
 /** Where it starts, 0 to 1 round the corners: on the gym floor, where the vacuum does its rounds. */
 const from = 0
 
-function shedRound(): Layout {
-  const points = road(corners), n = points.length
+type Spot3 = [number, number, number]
+/** What a road stands on wherever it is off the floor: boards `wide` either side of it and a rail down each side. `bare` says where the
+ *  room has something of its own there to drive on. */
+function boardwalk(points: Spot3[], wide: number, bare = (_point: Spot3) => false) {
+  const n = points.length
   // Wherever the road is off the floor there are boards under it, from the point before to the point after.
-  const raised = (i: number) => points[(i + n) % n][2] > 0, runs: [number, number, number][][] = []
+  const raised = (i: number) => points[(i + n) % n][2] > 0 && !bare(points[(i + n) % n]), runs: [number, number, number][][] = []
   for (let i = 0; i < n; i++) if (raised(i) && !raised(i - 1)) {
     const run = [points[(i - 1 + n) % n]]
     for (let j = i; raised(j); j++) run.push(points[j % n])
     runs.push([...run, points[(i + run.length - 1) % n]])
   }
-  const surfaces: GarageSurfaceGroup[] = runs.map(run => ({ kind: 'ramp', grip: 1, noRecover: false, tris: ribbon(run, boards.half) }))
+  const surfaces: GarageSurfaceGroup[] = runs.map(run => ({ kind: 'ramp', grip: 1, noRecover: false, tris: ribbon(run, wide) }))
   /** A length of rail, or of anything else, beside one length of a run of boards. */
   const beside = (a: [number, number, number], b: [number, number, number], out: number) => {
     const long = Math.hypot(b[0] - a[0], b[1] - a[1])
     return { x: (a[0] + b[0]) / 2 - (b[1] - a[1]) / long * out, y: (a[1] + b[1]) / 2 + (b[0] - a[0]) / long * out, z: (a[2] + b[2]) / 2, long, heading: Math.atan2(b[1] - a[1], b[0] - a[0]), tilt: -Math.atan2(b[2] - a[2], long), slope: Math.hypot(long, b[2] - a[2]) }
   }
   const rails: GarageCollider[] = runs.flatMap(run => [-1, 1].flatMap(side => run.slice(0, -1).map((a, i): GarageCollider => {
-    const b = run[i + 1], { x, y, long, heading } = beside(a, b, (boards.half + 3) * side)
+    const b = run[i + 1], { x, y, long, heading } = beside(a, b, (wide + 3) * side)
     return { name: 'Edge block', x, y, z0: Math.min(a[2], b[2]) - 2, z1: Math.max(a[2], b[2]) + boards.rail, halfX: long / 2 + 1, halfY: 3, heading }
   })))
   // The boards, a length at a time, every other one a hair lower where they overlap round a bend, and their rails.
   const more: Thing[] = []
   for (const run of runs) run.slice(0, -1).forEach((a, i) => {
     const b = run[i + 1], { x, y, z, heading, tilt, slope } = beside(a, b, 0)
-    more.push({ kind: 'plank', x, y, z: z - 3 - (i % 2) * .35, heading, tilt, size: [slope + 4, boards.half * 2, 5] })
-    for (const side of [-1, 1]) { const rail = beside(a, b, (boards.half + 3) * side); more.push({ kind: 'pencil', x: rail.x, y: rail.y, z: z + boards.rail / 2, heading, tilt, size: [slope + 2, 6, boards.rail] }) }
+    more.push({ kind: 'plank', x, y, z: z - 3 - (i % 2) * .35, heading, tilt, size: [slope + 4, wide * 2, 5] })
+    for (const side of [-1, 1]) { const rail = beside(a, b, (wide + 3) * side); more.push({ kind: 'pencil', x: rail.x, y: rail.y, z: z + boards.rail / 2, heading, tilt, size: [slope + 2, 6, boards.rail] }) }
   })
+  return { surfaces, rails, more, runs }
+}
+
+function shedRound(): Layout {
+  const { surfaces, rails, more } = boardwalk(road(corners), boards.half)
   // Kerbs where there is room to run wide and nothing of the shed's to stop it: each is a stretch of floor, and the side of the road it is on.
-  const kerb = (i: number, side: -1 | 1) => { const [x, y, z] = points[i]; return z === 0 && kerbs.some(([x0, y0, x1, y1, on]) => on === side && x > x0 && x < x1 && y > y0 && y < y1) }
+  const points = road(corners), kerb = (i: number, side: -1 | 1) => { const [x, y, z] = points[i]; return z === 0 && kerbs.some(([x0, y0, x1, y1, on]) => on === side && x > x0 && x < x1 && y > y0 && y < y1) }
   return floorRoute(track, corners, { half, from, more, colliders: rails, surfaces, look: { bed: 'bed', arrows: true, kerb } })
 }
 
-export const garageLayouts: RoomLayouts = { boss: shedRound }
+// ---------------------------------------------------------------- the gym circuit
+const belt = track.gym!.treadmill, along = { x: Math.cos(belt.heading), y: Math.sin(belt.heading) }
+/** A spot on the treadmill, this far from its front. It runs downhill, all the way at the same slope. */
+const onBelt = (ahead: number): Corner => ({ x: belt.x + along.x * ahead, y: belt.y + along.y * ahead, z: belt.z * (1 - ahead / 675) })
+/** What stands along it and where. workout.ts moves the plates, the racks and the kettlebells. */
+export const circuit = {
+  half: 64, boards: 70,
+  /** Bumper plates that roll from side to side of the straight along the gym floor: where along it, how far either way, and s there and back. */
+  plates: { y: 870, x: [-960, -720, -480, -240], far: 44, every: 2.5 },
+  /** Racks across the front straight, whose loaded bar is heaved up and dropped: s for the whole of it, and how high it is held. */
+  racks: { y: 1625, x: [570, 780, 990], every: 2.7, high: 74 },
+  /** Dumbbells that lie across one side of the front straight, before the racks, and on the other side of each a mat. They and the racks are
+   *  there because that straight goes up a phone's screen: on the lane down to it, what comes next is under the steering pad. */
+  weave: { y: 1625, x: [1680, 1440, 1200], off: 58, mat: 32 },
+  /** The lane down to the front straight, and the way back along it from its far end to the ladder. */
+  front: { x: 1900, far: 440, back: 1400 },
+  /** Mats through the slalom: how far to the side of the road, going on. */
+  mats: [[1560, -505, 34], [1735, -200, -34], [1430, 190, 34], [1562, 465, -34]] as [number, number, number][],
+  /** A ramp on the lane by the scooter, and the two rows of dumbbells behind it. A car clears them on its boost, and flat out without it drops just short. */
+  jump: { x: 1065, from: 200, lip: 20, high: 62, rows: [-100, -146] },
+  /** The boards home, over the top of the race's jump: how high, and the kettlebells that swing across them. */
+  beam: { x: 437, high: 60, bells: [[437, 60], [437, -190], [437, -440]] as [number, number][], far: 74, every: 2.3 },
+  /** Where the robot vacuum is put away while this is on: under the workbench. */
+  robot: { x: 200, y: -1520, z: 0, heading: 0, pitch: 0, lit: 0 },
+}
+const { beam, jump: hop, front } = circuit
+/** Round it, from the treadmill and back on to the treadmill. */
+const laps: Corner[] = [
+  onBelt(275), onBelt(634),
+  // Straight off its foot and up over the plank that shuts the race's road in, and left down the lane.
+  { x: -1028, y: 103, z: 0 }, { x: -1170, y: 204, z: 54 }, { x: -1288, y: 287, z: 56 }, { x: -1415, y: 377, z: 16, round: 150 }, { x: -1415, y: 480, z: 0 },
+  // Back along the gym floor, the other way from the race and wide of it.
+  { x: -1400, y: 590, z: 0, round: 150 }, { x: -1170, y: circuit.plates.y, z: 0, round: 190 }, { x: 20, y: circuit.plates.y, z: 0, round: 150 }, { x: 235, y: 570, z: 0, round: 130 },
+  // Over the ladder, under the boards home, and up the lane by the scooter, which the race comes down.
+  { x: 405, y: 570, z: 0 }, { x: 528, y: 570, z: over.ladder }, { x: 632, y: 570, z: over.ladder }, { x: 755, y: 570, z: 0 }, { x: hop.x, y: 570, z: 0, round: 130 },
+  { x: hop.x, y: -690, z: 0, round: 120 }, { x: hop.x - 65, y: -850, z: 0, round: 70 },
+  // Over the ladder by the bicycle, and down through the slalom against the race.
+  { x: 1085, y: -850, z: 0 }, { x: 1176, y: -850, z: over.ladder }, { x: 1254, y: -850, z: over.ladder }, { x: 1345, y: -850, z: 0 }, { x: 1432, y: -850, z: 0, round: 150 },
+  ...raced(264, 180, 4, 80),
+  // Down to the front of the shed, all along it, round a hairpin, and back over the ladder there.
+  { x: front.x, y: 690, z: 0, round: 130 }, { x: front.x, y: circuit.racks.y, z: 0, round: 170 }, { x: front.far, y: circuit.racks.y, z: 0, round: 110 }, { x: front.far, y: front.back, z: 0, round: 110 },
+  { x: 900, y: front.back, z: 0, round: 110 }, { x: 900, y: 1250, z: 0 }, { x: 900, y: 1144, z: over.ladder }, { x: 900, y: 1036, z: over.ladder }, { x: 900, y: 930, z: 0 }, { x: 900, y: 734, z: 0, round: 130 },
+  // One long run of boards home: over the ladder, over its own road and the race's jump, up round the vacuum, and over the rim of the tray
+  // to the treadmill.
+  { x: 765, y: 734, z: 0 }, { x: 640, y: 734, z: 34 }, { x: beam.x, y: 734, z: 70, round: 125 }, { x: beam.x, y: 560, z: 80 }, { x: beam.x, y: 300, z: beam.high }, { x: beam.x, y: -540, z: beam.high },
+  { x: beam.x, y: -900, z: 112, round: 170 }, { x: -95, y: -900, z: 178, round: 150 }, { x: -95, y: -730, z: 178 }, { ...onBelt(-470), z: 150, round: 110 }, { ...onBelt(-225), z: 147 }, { ...onBelt(-70), z: 147 }, { ...onBelt(0) },
+]
+/** Is this on the tray or the treadmill, which are the room's own? */
+const own = ([x, y, z]: Spot3) => x > -1030 && x < -150 && y > -500 && y < 110 && z > 0
+/** Where a wall of tins stands: stretches of floor, and the side of the road or both. */
+const walls: [x0: number, y0: number, x1: number, y1: number, side: -1 | 0 | 1][] = [
+  [-1160, 760, -60, 1000, 0], [-1480, 440, -1160, 1000, 1], [1000, -560, 1140, 380, 0], [960, 380, 1200, 680, 1], [1800, 1430, 2000, 1740, -1], [540, 1500, 1110, 1740, 0], [300, 1300, 560, 1740, -1], [780, 1290, 1000, 1480, 1], [830, 600, 1000, 900, 1],
+]
+function gymCircuit(): Layout {
+  const points = road(laps), { half, boards: wide, robot } = circuit, { surfaces, rails, more, runs } = boardwalk(points, wide, own)
+  const bar = (name: string, x: number, y: number, halfX: number, halfY: number, heading: number, z1: number): GarageCollider => ({ name, x, y, z0: 0, z1, halfX, halfY, heading })
+  const colliders = [...rails, bar('Robot.parked', robot.x, robot.y, 82, 82, 0, 42),
+    ...circuit.racks.x.flatMap(x => [-1, 1].map(side => bar('Bar.rack', x, circuit.racks.y + side * (half + 22), 8, 8, 0, 150)))]
+  // The ramp up to the jump: the only boards that end in the air.
+  const ramp: Spot3[] = [[hop.x, hop.from, 0], [hop.x, hop.lip, hop.high]], long = hop.from - hop.lip, slope = Math.atan2(hop.high, long), up = -Math.PI / 2
+  surfaces.push({ kind: 'ramp', grip: 1, noRecover: true, tris: ribbon(ramp, half - 2) })
+  more.push({ kind: 'plank', x: hop.x, y: (hop.from + hop.lip) / 2, z: hop.high / 2 - 3, heading: up, tilt: -slope, size: [Math.hypot(long, hop.high), half * 2 - 4, 7] },
+    { kind: 'plank', x: hop.x, y: hop.lip + 6, z: hop.high / 2 - 4, heading: up, size: [8, half * 2 - 12, hop.high - 9] })
+  for (const k of [0, 1, 2]) more.push({ kind: 'pointer', x: hop.x, y: hop.from + 60 + k * 70, z: 3, heading: up })
+  // Trestles under the boards, where they are high and there is floor to stand on.
+  for (const run of runs) run.forEach(([x, y, z], i) => {
+    if (i % 5 !== 2 || z < 40 || i + 1 >= run.length || track.colliders.some(box => box.z0 < z && Math.hypot(box.x - x, box.y - y) < Math.hypot(box.halfX, box.halfY) + wide)) return
+    if (points.some(p => p[2] < z - 30 && Math.hypot(p[0] - x, p[1] - y) < wide + half)) return
+    more.push({ kind: 'plank', x, y, z: (z - 5) / 2, heading: Math.atan2(run[i + 1][1] - y, run[i + 1][0] - x), size: [9, wide * 2 - 14, z - 5] })
+  })
+  const kerb = (i: number, side: -1 | 1) => { const [x, y, z] = points[i]; return z === 0 && walls.some(([x0, y0, x1, y1, on]) => (!on || on === side) && x > x0 && x < x1 && y > y0 && y < y1) }
+  const foot = onBelt(belt.length)
+  const layout = floorRoute(track, laps, { half, more, colliders, surfaces, look: { bed: 'bed', arrows: true, kerb } })
+  // No tape on the treadmill, nor on the tray before it, nor a stub of it over the edge of either.
+  const things = layout.things.filter(({ kind, x, y, z }) => !['bed', 'lane', 'grid'].includes(kind) || !own([x, y, z]) && !(Math.hypot(x - foot.x, y - foot.y) < 90))
+  // So the line that it starts from is on the first boards, once the warm-up is over.
+  const first = points.findIndex(([x, , z]) => x < -1210 && z > 50), [x, y, z] = points[first], [ahead, aside] = points[first + 1]
+  things.push({ kind: 'grid', x, y, z: z + .8, heading: Math.atan2(aside - y, ahead - x) + Math.PI / 2, size: [wide * 2 - 8, 9, .8] })
+  return { ...layout, things }
+}
+
+export const garageLayouts: RoomLayouts = { task: gymCircuit, boss: shedRound }

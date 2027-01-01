@@ -22,6 +22,10 @@ const models: Partial<Record<ThingKind, Part[]>> = {
     ...[-1, 1].flatMap((z): Part[] => [{ shape: 'sphere', colour: 0xe9f1f6, size: [7, .7, 14], at: [1, 4.6, z * 8], turn: [0, z * 22, 0], opacity: .5, flat: true }, { shape: 'sphere', colour: 0xe9f1f6, size: [5, .6, 9], at: [-3, 4.2, z * 6], turn: [0, z * -24, 0], opacity: .45, flat: true }])],
   rope: [{ shape: 'box', colour: 0xf0dfb4, size: [1, 1, 1] }],
   pointer: [{ shape: 'box', colour: 0xffc83d, size: [30, 5, 11], at: [-9, 0, 0], flat: true }, ...[-1, 1].map((z): Part => ({ shape: 'box', colour: 0xffc83d, size: [30, 5, 11], at: [6, 0, z * 9], turn: [0, z * 45, 0], flat: true }))],
+  // A clod of turf thrown up by the mower: a lump of dark earth with a cap of grass and a stone or two in it.
+  clod: [{ shape: 'sphere', colour: 0x5b3d24, size: [48, 34, 42], at: [0, 17, 0] }, { shape: 'sphere', colour: 0x4a3019, size: [30, 26, 30], at: [-14, 12, 10], turn: [0, 30, 0] }, { shape: 'sphere', colour: 0x6a4729, size: [26, 22, 28], at: [15, 11, -9] },
+    { shape: 'sphere', colour: 0x3f7a24, size: [46, 14, 40], at: [0, 31, 0] }, { shape: 'sphere', colour: 0x4b8a2b, size: [30, 10, 26], at: [5, 36, -3] },
+    ...[[-12, 8], [9, -10], [14, 9], [-4, -12]].map(([x, z], i): Part => ({ shape: 'cone', colour: 0x46842a, size: [4, 14, 4], at: [x, 42, z], turn: [z, 0, -x * 1.2 + i] })), { shape: 'sphere', colour: 0x9a968c, size: [12, 9, 11], at: [20, 18, 12] }],
   tin: [{ shape: 'cylinder', colour: 0xd3222c, size: [42, 50, 42], at: [0, 25, 0] }, { shape: 'cylinder', colour: 0xd9dfe6, size: [43, 5, 43], at: [0, 50, 0] }, { shape: 'cylinder', colour: 0xfff8eb, size: [43, 16, 43], at: [0, 25, 0] }],
   // The baby's toys: a painted wooden block with a raised face on every side, a rubber duck, a rattle, and what it really wants.
   block: [{ shape: 'box', colour: 0xe8635a, size: [30, 30, 30], at: [0, 15, 0] }, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]): Part => ({ shape: 'box', colour: 0xfff3d6, size: [x ? 1.4 : 23, 23, z ? 1.4 : 23], at: [x * 15, 15, z * 15] })), { shape: 'box', colour: 0xfff3d6, size: [23, 1.4, 23], at: [0, 30, 0] },

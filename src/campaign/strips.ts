@@ -4,7 +4,7 @@ import type { CourseId } from '../route.ts'
 import { moreStrips } from './more-strips.ts'
 
 export type Panel = { alt: string; art: string }
-export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}` | 'desk/task'
+export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}` | 'desk/task' | 'garden/left' | 'ending/left' | 'beach/open/left' | 'beach/end/left'
 
 export const gold = '#e0a326', wobble = '#5fc3a4', button = '#5f8fd6', ink = '#14181f'
 /** A car from the side, its wheels on y. `way` -1 faces left. */
@@ -23,6 +23,11 @@ const shelf = (y: number) => `<rect y="${y}" width="320" height="10" fill="#8a5a
 export const mower = (x: number, y: number, size = 1) => `<g transform="translate(${x} ${y}) scale(${size})" stroke="${ink}" stroke-width="2"><path d="M-10 -20 L-44 -58" stroke-width="4"/><rect x="-34" y="-24" width="24" height="18" fill="#3a4238"/><rect x="-12" y="-18" width="46" height="13" fill="#2f7a3b"/><rect x="2" y="-29" width="18" height="11" fill="#333"/><circle cx="-6" cy="-4" r="6" fill="#222"/><circle cx="28" cy="-4" r="6" fill="#222"/></g>`
 export const grass = (y: number, height: number, colour: string) => `<path d="M0 200 ${Array.from({ length: 33 }, (_, i) => `L${i * 10} ${y - (i % 2 ? height * (.6 + .4 * Math.abs(Math.sin(i * 1.7))) : 0)}`).join(' ')} L320 200 Z" fill="${colour}"/>`
 
+/** Which telling of a strip this driver gets, by the strips `seen`: the Beach comes after the finale, so Ace keeps his distance there from
+ *  whoever left him in the grass. Going back for him on another try puts that right, whichever came first. */
+export const toldAs = (id: StripId, seen: readonly string[]): StripId =>
+  (id === 'beach/open' || id === 'beach/end') && (seen.includes('garden/left') || seen.includes('ace/left')) && !seen.includes('garden/end') && !seen.includes('ace/fetched') ? `${id}/left` : id
+
 /** `you` is the player's colour, and `photo` the torn photo as far as it has been put together (torn-photo.ts). */
 export function strip(id: StripId, you: string, photo = ''): Panel[] {
   if (id === 'prologue') return [
@@ -40,7 +45,7 @@ export function strip(id: StripId, you: string, photo = ''): Panel[] {
       <svg x="176" y="28" width="122" height="146" viewBox="0 0 320 200" preserveAspectRatio="xMidYMax slice"><rect width="320" height="200" fill="#9fd3ee"/>${grass(120, 70, '#3f8f3a')}${grass(160, 80, '#2c6e2b')}</svg><rect x="176" y="28" width="122" height="146" fill="none" stroke="#fff" stroke-width="7"/><path d="M237 28 V174 M176 100 H298" stroke="#fff" stroke-width="4"/>` },
   ]
   if (id === 'bedroom/open') return [
-    { alt: 'You roll off the shelf. The gold car’s bubble shows a 9, crossed out.', art: `<rect width="320" height="200" fill="#463f66"/><rect y="86" width="176" height="10" fill="#8a5a34"/>${car(64, 86, gold, { number: '1' })}${bubble(150, 38, `${nine(0, 11, 32)}<path d="M-17 13 L17 -13" stroke="${ink}" stroke-width="5"/>`)}
+    { alt: 'You roll off the shelf. The gold car has turned to the wall. Its bubble shows a 9, crossed out.', art: `<rect width="320" height="200" fill="#463f66"/><rect y="86" width="176" height="10" fill="#8a5a34"/>${car(64, 86, gold, { way: -1, number: '1' })}${bubble(134, 38, `${nine(0, 11, 32)}<path d="M-17 13 L17 -13" stroke="${ink}" stroke-width="5"/>`)}
       ${car(232, 146, you, { size: 1.3, tilt: 32, eyes: 1 })}<path d="M190 74 q14 6 18 22 M204 64 q18 8 24 26" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>` },
     { alt: 'Under the bed, a dusty blue car with one dim headlight looks out at you.', art: `<rect width="320" height="200" fill="#1a1830"/><rect width="320" height="54" fill="#41608f"/><rect y="50" width="320" height="16" fill="#5c3a20"/><rect y="160" width="320" height="40" fill="#5b4636"/><path d="M186 146 L320 96 V186 Z" fill="#fff6c8" opacity=".12"/>${car(120, 172, button, { size: 1.5, eyes: 1 })}<g fill="#b9b3c9"><circle cx="72" cy="168" r="9"/><circle cx="58" cy="174" r="6"/><circle cx="184" cy="176" r="7"/></g>${car(276, 178, you, { size: .95, way: -1, eyes: 1 })}` },
   ]

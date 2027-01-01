@@ -233,6 +233,20 @@ test('the baby is one body that never stretches: every bone keeps its length and
   assert.ok(quickest > .3, 'it does move')
 })
 
+test('the baby is on top of its mattress whatever it does: nothing of it lies deep in the sheet', () => {
+  // How far the middle of each of these has to be from the sheet for the knitting round it to be clear, near enough.
+  const thick = { hips: .075, chest: .085, head: .05, shinL: .036, shinR: .036, footL: .030, footR: .030, handL: .026, handR: .026 }, floor = spec.baby.floor / metre
+  for (const seed of [1, 2, 3, 4]) {
+    const day = babyLife(spec.baby, seed), rig = babyRig(spec.baby, day)
+    for (let t = 0; t < 300; t += .1) {
+      const { at } = rig.at(t), bone = name => boneNames.indexOf(name), { act, t: into } = day.actAt(t)
+      for (const [name, r] of Object.entries(thick)) if (!/hand/.test(name) || act.kind === 'sit' || act.kind === 'nap') assert.ok(at[bone(name)][2] - floor > r, `seed ${seed}, ${name} at ${t.toFixed(1)}: ${(at[bone(name)][2] - floor).toFixed(3)} while it ${act.kind}s`)
+      // On its front by the bars, its bottom used to be 27 mm in it.
+      if (act.kind === 'reach' && into > lieDown) assert.ok(at[bone('hips')][2] - floor > .105)
+    }
+  }
+})
+
 test('the hand is where the race says it is, whenever it can take a car', () => {
   const rig = babyRig(spec.baby, life)
   for (const act of day.filter(a => a.kind === 'reach').slice(0, 12)) for (let k = 0; k < act.spots.length; k++) for (const s of [go.hunts + .1, (go.hunts + go.back) / 2, go.back - .02]) {

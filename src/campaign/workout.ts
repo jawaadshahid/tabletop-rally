@@ -1,73 +1,135 @@
-// The Garage's task: a workout, once round the home gym that the road runs through. First the treadmill, which changes its pace and has
-// weights coming down it; then a weave past the dumbbells, under the kettlebell between two swings, and a jump clean over the plates.
-// Whatever goes right is a rep. gym-view.ts draws the weights.
+// The Garage's task: a workout, once round a circuit of its own (`gymCircuit` in layouts/garage.ts). It warms up on the treadmill, which has
+// weights coming down it, and goes off its foot round the whole shed: bumper plates that roll to and fro across the road, a leap over two
+// rows of dumbbells, and along the front more of them to weave through and racks whose loaded bar is dropped on the road, and kettlebells that swing across the
+// boards home. Those come down on the front of the same treadmill, for a sprint. Whatever goes right is a rep. props-view.ts draws the weights.
+//
+// What is in the way is solid, and what it does to a car is seen on the car. Hardly anything is said: each of them shows what it does.
 import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
+import { bodyHeight } from '../garage/tumble.ts'
 import { track as shed } from '../garage/garage-course.ts'
-import { beltSpeed, kettlebellAt } from '../garage/gym.ts'
-import { clamp, down, hop, random, signed } from './rules.ts'
-import type { Mark, Rule, Spot, Table } from './rules.ts'
+import { beltSpeed, knockOff } from '../garage/gym.ts'
+import { circuit } from './layouts/garage.ts'
+import { clamp, down, hop, random, signed, thrown } from './rules.ts'
+import type { Rule, Spot, Table } from './rules.ts'
 
-/** `turn` is how far it has rolled, in radians. `heading` is the way it is carried. */
-export type Weight = Spot & { id: number; kind: 'dumbbell' | 'plate'; look: number; heading: number; turn: number; tip: number }
+/** `turn` is how far it has rolled, in radians. `heading` is the way it is carried, or for a rack the way the road goes. `tip` is how far
+ *  it leans: a kettlebell on its rope, or a weight that has been knocked away. `lift` is how high a rack's bar is off the road. */
+export type Weight = Spot & { id: number; kind: 'dumbbell' | 'plate' | 'rack' | 'bell' | 'mat'; look: number; heading: number; turn: number; tip: number; lift?: number }
 export const workout = {
-  /** The treadmill's programme: from when, in s, how much faster than usual its belt runs, and what it says. */
-  programme: [[0, 0, 'Warm up. Dodge the weights!'], [5, 135, 'Sprint! Use your boost!'], [9, -40, 'Steady. Ease off!'], [13.5, 165, 'Sprint again!'], [17.5, 20, 'Nearly there!']] as [number, number, string][],
-  belt: 21, clock: 48,
-  /** s from one weight to the next, at first and in the end, and s each is seen coming before it is on the belt. */
-  every: [2.5, 1.55], warns: .8,
-  /** Where the pads are: along the road, by sample, and how far to the side. */
-  pads: [[811, 48], [823, 16], [836, -32], [846, 36], [858, 48], [869, -44], [881, 44]] as [number, number][], padReach: 39,
-  bell: { from: 888, to: 905, reps: 3 }, jump: { from: 940, to: 984, reps: 3 },
-  stars: [12, 17, 21],
+  /** The treadmill's programme for the warm-up and for the sprint: from when, in s, and how much faster than usual its belt runs. */
+  warmUp: [[0, 0], [5.5, 120], [9.5, -30]] as [number, number][], sprint: [[0, 0], [1.5, 120], [6, 170]] as [number, number][],
+  /** s on the belt at the start and at the end, and s for all of it. */
+  warm: 12, final: 10.5, clock: 100,
+  /** s from one weight to the next on the belt, at first and in the end. */
+  every: { warm: [2.5, 1.9], sprint: [1.75, 1.3] },
+  /** How near a car's middle has to come to a mat's, units, and how near the road something has to be passed to count. */
+  matReach: 37, beside: 24,
+  /** A bumper plate, half its thickness, and half of what it takes up along the way it rolls as low down as a car is. */
+  plate: { radius: 40, thick: 8, low: 30 },
+  /** A bar in its rack: half of it along the road, and the share of its time that it is held up, falling and down. It is heaved up in the rest. */
+  rack: { half: 38, up: .48, falls: .05, down: .17 },
+  bell: { radius: 30, clear: 3 },
+  /** Reps for getting past each. A mat is one and so is a weight on the belt. */
+  worth: { plate: 1, rack: 2, jump: 3, bell: 1 },
+  /** s that nothing counts against a car that has just been knocked over, once it is back on its wheels. */
+  spare: 1.2,
+  stars: [18, 24, 29],
 }
 const lanes = [-39, 39], half = { dumbbell: { along: 21, across: 54 }, plate: { along: 38, across: 9 } }
+const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k) }
 
-export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[]; belt(): number; tally(): { reps: number; most: number } } {
-  const { race } = table, me = race.driver(0), { car } = me, { n } = race.course, belt = shed.gym!.treadmill, bell = shed.gym!.kettlebell, cos = Math.cos(belt.heading), sin = Math.sin(belt.heading), rng = random(table.seed)
+/** Where a plate that rolls across the road is at this time: how far to one side, and how fast. Each keeps its own time. */
+export function rolls(i: number, time: number) {
+  const { far, every } = circuit.plates, turn = 2 * Math.PI * time / every + i * 2.1
+  return { off: far * Math.sin(turn), speed: far * 2 * Math.PI / every * Math.cos(turn) }
+}
+/** How high a rack's bar is off the road, and whether it is on its way down. */
+export function heaves(i: number, time: number) {
+  const { up, falls, down } = workout.rack, part = (time / circuit.racks.every + i * .37) % 1
+  return { lift: circuit.racks.high * (part < up ? 1 : part < up + falls ? 1 - ((part - up) / falls) ** 2 : part < up + falls + down ? 0 : smooth((part - up - falls - down) / (1 - up - falls - down))), falling: part >= up && part < up + falls, landed: part >= up + falls && part < up + falls + down }
+}
+/** How far to the side a kettlebell has swung, and how fast. */
+export function swings(i: number, time: number) {
+  const { far, every } = circuit.beam, turn = 2 * Math.PI * time / every + i * 1.9
+  return { off: far * Math.sin(turn), speed: far * 2 * Math.PI / every * Math.cos(turn) }
+}
+/** Its rope is this long, for the lean of it. */
+const rope = 520
+
+type Station = { kind: 'plate' | 'rack' | 'bell' | 'mat' | 'jump'; i: number; x: number; y: number; z: number; heading: number; sample: number; worth: number; state: 'ahead' | 'hit' | 'done'; off: number; /** s since a plate was knocked out of the road, and which way it went. */ fly: number; way: number }
+export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[]; belt(): number; tally(): { reps: number; most: number; hits: number } } {
+  const { race } = table, { course } = race, me = race.driver(0), { car } = me, { n } = course, belt = shed.gym!.treadmill, cos = Math.cos(belt.heading), sin = Math.sin(belt.heading), rng = random(table.seed)
   const on = () => ({ ahead: (car.x - belt.x) * cos + (car.y - belt.y) * sin, aside: (car.y - belt.y) * cos - (car.x - belt.x) * sin })
+  /** Where in their time what moves round the circuit is when it begins: not the same twice running. */
+  const beat = rng() * 30
   // It runs downhill, all the way at the same slope.
-  const high = (ahead: number) => race.course.pose(race.course.locate(belt.x + ahead * cos, belt.y + ahead * sin, belt.z * (1 - ahead / belt.length)).sample).z, slope = (high(belt.length * .8) - high(belt.length * .2)) / (belt.length * .6)
-  const at = (ahead: number, aside: number, up = 0): Spot => ({ x: belt.x + ahead * cos - aside * sin, y: belt.y + ahead * sin + aside * cos, z: belt.z + slope * clamp(ahead, 0, belt.length) + up })
+  const slope = -belt.z / 675, at = (ahead: number, aside: number, up = 0): Spot => ({ x: belt.x + ahead * cos - aside * sin, y: belt.y + ahead * sin + aside * cos, z: belt.z + slope * clamp(ahead, 0, belt.length) + up })
   const mount = () => Object.assign(car, { ...at(belt.length * .42, 0), heading: belt.heading, vx: cos * 300, vy: sin * 300 })
-  type Coming = { id: number; kind: Weight['kind']; look: number; ahead: number; aside: number; wait: number; turn: number; done: boolean; fly: number; push: number }
-  const coming: Coming[] = [], pads = workout.pads.map(([sample, off]) => { const { x, y, z, heading } = race.course.pose(sample); return { sample, off, x: x - Math.sin(heading) * off, y: y + Math.cos(heading) * off, z, state: 'ahead' as 'ahead' | 'taken' | 'missed' } })
-  let time = 0, reps = 0, most = pads.length + workout.bell.reps + workout.jump.reps, wait = 1.8, made = 0, told = 0, extra = 0, spare = 0, knocked = false, swung = false, flown = false, clipped = false, over = -1, lane = 0
-  const running = () => time < workout.belt
+
+  // ---------------------------------------------------------------- what stands round the circuit
+  const { plates, racks, weave, mats, jump, beam } = circuit
+  const station = (kind: Station['kind'], i: number, x: number, y: number, z: number, worth: number, off = 0): Station => { const { sample } = course.locate(x, y, z), pose = course.pose(sample); return { kind, i, x: x - Math.sin(pose.heading) * off, y: y + Math.cos(pose.heading) * off, z: pose.z, heading: pose.heading, sample, worth, state: 'ahead', off, fly: 0, way: 1 } }
+  const stations: Station[] = [
+    ...plates.x.map((x, i) => station('plate', i, x, plates.y, 0, workout.worth.plate)), ...racks.x.map((x, i) => station('rack', i, x, racks.y, 0, workout.worth.rack)),
+    // Each mat is on the side that its dumbbell is not: the road goes along the front here, so its left is the way y grows less.
+    ...weave.x.map((x, i) => station('mat', i, x, weave.y, 0, 1, (i % 2 ? 1 : -1) * weave.mat)), ...mats.map(([x, y, off], i) => station('mat', 4 + i, x, y, 0, 1, off)),
+    station('jump', 0, jump.x, jump.rows[1] - 60, 0, workout.worth.jump), ...beam.bells.map(([x, y], i) => station('bell', i, x, y, beam.high, workout.worth.bell))].sort((a, b) => a.sample - b.sample)
+  /** How far along the road from a station the car is, and how far to its side. */
+  const from = (s: Station) => { const dx = car.x - s.x, dy = car.y - s.y, c = Math.cos(s.heading), d = Math.sin(s.heading); return { along: dx * c + dy * d, across: dy * c - dx * d } }
+  /** How much of the car reaches along this way, and across it. */
+  const spans = (heading: number) => { const c = Math.abs(Math.cos(car.heading - heading)), d = Math.abs(Math.sin(car.heading - heading)); return { along: carHalfLength * c + carHalfWidth * d, across: carHalfLength * d + carHalfWidth * c } }
+
+  type Coming = { id: number; kind: 'dumbbell' | 'plate'; look: number; ahead: number; aside: number; turn: number; done: boolean; fly: number; push: number }
+  const coming: Coming[] = []
+  /** Those that lie on the road: the two rows behind the ramp, and the weave. A car shoves one out of its way, as it does those on the belt,
+   *  and is stopped by it. `along` is which way the road goes there, `side` which way it is shoved. */
+  const lying = (x: number, y: number, along: number, side: number) => ({ x, y, along, side, fly: 0 })
+  const rows = jump.rows.flatMap(y => [-1, 1].map(side => lying(jump.x + side * 56, y, -Math.PI / 2, side))), woven = weave.x.map((x, i) => lying(x, weave.y + weave.off * (i % 2 ? 1 : -1), Math.PI, i % 2 ? 1 : -1))
+  /** Shoves this one away if the car has run into it. */
+  function shoved(each: ReturnType<typeof lying>) {
+    const c = Math.abs(Math.cos(each.along)), d = Math.abs(Math.sin(each.along)), dx = Math.abs(car.x - each.x), dy = Math.abs(car.y - each.y)
+    if (each.fly || car.phase === 'crashed' || car.z > 38 || dx * c + dy * d > 21 + carHalfLength || dx * d + dy * c > 54 + carHalfWidth * .8) return false
+    each.fly = fixedStep
+    Object.assign(car, { vx: car.vx * .4, vy: car.vy * .4 })
+    hop(car, 1, 110)
+    return true
+  }
+  let part = 'warm' as 'warm' | 'round' | 'sprint', time = 0, since = 0, reps = 0, hits = 0, most = stations.reduce((sum, { worth }) => sum + worth, 0), wait = 1.6, made = 0, extra = 0, spare = 0, over = -1, lane = 0, wasDown = racks.x.map(() => true), flown = false
+  const running = () => part !== 'round'
   function rep(many = 1) { reps += many; table.moment(many > 1 ? 'good' : 'take') }
   mount()
 
+  // ---------------------------------------------------------------- the treadmill
   function treadmill() {
-    const { programme, belt: long, every, warns } = workout
-    if (told < programme.length && time >= programme[told][0]) { table.say(programme[told][2], 2); if (told) table.moment('warn'); told++ }
-    extra += clamp(programme[told - 1][1] - extra, -260 * fixedStep, 260 * fixedStep)
-    spare -= fixedStep
+    const warm = part === 'warm', programme = warm ? workout.warmUp : workout.sprint, long = warm ? workout.warm : workout.final, every = warm ? workout.every.warm : workout.every.sprint
+    const at = (when: number) => programme.filter(([from]) => when >= from).at(-1), now = at(since)!, was = at(since - fixedStep)
+    // It can be seen and heard to change its pace.
+    if (was && now !== was) table.moment('warn')
+    extra += clamp(now[1] - extra, -260 * fixedStep, 260 * fixedStep)
     const { ahead, aside } = on()
-    // Off the back, or somehow off the side: back on, and one rep fewer.
-    if (ahead < 6 || Math.abs(aside) > belt.half + 18 || car.phase === 'crashed') {
-      if (car.phase !== 'crashed') { mount(); reps = Math.max(0, reps - 1); spare = 1.4; table.moment('grab') }
-      return
-    }
+    if (car.phase === 'crashed') return
+    // Off the back, or somehow off the side: back on, and one rep fewer. The tray in front of it is high enough to drive straight on again.
+    if (ahead < 6 && (warm || since > 1.5) || Math.abs(aside) > belt.half + 18) { mount(); reps = Math.max(0, reps - 1); hits++; spare = 1.4; table.moment('grab'); return }
     if (down(car)) {
       car.x -= cos * extra * fixedStep
       car.y -= sin * extra * fixedStep
-      // Nobody gets off early: it runs faster towards its front.
+      // Nobody gets off early: it runs faster towards its foot.
       const early = ahead - belt.length + 120
       if (early > 0) { const back = Math.min(early * 9, 520) * fixedStep; car.x -= cos * back; car.y -= sin * back }
     }
     wait -= fixedStep
-    if (wait <= 0 && time < long - 2.2) {
+    if (wait <= 0 && since < long - 1.9) {
       const kind = made % 3 === 2 ? 'plate' : 'dumbbell', pick = kind === 'plate' ? clamp(aside, -60, 60) : lanes[Math.floor(rng() * 2)]
-      coming.push({ id: made++, kind, look: Math.floor(rng() * 4), ahead: belt.length + 10, aside: pick, wait: warns, turn: rng() * 6, done: false, fly: 0, push: 0 })
+      coming.push({ id: made++, kind, look: Math.floor(rng() * 4), ahead: belt.length + 10, aside: pick, turn: rng() * 6, done: false, fly: 0, push: 0 })
       most++
-      wait = every[0] + (every[1] - every[0]) * time / long
+      wait = every[0] + (every[1] - every[0]) * since / long
     }
   }
   function carried() {
     const { ahead, aside } = on()
     for (const each of coming) {
-      if (each.wait > 0) { each.wait -= fixedStep; continue }
       const quick = (beltSpeed + extra) * (each.kind === 'plate' ? 1.3 : 1) * fixedStep
       each.ahead -= quick
       if (each.kind === 'plate') each.turn += quick / 40
@@ -78,44 +140,82 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
         each.done = true
         each.fly = fixedStep
         each.push = (each.aside > aside ? 1 : -1) * 190
+        hits++
         hop(car, .45, 130)
         table.moment('bang')
-      } else if (each.ahead < ahead - 70) { each.done = true; if (spare <= 0) rep() }
+      } else if (each.ahead < ahead - 70) { each.done = true; if (spare <= 0 && running()) rep() }
     }
     while (coming[0] && coming[0].ahead < -80) coming.shift()
   }
-  function floor() {
-    const { sample } = me, past = (there: number) => signed(sample - there, n)
-    if (told === workout.programme.length) { told++; table.moment('good'); table.say('Off you get! Hit the pads.', 2.4) }
+
+  // ---------------------------------------------------------------- round the shed
+  /** It did not get past this one. Each costs its own reps once, and a car that is pressed against one does not rattle. */
+  let told = -1
+  function caught(s: Station, sound: 'bang' | 'smash' | 'clunk') { if (s.state === 'ahead') { s.state = 'hit'; hits++ } if (time - told > .3) table.moment(sound); told = time }
+  /** Puts the car back out of something across the road that reaches `reach` either side of a station, and turns its speed along the road round. */
+  function shut(s: Station, along: number, reach: number) {
+    const way = along < 0 ? -1 : 1, c = Math.cos(s.heading), d = Math.sin(s.heading), push = reach - Math.abs(along), v = car.vx * c + car.vy * d
+    car.x += c * way * push
+    car.y += d * way * push
+    if (v * way >= 0) return 0
+    car.vx -= 1.35 * v * c
+    car.vy -= 1.35 * v * d
+    return Math.abs(v)
+  }
+  function pass(s: Station) {
+    if (s.fly) s.fly += fixedStep
+    const { along, across } = from(s), solid = car.phase !== 'crashed', gone = signed(me.sample - s.sample, n)
+    if (s.state === 'done' || Math.abs(gone) > 20) return
+    if (s.kind === 'mat') {
+      if (s.state === 'ahead' && down(car) && Math.hypot(along, across) < workout.matReach) { s.state = 'done'; return rep() }
+    } else if (s.kind === 'plate' && solid && !s.fly) {
+      const { off, speed } = rolls(s.i, beat + time), { low, thick } = workout.plate, span = spans(s.heading)
+      if (car.z < 60 && spare <= 0 && Math.abs(along) < thick + span.along && Math.abs(across - off) < low + span.across) { caught(s, 'bang'); s.fly = fixedStep; s.way = across > off ? -1 : 1; thrown(car, s.heading + Math.sign(speed || 1) * 1.1); spare = workout.spare }
+    } else if (s.kind === 'rack') {
+      const { lift, falling } = heaves(s.i, beat + time), reach = workout.rack.half + spans(s.heading).along
+      if (solid && lift < bodyHeight + 4 + car.z && Math.abs(along) < reach) {
+        // Under it as it comes down, or into it while it is there.
+        if (falling && Math.abs(along) < reach - 9) { caught(s, 'smash'); thrown(car, s.heading + (along > 0 ? 0 : Math.PI)); spare = workout.spare } else if (shut(s, along, reach) > 60) caught(s, 'clunk')
+      }
+    } else if (s.kind === 'bell' && solid) {
+      const { off, speed } = swings(s.i, beat + time), c = Math.cos(s.heading), d = Math.sin(s.heading)
+      if (car.z < s.z + workout.bell.radius * 2) {
+        const struck = knockOff(car, { x: s.x - d * off, y: s.y + c * off, vx: -d * speed, vy: c * speed, radius: workout.bell.radius })
+        if (struck) { car.x += struck.nx * Math.min(6, struck.depth); car.y += struck.ny * Math.min(6, struck.depth); if (struck.knock > 60) { caught(s, 'bang'); hop(car, .7, 110) } }
+      }
+    } else if (s.kind === 'jump') {
+      flown ||= !down(car) && solid && car.z > 20
+      for (const each of rows) if (shoved(each)) caught(s, 'bang')
+    }
+    // Past it, and by the road. What it does to a car that is still beside it, it may still do.
+    if (gone < 0 || along < 8 + carHalfLength) return
+    const clean = s.state === 'ahead' && s.kind !== 'mat' && Math.abs(across) < circuit.half + workout.beside && solid && (s.kind !== 'jump' || flown)
+    if (clean) rep(s.worth)
+    else if (s.state === 'ahead') table.moment('dud')
+    s.state = 'done'
+  }
+  function round() {
     extra = Math.max(-200, extra - 400 * fixedStep)
     if (me.surface === 'treadmill' && down(car)) { car.x -= cos * extra * fixedStep; car.y -= sin * extra * fixedStep }
-    for (const pad of pads) {
-      if (pad.state !== 'ahead') continue
-      if (down(car) && Math.hypot(car.x - pad.x, car.y - pad.y) < workout.padReach && Math.abs(car.z - pad.z) < 30) { pad.state = 'taken'; rep() }
-      else if (past(pad.sample) > 5 && past(pad.sample) < 200) { pad.state = 'missed'; table.moment('dud') }
-    }
-    const { bell: swing, jump } = workout
-    if (!swung) {
-      if (told === workout.programme.length + 1 && past(swing.from - 22) > 0 && past(swing.from) < 60) told++
-      if (past(swing.to) > 0 && past(swing.to) < 100) { swung = true; if (!knocked) rep(swing.reps) }
-    } else if (told === workout.programme.length + 2 && past(jump.from - 34) > 0) { told++; table.say('Boost! Clear the plates!', 2) }
-    if (past(jump.from) > 0 && past(jump.from) < 60) { flown ||= !down(car) && car.phase !== 'crashed'; clipped ||= me.surface === 'plates' && down(car) }
-    if (past(jump.to) > 0 && past(jump.to) < 60 && over < 0) { over = 0; if (flown && !clipped) rep(jump.reps) }
+    for (const each of [...rows, ...woven]) if (each.fly) each.fly += fixedStep
+    for (const each of woven) if (shoved(each)) { hits++; table.moment('bang') }
+    for (const s of stations) pass(s)
+    // A dropped bar is heard by whoever is near enough to be worried by it.
+    racks.x.forEach((x, i) => { const { landed } = heaves(i, beat + time); if (landed && !wasDown[i] && Math.hypot(car.x - x, car.y - racks.y) < 700) table.moment('slam'); wasDown[i] = landed })
+    // Home: down off the tray, on to the belt.
+    if (table.along() > course.length * .8 && me.surface === 'treadmill' && down(car) && on().ahead > 20) { part = 'sprint'; since = 0; wait = .7; extra = 0; coming.length = 0; table.moment('good') }
   }
-  /** Did it just run into the kettlebell? */
-  function struck(hit: boolean) {
-    if (!hit || Math.hypot(car.x - bell.x, car.y - bell.y) > bell.reach + 150) return
-    const { x, y } = kettlebellAt(bell, race.garageState().gym)
-    if (Math.hypot(car.x - x, car.y - y) < bell.radius + 50 && !knocked) knocked = true
-  }
+  const next = () => stations.find(s => s.state === 'ahead' && signed(s.sample - me.sample, n) > 0)
   return {
-    before: controls => controls,
-    step(hits) {
+    step() {
       if (over >= 0) { over += fixedStep; return }
       time += fixedStep
-      if (running()) treadmill(); else floor()
+      since += fixedStep
+      if (car.phase !== 'crashed') spare -= fixedStep
+      if (running()) treadmill(); else round()
       carried()
-      struck(hits.some(([slot, , speed]) => slot === 0 && speed > 60))
+      if (part === 'warm' && since >= workout.warm) { part = 'round'; since = 0; table.moment('good') }
+      if (part === 'sprint' && since >= workout.final) { over = 0; table.moment('good') }
     },
     outcome() {
       if (over < .9 && time < workout.clock) return
@@ -123,17 +223,47 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
       return { stars, line: `${reps} reps of ${most}.` + (stars ? stars === 3 ? ' Personal best!' : '' : ` You need ${workout.stars[0]}.`) }
     },
     done: () => Math.min(1, reps / workout.stars[0]),
-    hud: () => `Reps ${reps} · ` + (running() ? 'Dodge the weights' : !swung && pads.some(pad => pad.state === 'ahead') ? 'Hit the pads' : !swung ? 'Mind the kettlebell' : 'Clear the plates'),
-    clock: () => running() ? workout.belt - time : Math.max(0, workout.clock - time),
-    weights: () => coming.filter(({ wait }) => wait <= 0).map(({ id, kind, look, ahead, aside, turn, fly }) => ({ id, kind, look, turn, heading: belt.heading, tip: fly * 5, ...at(ahead, aside, (fly ? Math.max(0, 210 * fly - 420 * fly * fly) : 0) - Math.max(0, -ahead) * 1.3) })),
+    hud: () => `Reps ${reps}` + (part === 'sprint' ? ' · Sprint!' : ''),
+    clock: () => part === 'warm' ? workout.warm - time : part === 'sprint' ? workout.final - Math.min(since, workout.final) : Math.max(0, workout.clock - time),
+    weights: () => [
+      ...coming.map(({ id, kind, look, ahead, aside, turn, fly }): Weight => ({ id, kind, look, turn, heading: belt.heading, tip: fly * 5, ...at(ahead, aside, (fly ? Math.max(0, 210 * fly - 420 * fly * fly) : 0) - Math.max(0, -ahead) * 1.3) })),
+      ...stations.flatMap(({ kind, i, x, y, z, heading, state, fly, way }): Weight[] => {
+        const c = Math.cos(heading), d = Math.sin(heading), base = { id: 1000 + i, look: i, heading, turn: 0, tip: 0 }
+        if (kind === 'plate') {
+          // Knocked flying, it is off the road for good.
+          const { off: rolled } = rolls(i, beat + time - fly), off = rolled + way * 260 * fly, up = Math.max(0, 260 * fly - 420 * fly * fly)
+          return fly > 1.2 ? [] : [{ ...base, kind, x: x - d * off + c * 200 * fly, y: y + c * off + d * 200 * fly, z: z + up, heading: heading + Math.PI / 2, turn: -off / workout.plate.radius, tip: fly * 5 }]
+        }
+        if (kind === 'rack') return [{ ...base, kind, x, y, z, lift: heaves(i, beat + time).lift }]
+        if (kind === 'bell') { const { off } = swings(i, beat + time), tip = Math.asin(off / rope); return [{ ...base, kind, x: x - d * off, y: y + c * off, z: z + workout.bell.clear + rope * (1 - Math.cos(tip)), tip }] }
+        if (kind === 'mat') return [{ ...base, kind, x, y, z, look: Number(state === 'done') }]
+        return []
+      }),
+      // Those that lie still until a car runs into them.
+      ...[...woven, ...rows].map((each, i) => ({ ...each, i })).filter(({ fly }) => fly < 1.4).map(({ x, y, along, side, fly, i }): Weight => ({ id: 1100 + i, kind: 'dumbbell', look: 0, turn: 0, tip: fly * 5, heading: along, x: x + Math.cos(along) * 120 * fly + Math.abs(Math.sin(along)) * side * 190 * fly, y: y + Math.sin(along) * 120 * fly + Math.abs(Math.cos(along)) * side * 190 * fly, z: fly ? Math.max(0, 240 * fly - 420 * fly * fly) : 0 }))],
     belt: () => extra,
-    tally: () => ({ reps, most }),
-    marks: () => [...coming.filter(({ wait }) => wait > 0).map(({ aside }): Mark => ({ ...at(belt.length - 60, aside), radius: 30, tone: 'hot' })),
-      ...running() && time < workout.belt - 3 ? [] : pads.filter(pad => pad.state === 'ahead').slice(0, 3).map(({ x, y, z }, i): Mark => ({ x, y, z: z + 1, radius: 36, tone: i ? 'ghost' : 'pot' }))],
-    goal: () => running() ? undefined : pads.find(pad => pad.state === 'ahead'),
+    rogue: () => circuit.robot,
+    tally: () => ({ reps, most, hits }),
+    goal: () => running() ? undefined : next(),
     advice: {
-      off: sample => { const next = pads.find(pad => pad.state === 'ahead' && signed(pad.sample - sample, n) > -2 && signed(pad.sample - sample, n) < 9); return next?.off ?? 0 },
-      push: () => !running() && signed(me.sample - 940, n) > 0 && signed(me.sample - 954, n) < 0,
+      off(sample) {
+        const s = stations.find(s => s.state === 'ahead' && signed(s.sample - sample, n) > -1 && signed(s.sample - sample, n) < 9)
+        if (!s) return 0
+        if (s.kind === 'mat') return s.off
+        // On the side that it will not be on by then.
+        const arrives = beat + time + Math.max(0, -from(s).along) / Math.max(180, Math.hypot(car.vx, car.vy))
+        if (s.kind === 'plate') return rolls(s.i, arrives).off > 0 ? -44 : 44
+        if (s.kind === 'bell') return swings(s.i, arrives).off > 0 ? -42 : 42
+        return 0
+      },
+      /** Slows for a bar that will be down, and holds the middle speed at which it can still stop. */
+      most() {
+        const s = stations.find(s => s.kind === 'rack' && from(s).along > -330 && from(s).along < -50 && Math.abs(from(s).across) < 90)
+        if (!s) return Infinity
+        const gap = -from(s).along - 70, speed = Math.max(150, Math.hypot(car.vx, car.vy)), clear = (v: number) => [0, .1, .2, .3, .4, .5].every(k => heaves(s.i, beat + time + Math.max(0, gap) / v + k * 300 / v).lift > 24)
+        return clear(speed) ? Infinity : gap < 50 ? 0 : 150
+      },
+      push: () => part === 'round' && car.x > 900 && car.x < 1200 && car.y < jump.from + 190 && car.y > jump.lip,
       drive(): Controls | undefined {
         if (!running()) return
         const { ahead, aside } = on(), next = coming.filter(each => !each.done && each.ahead > ahead - 50).sort((a, b) => a.ahead - b.ahead)[0]
