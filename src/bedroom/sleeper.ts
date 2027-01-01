@@ -192,15 +192,19 @@ const tops = new Float64Array(24)
 
 /** Everything that says where the duvet is at a moment. `shares` is how much it lies as it does in each of the ways it was laid (art/bedroom/duvet_sim.py):
  *  on their back, with a knee up, on their left and on their right, each with the duvet down and pulled up. */
-export type Duvet = { limbs: Limb[]; hem: number; slid: Way; pose: SleeperPose; shares: number[]; /** How flat it lies, 0 to 1, once nobody is under it any more. */ flat?: number }
+export type Duvet = { spec: SleeperSpec; limbs: Limb[]; hem: number; slid: Way; pose: SleeperPose; shares: number[]; /** How flat it lies, 0 to 1, once nobody is under it any more. */ flat?: number; /** How far it has been thrown open, 0 to 1. */ open?: number }
+/** How they leave it, in the campaign: `back`, how far they have rolled on to their back; `open`, how far they have thrown it open; and `flat`, how flat it lies where their legs were. Each 0 to 1. */
+export type Leaving = { back: number; open: number; flat: number }
 export const duvetLies = ['back0', 'back1', 'knee0', 'knee1', 'left0', 'left1', 'right0', 'right1']
 export function duvetShares({ side, knee, up }: Pick<SleeperPose, 'side' | 'knee' | 'up'>) {
   const over = Math.abs(side), lying = [(1 - over) * (1 - knee), (1 - over) * knee, side < 0 ? over : 0, side > 0 ? over : 0]
   return lying.flatMap(share => [share * (1 - up), share * up])
 }
-export function duvetAt(bed: BedSpec, spec: SleeperSpec, life: SleeperLife, time: number): Duvet {
+export function duvetAt(bed: BedSpec, spec: SleeperSpec, life: SleeperLife, time: number, leaving?: Leaving): Duvet {
   const pose = poseAt(life, time)
-  return { limbs: bodyOf(spec, pose), hem: spec.hem[0] + (spec.hem[1] - spec.hem[0]) * pose.up, slid: [pose.side * duvetSlides.across, -pose.up * duvetSlides.along], pose, shares: duvetShares(pose) }
+  // They get up off their back, whichever way they lay.
+  if (leaving) Object.assign(pose, { side: pose.side * (1 - leaving.back), knee: pose.knee * (1 - leaving.back), stir: 0, pull: [0, 0] })
+  return { spec, ...leaving && { flat: leaving.flat, open: leaving.open }, limbs: bodyOf(spec, pose), hem: spec.hem[0] + (spec.hem[1] - spec.hem[0]) * pose.up, slid: [pose.side * duvetSlides.across, -pose.up * duvetSlides.along], pose, shares: duvetShares(pose) }
 }
 /** Is this spot on the plan on the duvet where it lies beyond the foot of the bed? Then how far down it, 0 at the bed to 1 at its end. */
 export function downSpill({ spill: [a, b, c, d] }: BedSpec, x: number, y: number) {
@@ -265,11 +269,31 @@ export function duvetTop(bed: BedSpec, duvet: Duvet, x: number, y: number) {
   }
   return high
 }
+/** Thrown open, it turns over along a line across the bed, which comes down it from its top edge to their shins, a little further on the side they get out at.
+ *  How far a spot is on the head's side of that line: above 0 it has been picked up. `n` is the way it is thrown. */
+const opens = { to: -640, tilt: .07, ends: 15, most: .62, curl: 15 }
+export function foldAt(spec: SleeperSpec, hemAt: number, open: number, x: number, y: number) {
+  const from = hemAt - 60, tilt = opens.tilt * open, n: Way = [Math.sin(tilt), Math.cos(tilt)], line = from + (opens.to - from) * open
+  return { s: (line - y) * n[1] - (x - spec.x) * n[0], n }
+}
+/** Where a spot on the duvet has gone as it is thrown open: on the plan, how far over what it lies on, and how far it hangs past the foot of the bed. */
+export function thrownOpen(bed: BedSpec, spec: SleeperSpec, hemAt: number, open: number, x: number, y: number) {
+  const { s, n } = foldAt(spec, hemAt, open, x, y)
+  if (!open || s <= 0) return { x, y, up: 0, hangs: 0 }
+  // Round a roll and over the top of it. The roll is big while it is in the air.
+  const r = opens.curl + 48 * Math.sin(Math.PI * open), round = Math.PI * r, turn = Math.min(Math.PI, s / r), past = Math.max(0, s - round)
+  // There is more of it than there is bed beyond the line, so it lands rucked up.
+  const landed = smooth((open - .55) / .45), short = 1 - (1 - opens.most) * landed
+  const on = s < round ? -r * Math.sin(turn) : past * short, ruck = landed * smooth(past / 60) * (15 * (1 - Math.cos(past / 19 + x * .006)) + 5 * Math.sin(x * .021 + past * .03))
+  const to = { x: x + n[0] * (s + on), y: y + n[1] * (s + on) }, over = to.y - (bed.y1 - opens.ends)
+  return over > 0 ? { x: to.x, y: bed.y1 - opens.ends + 24 * smooth(over / 40) + over * .12, up: r * (1 - Math.cos(turn)) + ruck, hangs: over } : { ...to, up: r * (1 - Math.cos(turn)) + ruck, hangs: 0 }
+}
 /** What is left of its hills on the bed when they have got out from under it. Beyond the foot it lies as it did. */
 export const emptied = (bed: BedSpec, { flat = 0 }: Pick<Duvet, 'flat'>, y: number) => flat ? 1 - .78 * flat * smooth((bed.y1 - y) / 140) : 1
 /** How far the duvet lifts a car here above the sheet, or above the heap it has slid down over: nothing where it does not lie. */
 export function duvetOver(bed: BedSpec, duvet: Duvet, x: number, y: number) {
   if (underDuvet(bed, x, y) === undefined) return 0
+  if (duvet.open && foldAt(duvet.spec, duvet.hem, duvet.open, x, y).s > 0) return 0
   const empty = emptied(bed, duvet, y)
   const { x0, y0, cell, nx, ny, lifts } = laid ?? lay(bed), u = (x - x0) / cell, v = (y - y0) / cell
   const i = Math.max(0, Math.min(nx - 2, Math.floor(u))), j = Math.max(0, Math.min(ny - 2, Math.floor(v))), a = Math.max(0, Math.min(1, u - i)), b = Math.max(0, Math.min(1, v - j)), k = j * nx + i

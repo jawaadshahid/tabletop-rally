@@ -1,14 +1,18 @@
-// The Bedroom's sleeper, once the noise has woken them: that is the end of it. They sit up, get out of bed, walk over to the car, which
+// The Bedroom's sleeper, once the noise has woken them: that is the end of it. They sit up, throw the duvet open, get out of bed, walk over to the car, which
 // can only wait, and pick it up. There is no getting away.
 // No drawing, so that a test can drive it: `body` says how they stand, and giant-view.ts bends the model to it.
 import { bedroom } from '../bedroom/bedroom-course.ts'
 import type { GarageCar, GarageWorld } from '../garage/garage-physics.ts'
+import { thrownOpen } from '../bedroom/sleeper.ts'
+import type { Leaving } from '../bedroom/sleeper.ts'
 import { fixedStep } from '../driving.ts'
 import type { Mark, Outcome, Spot } from './rules.ts'
 
 export const giantRules = {
   /** s of watching them sit up, while the car waits; then s until they are on their feet, which is the driver's start on them. */
-  wakes: 2.9, rises: 2.4,
+  wakes: 3.3, rises: 2.5,
+  /** s from waking: when they have hold of the duvet's top edge, when it has been thrown open, and when they let go; then when their feet are out from under what is left of it. */
+  duvet: { held: .35, open: 1.5, lets: 1.2, feet: 2.35 },
   /** units/s on foot: at first, how much that grows by each second, and at most. */
   speed: { from: 420, gains: 60, most: 640 },
   /** s from when the hand starts down to when it has the car, and s at most on the way over before it reaches from where they are. */
@@ -20,6 +24,8 @@ type V3 = [number, number, number]
 export type GiantBody = { hips: Spot; down: V3; front: V3; feet: [Spot & { heading: number }, Spot & { heading: number }]; hands: [Spot, Spot]; /** How far each hand is closed. */ grip: [number, number]; /** Whether each hand lies on something. */ flat: [number, number]; gaze: Spot }
 type Table = {
   car: GarageCar; support?: GarageWorld['support']
+  /** Where the duvet's top edge is as they wake. */
+  hem?: number
   moment(name: 'stomp' | 'slam' | 'grab' | 'warn' | 'yawn'): void
 }
 
@@ -79,24 +85,38 @@ type Key = { at: number; hips: Spot; down: V3; front: V3; feet: [Spot, Spot]; ha
 /** Their left is at the greater x while they lie on their back with their head at the back wall, and at the greater y once they face the wardrobe. */
 const keys: Key[] = [
   { at: 0, hips: { x: sleeper.x, y: hipsAt, z: bed.z + 58 }, down: lying, front: [0, 0, 1], feet: [{ x: sleeper.x + 52, y: hipsAt + 395, z: bed.z + 6 }, { x: sleeper.x - 52, y: hipsAt + 395, z: bed.z + 6 }], hands: [{ x: sleeper.x + 120, y: hipsAt - 20, z: bed.z + 30 }, { x: sleeper.x - 120, y: hipsAt - 20, z: bed.z + 30 }] },
-  { at: 1.1, hips: { x: sleeper.x, y: hipsAt, z: bed.z + 60 }, down: unit([0, .22, -1]), front: unit([0, 1, .22]), feet: [{ x: sleeper.x + 56, y: hipsAt + 385, z: bed.z + 6 }, { x: sleeper.x - 56, y: hipsAt + 385, z: bed.z + 6 }], hands: [{ x: sleeper.x + 140, y: hipsAt - 70, z: bed.z + 14 }, { x: sleeper.x - 140, y: hipsAt - 70, z: bed.z + 14 }] },
-  { at: 1.9, hips: { x: sleeper.x, y: hipsAt, z: bed.z + 60 }, down: unit([.06, .02, -1]), front: unit([-.35, 1, .02]), feet: [{ x: sleeper.x + 56, y: hipsAt + 380, z: bed.z + 6 }, { x: sleeper.x - 60, y: hipsAt + 370, z: bed.z + 6 }], hands: [{ x: sleeper.x + 90, y: hipsAt + 190, z: bed.z + 150 }, { x: sleeper.x - 50, y: hipsAt + 110, z: bed.z + 330 }] },
-  { at: 3.3, hips: { x: bed.x0 + 70, y: stands.y, z: bed.z + 60 }, down: unit([.18, 0, -1]), front: unit([-1, 0, -.18]), feet: [{ x: stands.x - 40, y: stands.y + 50, z: 0 }, { x: stands.x - 40, y: stands.y - 50, z: 0 }], hands: [{ x: bed.x0 + 60, y: stands.y + 150, z: bed.z + 14 }, { x: bed.x0 + 60, y: stands.y - 150, z: bed.z + 14 }] },
-  { at: 3.9, hips: { x: bed.x0 + 10, y: stands.y, z: bed.z + 82 }, down: unit([.85, 0, -1]), front: unit([-1, 0, -.85]), feet: [{ x: stands.x - 40, y: stands.y + 50, z: 0 }, { x: stands.x - 40, y: stands.y - 50, z: 0 }], hands: [{ x: stands.x - 60, y: stands.y + 90, z: 235 }, { x: stands.x - 60, y: stands.y - 90, z: 235 }] },
+  // Not up before the duvet is off their chest.
+  { at: .5, hips: { x: sleeper.x, y: hipsAt, z: bed.z + 58 }, down: lying, front: [0, 0, 1], feet: [{ x: sleeper.x + 52, y: hipsAt + 395, z: bed.z + 6 }, { x: sleeper.x - 52, y: hipsAt + 395, z: bed.z + 6 }], hands: [{ x: sleeper.x + 120, y: hipsAt - 20, z: bed.z + 30 }, { x: sleeper.x - 120, y: hipsAt - 20, z: bed.z + 30 }] },
+  { at: 1.5, hips: { x: sleeper.x, y: hipsAt, z: bed.z + 60 }, down: unit([0, -.14, -1]), front: unit([0, 1, -.14]), feet: [{ x: sleeper.x + 56, y: hipsAt + 385, z: bed.z + 6 }, { x: sleeper.x - 56, y: hipsAt + 385, z: bed.z + 6 }], hands: [{ x: sleeper.x + 140, y: hipsAt - 70, z: bed.z + 14 }, { x: sleeper.x - 140, y: hipsAt - 70, z: bed.z + 14 }] },
+  // Their feet come up out of what still lies over them.
+  { at: giantRules.duvet.feet, hips: { x: sleeper.x, y: hipsAt, z: bed.z + 60 }, down: unit([.06, .16, -1]), front: unit([-.35, 1, .16]), feet: [{ x: sleeper.x + 50, y: hipsAt + 172, z: bed.z + 6 }, { x: sleeper.x - 62, y: hipsAt + 160, z: bed.z + 6 }], hands: [{ x: sleeper.x + 150, y: hipsAt - 60, z: bed.z + 14 }, { x: sleeper.x - 150, y: hipsAt - 40, z: bed.z + 14 }] },
+  { at: 3.75, hips: { x: bed.x0 + 70, y: stands.y, z: bed.z + 60 }, down: unit([.18, 0, -1]), front: unit([-1, 0, -.18]), feet: [{ x: stands.x - 40, y: stands.y + 50, z: 0 }, { x: stands.x - 40, y: stands.y - 50, z: 0 }], hands: [{ x: bed.x0 + 60, y: stands.y + 150, z: bed.z + 14 }, { x: bed.x0 + 60, y: stands.y - 150, z: bed.z + 14 }] },
+  { at: 4.35, hips: { x: bed.x0 + 10, y: stands.y, z: bed.z + 82 }, down: unit([.85, 0, -1]), front: unit([-1, 0, -.85]), feet: [{ x: stands.x - 40, y: stands.y + 50, z: 0 }, { x: stands.x - 40, y: stands.y - 50, z: 0 }], hands: [{ x: stands.x - 60, y: stands.y + 90, z: 235 }, { x: stands.x - 60, y: stands.y - 90, z: 235 }] },
   { at: giantRules.wakes + giantRules.rises, hips: { ...stands, z: tall }, down: unit([.5, 0, -1]), front: unit([-1, 0, -.5]), feet: [{ x: stands.x - 40, y: stands.y + 50, z: 0 }, { x: stands.x - 40, y: stands.y - 50, z: 0 }], hands: [{ x: stands.x - 260, y: stands.y + 110, z: 330 }, { x: stands.x - 260, y: stands.y - 110, z: 330 }] },
 ]
-function rising(time: number, gaze: Spot): GiantBody {
+/** How the duvet lies so many seconds after they wake. */
+export function leavingAt(time: number): Leaving {
+  const { held, open, feet } = giantRules.duvet
+  return { back: smooth(time / .35), open: smooth((time - held) / (open - held)), flat: smooth((time - open) / (feet - open + .2)) }
+}
+function rising(time: number, gaze: Spot, hem: number): GiantBody {
   let i = 0
   while (i < keys.length - 2 && keys[i + 1].at <= time) i++
-  const a = keys[i], b = keys[i + 1], k = smooth((time - a.at) / (b.at - a.at)), down = towards(a.down, b.down, k), heading = Math.PI / 2 * (1 + smooth((time - 1.9) / 1.4))
+  const a = keys[i], b = keys[i + 1], k = smooth((time - a.at) / (b.at - a.at)), down = towards(a.down, b.down, k), heading = Math.PI / 2 * (1 + smooth((time - giantRules.duvet.feet) / 1.4))
   const foot = (n: 0 | 1) => ({ ...between(a.feet[n], b.feet[n], k), heading })
   // The legs swing out over the edge and not through it.
-  const over = i === 2 ? 46 * Math.sin(Math.PI * k) : 0, feet: GiantBody['feet'] = [foot(0), foot(1)]
+  const over = keys[i].at === giantRules.duvet.feet ? 46 * Math.sin(Math.PI * k) : 0, feet: GiantBody['feet'] = [foot(0), foot(1)]
   for (const each of feet) if (over && each.x > bed.x0 - 40) each.z = Math.max(each.z, bed.z + 6 + over)
-  return { hips: between(a.hips, b.hips, k), down, front: towards(a.front, b.front, k), feet, hands: [between(a.hands[0], b.hands[0], k), between(a.hands[1], b.hands[1], k)], grip: [.25, .25], flat: [0, 0], gaze }
+  // Both hands take the duvet by its top edge and go with it, until they let go and it flies on by itself.
+  const { held, lets } = giantRules.duvet, holds = smooth(time / (held - .05)) * (1 - smooth((time - lets) / .35)), { open } = leavingAt(time)
+  const hand = (n: 0 | 1) => {
+    const edge = thrownOpen(bed, sleeper, hem, open, sleeper.x + (n ? -112 : 112), hem)
+    return between(between(a.hands[n], b.hands[n], k), { x: edge.x, y: edge.y - 10, z: bed.z + 118 - 60 * open + edge.up }, holds)
+  }
+  return { hips: between(a.hips, b.hips, k), down, front: towards(a.front, b.front, k), feet, hands: [hand(0), hand(1)], grip: [.25 + .65 * holds, .25 + .65 * holds], flat: [0, 0], gaze }
 }
 
-export function giant({ car, support, moment }: Table) {
+export function giant({ car, support, hem = sleeper.hem[0], moment }: Table) {
   const { wakes, rises, speed, grab } = giantRules, up = wakes + rises
   let time = 0, stage: 'waking' | 'coming' | 'caught' = 'waking', since = 0
   let x = stands.x, y = stands.y, heading = Math.PI, pace = 0, lean = .46, low = tall, looksAt = 0, far = new Uint32Array(0)
@@ -105,7 +125,7 @@ export function giant({ car, support, moment }: Table) {
   /** A hand on its way down: `spot` is where, `t` s since it was marked, and `hand` which of the two. */
   let going: { spot: Spot; t: number; hand: 0 | 1; done: boolean } | undefined
   const hands: [Spot, Spot] = [{ x: stands.x - 260, y: stands.y + 110, z: 330 }, { x: stands.x - 260, y: stands.y - 110, z: 330 }], grip: [number, number] = [.25, .25], flat: [number, number] = [0, 0]
-  let body = rising(0, { x: sleeper.x, y: 400, z: 600 })
+  let body = rising(0, { x: sleeper.x, y: 400, z: 600 }, hem)
   const reaches = (z: number) => 430 + Math.min(130, z * .42)
 
   /** Where to stand to get at the car: near, on clear floor, and beyond it in the picture, so that they do not stand in front of it. */
@@ -205,7 +225,10 @@ export function giant({ car, support, moment }: Table) {
     time += fixedStep
     if (time < up) {
       const wakeful = { x: sleeper.x + 60, y: 300, z: 500 }
-      body = rising(time, time < 2.2 ? wakeful : between(wakeful, car, smooth((time - 2.2) / .5)))
+      body = rising(time, time < 2.6 ? wakeful : between(wakeful, car, smooth((time - 2.6) / .5)), hem)
+      // A car on the bed comes down with the duvet, or stays on the sheet when it goes.
+      const under = car.z > bed.z - 5 && car.x > bed.x0 && car.x < bed.x1 && car.y < bed.y1 ? support?.(car.x, car.y, car.z) : undefined
+      if (under && under.height < car.z) car.z = Math.max(under.height, car.z - 300 * fixedStep)
       if (time - fixedStep < .05 && time >= .05) moment('yawn')
     }
     if (stage === 'waking') {
@@ -244,8 +267,10 @@ export function giant({ car, support, moment }: Table) {
     step,
     /** The car waits from the moment they wake. */
     scene: true,
-    /** 0 while they lie there, and 1 once they are out from under the duvet. */
-    get risen() { return smooth(time / .8) },
+    /** What they have done with the duvet. */
+    get leaving() { return leavingAt(time) },
+    /** While their legs are still under it: how far it is open, and where its top edge was. */
+    under: () => time < giantRules.duvet.feet ? { open: leavingAt(time).open, hem } : undefined,
     get stage() { return stage },
     get body() { return body },
     /** Where the picture looks instead of at the car. */

@@ -6,6 +6,8 @@ import giantUrl from '../assets/campaign/giant.bin?url&no-inline'
 import paintUrl from '../assets/campaign/giant.webp?url&no-inline'
 import hairUrl from '../assets/bedroom/bedroom-hair.webp?url&no-inline'
 import { bodyLook, bodyMeshes, bodyPicture, readBody } from '../bedroom/sleeper-model.ts'
+import { bedroom } from '../bedroom/bedroom-course.ts'
+import { foldAt } from '../bedroom/sleeper.ts'
 import { changeShader } from '../garage/room-light.ts'
 import type { GiantBody } from './giant.ts'
 import type { Spot } from './rules.ts'
@@ -15,17 +17,19 @@ const metre = 545, upperLong = .284 * metre, foreLong = .250 * metre, thighLong 
 /** How far round the car, in units, and how near it along the way to the camera, they are left out. The last is so that a hand on it still shows. */
 const clearing = 74, spares = .075
 
-/** The line from the car to the camera. */
+/** The line from the car to the camera; and, while they are still in bed, whatever of them is under the duvet, or a knee would show through it. */
 const outOfTheWay = [{ chunk: 'opacityPS', from: 'void getOpacity() {', to: `
     uniform vec4 clearCar;
     uniform vec3 clearEye;
     uniform vec4 clearSpot;
+    uniform vec4 duvetLine;
     float clearOff(vec4 of, float least) {
       vec3 way = clearEye - of.xyz, at = vPositionW - of.xyz;
       float on = dot(at, way) / dot(way, way);
       return of.w > 0.0 && on > least && on < 1.0 ? length(at - way * on) / of.w : 1.0;
     }
     void getOpacity() {
+      if (vPositionW.y < duvetLine.w && dot(vPositionW.xz, duvetLine.xy) > duvetLine.z) discard;
       float clearNow = min(clearOff(clearCar, ${spares.toFixed(3)}), clearOff(clearSpot, .17));
       if (clearNow < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) > smoothstep(0.62, 1.0, clearNow)) discard;` }] as const
 
@@ -71,7 +75,14 @@ export async function giantView(app: AppBase, metres: number) {
   }
 
   return {
-    draw(body: GiantBody | undefined, car: Spot, eye: { x: number; y: number; z: number }, held: boolean, spot?: Spot) {
+    /** Draws one picture with them in it, so that everything the graphics card needs for them is ready. */
+    warm() {
+      for (const instance of instances) { instance.setParameter('duvetLine', [0, 0, 0, -1e3]); instance.setParameter('clearCar', [0, 0, 0, 0]); instance.setParameter('clearEye', [0, 0, 0]); instance.setParameter('clearSpot', [0, 0, 0, 0]) }
+      root.enabled = true
+      app.render()
+      root.enabled = false
+    },
+    draw(body: GiantBody | undefined, car: Spot, eye: { x: number; y: number; z: number }, held: boolean, spot?: Spot, under?: { open: number; hem: number }) {
       root.enabled = !!body
       if (!body) return
       const { grip, flat } = body, hips = to(body.hips), down = aim(body.down), front = square(aim(body.front), down)
@@ -116,7 +127,13 @@ export async function giantView(app: AppBase, metres: number) {
         trunk(bone[`foot${end}`], leg.end, foot, new Vec3().lerp(new Vec3(0, 1, 0), ahead, upright))
       }
       const clear = [car.x * metres, (car.z + 8) * metres, car.y * metres, held ? 0 : clearing * metres], from = [eye.x, eye.y, eye.z], over = spot ? [spot.x * metres, spot.z * metres, spot.y * metres, clearing * metres] : [0, 0, 0, 0]
-      for (const instance of instances) { instance.setParameter('clearCar', clear); instance.setParameter('clearEye', from); instance.setParameter('clearSpot', over) }
+      const line = [0, 0, 0, -1e3]
+      if (under) {
+        const { bed, sleeper } = bedroom.hazards, { s, n } = foldAt(sleeper, under.hem, under.open, 0, 0)
+        line.splice(0, 4, n[0], n[1], s * metres, (bed.z + 200) * metres)
+      }
+            // Not their hands: those are on top of it.
+      for (const [i, instance] of instances.entries()) { instance.setParameter('duvetLine', looks[i].look === 'skin' ? [0, 0, 0, -1e3] : line); instance.setParameter('clearCar', clear); instance.setParameter('clearEye', from); instance.setParameter('clearSpot', over) }
     },
   }
 }
