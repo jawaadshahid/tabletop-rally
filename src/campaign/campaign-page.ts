@@ -104,7 +104,7 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
   living: {
     race: { name: 'Pride of place', what: raceWords('living'), tip: 'Beat Teacup. Ace is quicker still.' },
-    task: { name: 'One-car band', what: 'Play a tune with your car. On the piano, roll forwards and back to be under each note as it lands. Then over the record, and steer for the notes on the guitar strings. You need half of them.', tip: 'Forwards and back on the keys!' },
+    task: { name: 'One-car band', what: 'Play a tune with your car. On the piano, roll forwards and back to be under each note as it lands: it gets quicker. Then over the record, and steer from string to string for the guitar solo. You need just over half of the notes.', tip: 'Forwards and back on the keys!' },
     boss: { name: 'The floor is lava', what: 'Cross the room and get up the toboggan to the coffee table. When somebody shouts, climb on to something, quick! Cushions sink after a while, so jump to the books or the box beyond. You have three lives.', tip: 'Cushions sink. Books don’t.' },
   },
   kitchen: {

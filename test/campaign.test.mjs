@@ -23,7 +23,7 @@ import { pawNear, pounceReach, rounds } from '../src/campaign/cat-boss.ts'
 import { den, feed } from '../src/campaign/layouts.ts'
 import { onPaper, paper, paperLength, paperTurn } from '../src/campaign/paper-feed.ts'
 import { furGap } from '../src/office/cat.ts'
-import { tune } from '../src/campaign/car-band.ts'
+import { bandRules, tuneFor } from '../src/campaign/car-band.ts'
 import { hockeyRules, rink } from '../src/campaign/hockey.ts'
 import { invaderRules, invaders, waves } from '../src/campaign/arcade/invaders.ts'
 import { racer, racerRules } from '../src/campaign/arcade/racer.ts'
@@ -802,19 +802,38 @@ test('the pool table: a break off the rack, the line keeps its promises, the car
   assert.ok(over > poolRules.lives * poolRules.flipped * 120 * .7, 'on its roof for a while each time')
 })
 
-test('the one-car band: the tune comes out in order, and every note of it is on the road', () => {
+test('the one-car band: the tune comes out in order, and nobody is asked for a note that cannot be reached', () => {
   const game = campaignEvent('living', 'task'), drive = campaignPilot(game), heard = []
   for (let k = 0; k < 90 * 120 && game.run.phase !== 'done'; k++) {
     game.step(drive())
     heard.push(...game.run.moments.splice(0).filter(moment => moment === 'dud' || moment.includes(':')))
   }
-  const score = Object.entries(tune).flatMap(([by, notes]) => notes.map(([pitch]) => by + ':' + pitch))
+  const score = Object.entries(tuneFor(1)).flatMap(([by, notes]) => notes.map(([pitch]) => by + ':' + pitch))
   assert.equal(heard.length, score.length)
   heard.forEach((note, i) => { if (note !== 'dud') assert.equal(note, score[i]) })
-  assert.equal(game.run.result.stars, 3)
-  // The vacuum is out of the way for it, and only for it.
+  // The vacuum is out of the way for it, and only for it, and so are the books that lie about on the floor.
   assert.equal(game.run.state.living.length, 7)
   assert.equal(campaignEvent('living', 'boss').run.state.living.length, 6)
+  assert.ok(game.race.propChanges().filter(row => row.length === 1).length >= 5)
+  // Whichever bars a seed brings, the car has the time to get from the near edge of one note to the near edge of the next, with some over.
+  const { roll, pull, under, beat, faster, late } = bandRules, { piano } = living.hazards, tunes = new Set()
+  for (let seed = 1; seed <= 200; seed++) {
+    const tune = tuneFor(seed)
+    tunes.add(JSON.stringify(tune))
+    tune.piano.slice(1).forEach(([pitch], i) => {
+      const [from, beats] = tune.piano[i], far = Math.abs(pitch - from) * bandRules.wider * piano.key - 2 * under
+      if (far > 0) assert.ok(far / roll + roll / pull / 2 < beats * (i < 15 ? beat : faster) + late, `seed ${seed}, note ${i + 2}: ${from} to ${pitch}`)
+    })
+  }
+  assert.ok(tunes.size > 20, tunes.size + ' tunes')
+})
+
+test('the one-car band: near enough perfect for three stars, two for somebody slower, and none for driving on through', () => {
+  const stars = driver => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(seed => play('living', 'task', driver, { seed }).stars)
+  const best = stars({}), slower = stars({ pace: .8 }), careless = stars({ careless: true })
+  assert.ok(best.every(won => won >= 2) && best.filter(won => won === 3).length >= 5 && best.includes(2), 'careful ' + best)
+  assert.ok(slower.every(won => won === 1 || won === 2) && slower.filter(won => won === 2).length >= 6, 'slower ' + slower)
+  assert.ok(careless.every(won => won === 0), 'careless ' + careless)
 })
 
 test('the one-car band: all five places on the keys are on the screen, clear of the clock and the pedals, and the car is at least half as big again as it was', () => {

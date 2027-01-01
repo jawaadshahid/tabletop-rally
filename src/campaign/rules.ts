@@ -70,7 +70,7 @@ export type Water = { kind: 'surge'; front: number; spine: Spot[]; step: number;
 /** `ending` is which way the finale went, where that changes the comic after it: `left` is Ace left for somebody else to fetch. */
 export type Outcome = { stars: number; line: string; from?: Score; ending?: 'left' }
 /** What a driver who knows the rules would do: where across the road to be, and whether to lift, brake, boost or do something else altogether. */
-export type Advice = { off?: (sample: number) => number; most?: () => number; push?: () => boolean; drive?: () => Controls | undefined }
+export type Advice = { off?: (sample: number) => number; most?: () => number; push?: () => boolean; /** `pace` is how good a driver it is to be, 1 at best. */ drive?: (pace?: number) => Controls | undefined }
 export type Rule = {
   /** Before the car is moved: what the rules leave of what the driver asked for. */
   before?(controls: Controls): Controls
