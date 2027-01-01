@@ -9,7 +9,8 @@ import { beach, beachSession, inCastle } from '../src/beach/beach-course.ts'
 import { beachDriver } from '../src/beach/beach-drivers.ts'
 import { beachBetween, packBeach } from '../src/beach/beach-motion.ts'
 import { beachSounds } from '../src/beach/beach-sounds.ts'
-import { presses, pressing } from '../src/beach/beach-press.ts'
+import { presses, pressedAfter, pressing } from '../src/beach/beach-press.ts'
+import { rooted, rootsReach } from '../src/beach/beach-roots.ts'
 import * as h from '../src/beach/hazards.ts'
 import { powerUpKinds } from '../src/power-ups.ts'
 import { carHalfLength, carHalfWidth, carOverlap } from '../src/car-bounds.ts'
@@ -133,6 +134,40 @@ test('seaweed is pressed down by a car on it, and has sprung back a while after'
   assert.ok(where[7] > .7 && where[7] < 1.05, 'just behind the car it is still down')
   for (let k = 0; k < 80; k++) n = step([undefined, undefined], dt)
   assert.equal(n, 0)
+})
+
+test('seaweed swings back past how it lay, less each time, and comes to rest', () => {
+  const after = Array.from({ length: 121 }, (_, k) => pressedAfter(k / 100)), low = Math.min(...after), again = Math.max(...after.slice(after.indexOf(low)))
+  assert.equal(after[0], 1)
+  assert.ok(low < -.15 && low > -.5, `${low}`)
+  assert.ok(again > .01 && again < -low, `${again}`)
+  assert.ok(Math.abs(after.at(-1)) < 1e-9)
+  for (let k = 1; k < after.length; k++) assert.ok(Math.abs(after[k] - after[k - 1]) < .13, `no jump at ${k / 100} s`)
+})
+
+test('a car that stops in the seaweed leaves it lying the way it went', () => {
+  const { step, ways } = pressing(() => true)
+  for (let k = 0; k < 20; k++) step([{ x: k * .012, y: 0, z: 0 }], 1 / 60)
+  for (let k = 0; k < 30; k++) { step([{ x: 19 * .012, y: 0, z: 0 }], 1 / 60); assert.ok(ways[0] > .99) }
+})
+
+test('a frond that forks is one plant, and bends about the foot of its first strap', () => {
+  // As beach_plants.py lays them: a strap three corners wide and four long, a bladder on it, and two more straps from the middle of its end.
+  const corners = [], triangles = [], strap = (x, z, dx, dz) => {
+    const n = corners.length / 3, long = Math.hypot(dx, dz)
+    for (let k = 0; k < 4; k++) for (const s of [-1, 0, 1]) corners.push(x + dx * k / 3 - dz / long * s * .005, .004, z + dz * k / 3 + dx / long * s * .005)
+    for (let k = 0; k < 3; k++) for (const a of [3 * k, 3 * k + 1]) triangles.push(n + a, n + a + 3, n + a + 4, n + a, n + a + 4, n + a + 1)
+  }
+  strap(1, 2, .03, 0)
+  const dome = corners.length / 3
+  corners.push(1.02, .007, 2)
+  for (let k = 0; k < 6; k++) { corners.push(1.02 + .002 * Math.cos(k * Math.PI / 3), .005, 2 + .002 * Math.sin(k * Math.PI / 3)); triangles.push(dome, dome + 1 + k, dome + 1 + (k + 1) % 6) }
+  strap(1.03, 2, .02, .01)
+  strap(1.03, 2, .02, -.01)
+  strap(1.2, 2, .03, 0)
+  const [feet] = rooted([{ corners: new Float32Array(corners), triangles }]), footOf = i => corners[i * 3] + feet[i * 4] / 32767 * rootsReach
+  for (let i = 0; i < corners.length / 3 - 12; i++) assert.ok(Math.abs(footOf(i) - 1) < .001, `corner ${i}: ${footOf(i)}`)
+  for (let i = corners.length / 3 - 12; i < corners.length / 3; i++) assert.ok(Math.abs(footOf(i) - 1.2) < .001, 'another frond has its own')
 })
 
 test('every hazard comes round again as the clock does, and none of them jumps', () => {
