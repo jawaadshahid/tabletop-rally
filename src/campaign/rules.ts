@@ -47,7 +47,7 @@ export type Spot = { x: number; y: number; z: number }
  *  runs out, and `reach` a faint red one round something that is not to be come near. */
 export type Mark = Spot & { /** How it lies where the road climbs, in radians, and which way that is. */ climb?: number; heading?: number; radius: number
   /** How many times longer than it is wide, the way it is headed: 1 is round. */ long?: number; tone: 'warn' | 'hot' | 'safe' | 'blue' | 'dig' | 'pounce' | 'ghost' | 'pot' | 'park' | 'count' | 'reach' }
-export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
+export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'clod' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
   | 'note0' | 'note1' | 'note2' | 'note3' | 'note4' | 'landing' | 'landingOn' | 'string'
   /** A room laid out again for one event (layouts.ts): what its road is made of, and its fences. */
   | 'paper' | 'print' | 'plank' | 'ruler' | 'pencil'
@@ -221,7 +221,7 @@ function chased(table: Table, spec: ChaseSpec): Rule {
 // ---------------------------------------------------------------- things that come down on the road
 type Drop = { at: Spot & { heading: number }; sample: number; off: number; due: number; age: number }
 /** Drops things on the road where the car is about to be. `every` is s between them, and `from` s to the first. */
-function dropper(table: Table, { every, from }: { every: number; from: number }, struck: () => void) {
+function dropper(table: Table, { every, from, kind = 'tin' }: { every: number; from: number; kind?: 'tin' | 'clod' }, struck: () => void) {
   const { race } = table, me = race.driver(0), rng = random(table.seed), falling: Drop[] = [], reach = 36, warns = 1.25
   let wait = from
   function add(off: number) {
@@ -246,7 +246,7 @@ function dropper(table: Table, { every, from }: { every: number; from: number },
       }
       while (falling[0]?.age > falling[0]?.due + .7) falling.shift()
     },
-    things: (): Thing[] => falling.map(({ at, age, due }) => ({ kind: 'tin', ...at, z: at.z + (age < due ? 620 * (1 - age / due) ** 1.0 : 26 * Math.abs(Math.sin((age - due) * 9)) * Math.max(0, 1 - (age - due) * 2)), heading: at.heading + age * 3, tilt: age < due ? age * 2 : 0 })),
+    things: (): Thing[] => falling.map(({ at, age, due }) => ({ kind, ...at, z: at.z + (age < due ? 620 * (1 - age / due) ** 1.0 : 26 * Math.abs(Math.sin((age - due) * 9)) * Math.max(0, 1 - (age - due) * 2)), heading: at.heading + age * 3, tilt: age < due ? age * 2 : 0 })),
     marks: (): Mark[] => falling.filter(({ age, due }) => age < due).map(({ at, age, due }) => ({ ...at, radius: reach + 26 * (1 - age / due), tone: age > due * .6 ? 'hot' : 'warn' })),
     /** Away from the nearest one still to land. */
     off(sample: number) {
@@ -597,8 +597,8 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
   let parked: Stand | undefined, parkedAt = 0, furthest = 0
   /** Button, by the road, on his way to Ace and then out with him. */
   let button = 0, fetched = false
-  // Whoever drives on has the harder road out: no push, no boost, and the mower spits what it has run over down on the road ahead. Each one that lands on the car costs a life.
-  const spat = dropper(table, { every: 1.05, from: .4 }, () => { life.lost++; table.moment('grab') })
+  // Whoever drives on has the harder road out: no push, no boost, and the mower throws clods of turf down on the road ahead. Each one that lands on the car costs a life.
+  const spat = dropper(table, { every: 1.05, from: .4, kind: 'clod' }, () => { life.lost++; table.moment('grab') })
   const nine = () => hooked ? behind(74) : parked
   /** It has stopped there since the gravel, and is not in a hurry. */
   const held = () => helped === crew.length && stage === 'tow'
