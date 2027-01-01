@@ -835,6 +835,15 @@ test('every strip has a few panels that say what they show, and the drawings are
   }
 })
 
+test('Ace is frightened, not wicked: he cracks a little in each room, and has the photo’s last corner from the Study to the end', () => {
+  const told = id => captions[id].join(' ')
+  for (const [id, words] of [['bedroom/open', /“Nine’s gone,” says Ace\. “I looked\.”/], ['bathroom/boss', /flinches.*shower/], ['living/boss', /isn’t Ace.*lava.*Ace is caught/], ['kitchen/open', /“I was scared\.”/], ['garage/end', /Ace has gone, and so has the mower/], ['garden/boss', /Ace has gone in first.*a year late/]]) assert.match(told(id), words)
+  // The fan blows it out into the garden, he is the first to get to it there, and it is he who gives it back.
+  assert.match(told('desk/task'), /corner has blown out into the garden/)
+  assert.match(told('desk/end'), /Ace gets to it first/)
+  assert.match(told('garden/end'), /gives back the corner/)
+})
+
 test('the campaign is a test page that is built and served, and that only the home screen\'s hidden line leads to', () => {
   assert.match(read('../vite.config.ts'), /campaign: 'campaign\.html'/)
   // The one way in: the home screen's line, which looks and reads as the line alone and which the keyboard skips.
