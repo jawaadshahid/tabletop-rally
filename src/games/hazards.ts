@@ -106,6 +106,8 @@ export function playerAt(buttons: GamesHazards['buttons'], set: number, time: nu
   return { x: now.x + (next.x - now.x) * over, y: now.y + (next.y - now.y) * over, z: now.z,
     reach: smooth(t / handOver) - smooth((t - handLets - .05) / .4), high: 1 - smooth((t - handPress) / .08) + smooth((t - handLets) / .12) }
 }
+/** The campaign's match has a smaller puck than the one that runs loose: this much of its size. */
+export const matchPuck = .8
 const puckLong = 6, puckWide = 24 / 7          // seconds there and back, along the table and across it: together they come round every 24
 /** Back and forth at one speed between -1 and 1, and whether it has just turned round. */
 function between(time: number, every: number, ahead = 0) {

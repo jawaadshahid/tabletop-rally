@@ -5,6 +5,9 @@ import type { AppBase } from 'playcanvas'
 
 const wide = 256, high = 140, sky = 58, every = 1 / 15, seen = 2.6
 
+/** Something else to show on it: how many points wide and high, and what draws it. */
+export type Showing = { wide: number; high: number; paint(pen: CanvasRenderingContext2D): void }
+
 export function television(app: AppBase, at: { x: number; y: number; z0: number; z1: number; halfX: number; halfY: number }, metres: number) {
   const paper = document.createElement('canvas')
   paper.width = wide
@@ -70,7 +73,19 @@ export function television(app: AppBase, at: { x: number; y: number; z0: number;
   app.root.addChild(node)
 
   let drawn = 0
-  return { draw(time: number, car: { x: number; y: number }) {
+  return { draw(time: number, car: { x: number; y: number }, showing?: Showing) {
+    const [w, h] = showing ? [showing.wide, showing.high] : [wide, high]
+    if (paper.width !== w || paper.height !== h) {
+      paper.width = w
+      paper.height = h
+      picture.resize(w, h)
+      drawn = -1
+    }
+    if (showing) {
+      showing.paint(pen)
+      picture.setSource(paper)
+      return
+    }
     if (Math.abs(time - drawn) < every || Math.hypot(car.x - at.x, car.y - at.y) * metres > seen) return
     drawn = time
     paint(time)

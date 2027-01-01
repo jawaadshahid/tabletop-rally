@@ -47,7 +47,7 @@ import { shoppingSpots } from './layouts/supermarket.ts'
 import type { Layout } from './layouts.ts'
 import { paperFeed, paperStart } from './paper-feed.ts'
 import { down, roomRules, starts } from './rules.ts'
-import type { Hit, Played, Rule, Thing } from './rules.ts'
+import type { Hit, Outcome, Played, Rule, Thing } from './rules.ts'
 import type { CourseId } from '../route.ts'
 
 export type BuiltRoom = CourseId
@@ -96,8 +96,8 @@ export const rules = {
 }
 
 export type Pickup = { sample: number; off: number; x: number; y: number; z: number; taken: boolean; shown: boolean; /** Where the car is, while this bubble has it. */ carrying?: { x: number; y: number; z: number } }
-export type Result = { stars: number; line: string }
-export type Moment = Played | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam' | 'close'
+export type Result = Outcome
+export type Moment = Played | 'shot' | `chain${number}` | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'dud' | 'good' | 'warn' | 'bang' | 'smash' | 'ticket' | 'take' | 'grab' | 'go' | 'beep' | 'lap' | 'alarm' | 'snooze' | 'stir' | 'giggle' | 'clunk' | 'yawn' | 'awake' | 'stomp' | 'slam' | 'close'
 
 const wrap = (value: number, n: number) => ((value % n) + n) % n
 const plural = (count: number, one: string) => count + ' ' + one + (count === 1 ? '' : 's')
@@ -151,7 +151,7 @@ export const onBed = (car: { x: number; y: number; z: number }) => car.z > bed.z
 
 /** One try. Call `step` 120 times a second. `help` is for a driver who has lost three times running. */
 /** `again` is for somebody who has just lost this and is straight back in: the countdown is shorter. */
-export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help: asked = false, ticket = false, again = false } = {}) {
+export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help: asked = false, ticket = false, again = false, from: carried }: { seed?: number; help?: boolean; ticket?: boolean; again?: boolean; from?: Result['from'] } = {}) {
   const drawn = room === 'bedroom' || room === 'nursery' ? room : undefined, boss = event !== 'boss' ? undefined : room === 'nursery' ? 'baby' : room === 'bedroom' ? 'sleeper' : 'room'
   // Only the bosses have an easier way through, so only they cost a star for it.
   const help = asked && event === 'boss'
@@ -269,10 +269,11 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   const per = race.course.length / n, from = me.sample
   let came = 0, before = from
   rule = event === 'race' || collects[room] && event === 'task' ? undefined : roomRules[`${room}/${event}`]?.({
-    race, seed, ease: help, per, water: () => run.state.water, support, bathroom: water, air, pads: pads && { pads, triangles },
+    race, seed, ease: help, again, from: carried, per, water: () => run.state.water, support, bathroom: water, air, pads: pads && { pads, triangles },
     along: () => came * per, place: units => race.course.pose(wrap(from + units / per, n)), lap: () => Math.max(0, Math.floor((came * per + 60) / race.course.length)),
     moment: tell, say: (text, seconds = 2) => { run.said = { text, seconds } },
   })
+  if (rule?.opens) run.left = 0
   // What a rule sets out on the air hockey or the pool table is there to see before the first step.
   if (air && rule) run.state = race.garageState()
   if (boss === 'baby') rule = tot = babyBoss({
@@ -301,13 +302,13 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     // Once they are up it is the way to the line that counts.
     : boss === 'sleeper' ? Math.max(0, Math.min(1, far(0) / rules.laps)) : undefined
 
-  function finish(stars: number, line: string) {
+  function finish(stars: number, line: string, from?: Result['from']) {
     run.phase = 'done'
-    run.result = { stars: help ? Math.min(helpedStars, stars) : stars, line }
+    run.result = { stars: help ? Math.min(helpedStars, stars) : stars, line, from }
   }
   function judge() {
     const over = rule?.outcome()
-    if (over) finish(over.stars, over.line)
+    if (over) finish(over.stars, over.line, over.from)
     if (rule) return
     if (event === 'race') {
       if (me.laps < rules.laps) return
@@ -356,7 +357,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
       run.left -= fixedStep
       if (run.left > 0) { if (Math.ceil(run.left) < before) run.moments.push('beep'); return }
       run.phase = 'running'
-      run.moments.push('go')
+      if (!rule?.opens) run.moments.push('go')
     }
     if (tot?.scene) return tot.film()
     if (awake) {
