@@ -148,7 +148,7 @@ const easier: Record<BuiltRoom, { task: string; boss: string }> = {
   nursery: { task: `you have longer, and ${rules.bubbles.eased} bubbles are enough`, boss: 'the baby is slower and you can be hit ' + rules.baby.eased + ' times' },
   bathroom: { task: 'you can have one more splash and take longer', boss: 'the wave is slower and ' + caughtOnce },
   desk: { task: `${rules.photos.eased} pieces are enough`, boss: caughtOnce },
-  games: { task: 'you start the air hockey a goal up', boss: 'the cue takes longer to aim and you can be hit once more' },
+  games: { task: 'you are given a goal at air hockey', boss: 'the cue takes longer to aim and you can be hit once more' },
   living: { task: 'you need fewer of the notes', boss: 'you can be burnt once more' },
   kitchen: { task: 'the egg has a tougher shell and takes longer to go cold', boss: 'you can be hit once more' },
   garage: { task: `${workout.eased} reps are enough`, boss: 'the vacuum is slower and ' + caughtOnce },
