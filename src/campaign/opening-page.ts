@@ -34,9 +34,9 @@ type Hands = { canvas: HTMLCanvasElement; keys: Set<string>; actions: Map<string
 type Point = [number, number, number]
 type Shot = { eye: Point; look: Point; fov: number }
 /** What goes through Nine's mind on the last straight, and then in the last scene, from and to when. What is said after them is not Nine's, and is
- *  over the white. Who is in the small car is not said: the story tells that later. */
+ *  over the white. The last of them is what the player says to Nine a year on ('garden/found' in captions.ts). */
 const thoughts: [number, number, string][] = [[.2, 1.9, 'The mower! It’s early!'], [2.2, 4.3, 'It’s right behind me!'], [4.8, 6.6, 'Go, go, go!']]
-const lastThoughts: [number, number, string][] = [[.1, acts.mirror, 'There’s the line. I’ve won!'], [acts.mirror + .1, acts.turns, 'Wait. In the mirror…']]
+const lastThoughts: [number, number, string][] = [[.1, acts.mirror, 'There’s the line. I’ve won!'], [acts.mirror + .1, acts.turns, 'Wait. In the mirror…'], [acts.turns + .15, acts.white, 'Hold on, little one!']]
 /** Said over the white, by somebody else, a year on. */
 const called = '…Nine?'
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
@@ -49,9 +49,9 @@ const watch = (seconds: number) => { const tenths = Math.floor(seconds * 10); re
  *  `demo` has the game drive it all. */
 export async function playOpening({ canvas, keys, actions, hands }: Hands, ready: () => void, over: () => void, { demo = false, skip = 0, showRate = false, paused = () => false }: { demo?: boolean; showRate?: boolean; skip?: number; paused?: () => boolean } = {}) {
   const game = openingRace(1 + Math.floor(Math.random() * 1e6)), { run, me } = game, end = lastStraight(), { little } = straight
-  // Nine, Ace and one more, and last the small car that stalls. It is the player's own, before it had any paint.
+  // Nine, Ace and one more, and last the small car that stalls. It is the player's own, as it is painted now, for that is who it is.
   const nine = model('classic', 0xc8202a), cars = [nine, model('dome', 0xe0a326), model('hyper', 0x22252c)]
-  const { draw, app } = await gardenRenderer(canvas, [...cars, { ...savedCar(), tint: 0xb9bcc2 }], { world: game.world as ReturnType<typeof garageWorld> })
+  const { draw, app } = await gardenRenderer(canvas, [...cars, savedCar()], { world: game.world as ReturnType<typeof garageWorld> })
   const metres = 1 / garden.track.unitsPerMetre, mower = await realMower(app, metres), engine = roughEngine(), redden = dangerEdge()
   const own = garageWorld(garden.track), mind = aiDriver(game.race.course, 4, .95)
   finalDay(app, metres, game.race.course, [-1, -1])
@@ -167,7 +167,7 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
       const k = smooth((s - acts.mirror) / (acts.turns - acts.mirror)), share = Math.min(.92 * innerWidth, 1.05 * innerHeight) / 1.5 / innerHeight
       return { eye: [little.x + 205 + 50 * k, little.y + 34, 36], look: [little.x, little.y + 14 - 8 * k, 24], fov: 2 * Math.atan(Math.tan((12.5 - 2.5 * k) * Math.PI / 180) / share) * 180 / Math.PI }
     }
-    return { eye: [straight.finish + 135, -52, 66], look: [straight.stops + 20, 10, 20], fov: innerWidth > innerHeight ? 38 : 46 }
+    return { eye: [straight.finish + 135, -52, 66], look: [straight.stops + 20, -8, 20], fov: innerWidth > innerHeight ? 38 : 46 }
   }
   /** And all along the last straight: back at the mower, and then behind Nine. */
   function shot(car: Stand, seconds: number): Shot {
@@ -191,14 +191,15 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     if (phase === 'done') { white.style.opacity = '1'; return stop() }
     const told = phase === 'scene', at: Stand = end.now() ?? { x: car.x, y: car.y, z: car.z, heading: car.heading, roll: car.roll, pitch: car.pitch }, inMirror = told && s >= acts.mirror && s < acts.turns
     // The small car is in the picture from when Nine has seen it.
-    const small = told && s >= acts.mirror ? littleOne : undefined, gap = at.x - tale.mower
+    // Ace is not in this scene at all: where he was is for the Games Room's television to show.
+    const ace = told ? undefined : tale.ace, small = told && s >= acts.mirror ? littleOne : undefined, gap = at.x - tale.mower
     near += (Math.max(.3, Math.min(1, 1 - (gap - 120) / 620)) - near) * Math.min(1, seconds * 2)
     placeMower(tale.mower)
     film = shot(at, seconds)
     mirror.classList.toggle('shown', inMirror)
-    field.draw(camera, now / 1000, small, at, tale.ace)
+    field.draw(camera, now / 1000, small, at, ace)
     // Seen from inside it, Nine is not there to be seen.
-    draw(inField({ ...at, x: at.x + 100 }), [told && s < acts.turns ? undefined : inField(at), inField(tale.ace), undefined, small && inField(small)], { ...still, time: now / 1000 % 60 }, { mine: 0 })
+    draw(inField({ ...at, x: at.x + 100 }), [told && s < acts.turns ? undefined : inField(at), ace && inField(ace), undefined, small && inField(small)], { ...still, time: now / 1000 % 60 }, { mine: 0 })
     think((told ? lastThoughts : thoughts).find(([from, to]) => s >= from && s < to)?.[2] ?? '')
     main.classList.add('telling-it')
     main.classList.toggle('no-hands', phase !== 'driving')

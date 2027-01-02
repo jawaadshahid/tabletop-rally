@@ -1,8 +1,8 @@
 // The end of the flashback, from the moment the mower comes: the last straight of last summer's final, on a road mown through the wild
 // patch at the bottom of the garden, which is left long for the bees and cut once a year. It is a place of its own, as it is remembered, and no
 // part of the Garden's track. The film cuts to the mower; Nine is driven for the line, with Ace behind all the way; and there the film takes over
-// again: Nine has it won, sees in the mirror a small car that has stalled in the mower's way, brakes and turns back for it, and Ace goes by. What
-// came of it is told later in the story. No drawing here, so that a test can run it.
+// again: Nine has it won, sees in the mirror a small car that has stalled in the mower's way, the player's own, brakes and turns back for it. Ace
+// pulled up when the mower came too near, and is not seen again. That he drove past them both is kept for the Games Room (television-final.ts). No drawing here, so that a test can run it.
 // x is along the road and y to its left, in units; `s` is the seconds since the mower came or since the last scene began.
 import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
@@ -25,7 +25,7 @@ export const straight = {
 }
 /** When each thing happens. The first is s from when the mower comes, with time slowed until Nine may drive. */
 export const cuts = { mower: 0, drive: 4.4, slow: .2 }
-/** And in s of the last scene: the line ahead, the mirror, and Nine braking and turning round while Ace goes by. The picture is white from `white`, and it is over at `over`. */
+/** And in s of the last scene: the line ahead, the mirror, and Nine braking and turning round. The picture is white from `white`, and it is over at `over`. */
 export const acts = { line: 0, mirror: 1.5, turns: 3.3, white: 4.7, over: 7.4 }
 
 export type Stand = { x: number; y: number; z: number; heading: number; roll?: number; pitch?: number }
@@ -35,12 +35,11 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k
 
 /** Where everything is, `s` seconds into the last scene, for a Nine and an Ace that came into it at these places with the mower's front at `front`. */
 export function lastScene(from: { nine: Stand; ace: Stand; mower: number }, s: number) {
-  const { stops, little, beside } = straight, { mirror, turns } = acts, side = from.ace.y < 0 ? -1 : 1, braked = turns + .2
+  const { half, stops, little } = straight, { mirror, turns } = acts, side = from.ace.y < 0 ? -1 : 1, braked = turns + .2
   const rolls = (t: number) => mix(from.nine.x, stops, 1 - (1 - clamp(t / braked)) ** 1.5), turned = smooth((s - turns) / .7), back = Math.max(0, s - turns - .75)
   const nine: Stand = { x: rolls(s) - Math.min(stops - little.x - 70, 300 * back * back), y: mix(from.nine.y, -side * 14, smooth(s / 1.2)), z: 0, heading: from.nine.heading * (1 - smooth(s / .8)) - side * Math.PI * turned, roll: .09 * Math.sin(Math.PI * turned) * side }
-  // He hangs back a little, and then it is as if Nine were not there.
-  const gap = (t: number) => mix(from.nine.x - from.ace.x, 210, smooth(t / turns)), since = s - turns, sped = Math.min(1.3, since)
-  const ace: Stand = { x: since < 0 ? rolls(s) - gap(s) : rolls(turns) - gap(turns) + 200 * since + 125 * sped * (2 * since - sped), y: mix(from.ace.y, side * (beside + 4), smooth(s / 1.2)), z: 0, heading: from.ace.heading * (1 - smooth(s / .6)) }
+  // He pulls up at the edge of the grass, and the mower goes on by. Nobody is looking that way: he is in no picture of this scene.
+  const ace: Stand = { x: from.ace.x + 130 * (1 - (1 - clamp(s / .8)) ** 2), y: mix(from.ace.y, side * (half - 18), smooth(s / .8)), z: 0, heading: from.ace.heading * (1 - smooth(s / .6)) }
   // It comes on, and has not got to the small car when the picture goes.
   const near = little.x - 400, mower = s < mirror ? mix(from.mower, Math.max(from.mower, near), s / mirror) : Math.max(from.mower, near) + (little.x - 165 - near) * clamp((s - mirror) / (acts.white + .6 - mirror))
   return { nine, ace, mower }

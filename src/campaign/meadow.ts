@@ -236,7 +236,7 @@ export function meadow(app: AppBase, metres: number) {
   root.enabled = false
 
   /** `little` is the small car, while it is in the picture: nothing is made of it before Nine has seen it. */
-  function draw(camera: Entity, seconds: number, little: Stand | undefined, nine: Stand, ace: Stand) {
+  function draw(camera: Entity, seconds: number, little: Stand | undefined, nine: Stand, ace: Stand | undefined) {
     dome.setPosition(camera.getPosition())
     for (const [i, at] of [nine, ace, little].entries()) {
       shades[i].enabled = !!at
