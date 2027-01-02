@@ -10,6 +10,7 @@ import type { AppBase, Entity, RenderComponent } from 'playcanvas'
 export const roomShade: Partial<Record<string, { inShade: [number, number, number]; inSun: [number, number, number] }>> = {
   kitchen: { inShade: [.66, .66, .61], inSun: [.85, .82, .81] },
   nursery: { inShade: [.7, .72, .7], inSun: [.72, .72, .72] },
+  desk: { inShade: [.86, .88, .96], inSun: [.72, .72, .74] },
 }
 
 /** How wide the sun is, as an angle: SUN_WIDE in art/office/build_office_art.py. And how many places on it are looked for. */
