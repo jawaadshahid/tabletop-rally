@@ -150,6 +150,8 @@ export type Table = {
   lap(): number
   /** Puts the car down on the road this many units on from where it began, if it can stand there. Only the Garage's boss has it. */
   putDown?(units: number): boolean
+  /** s since the car was last put back on the road after a fall (on-boards.ts). Pressing Recover is not that. */
+  putBack(): number
   moment(name: 'gulp' | 'spit' | 'shot' | `chain${number}` | 'go' | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'take' | 'grab' | 'clunk' | 'good' | 'warn' | 'bang' | 'smash' | 'dud' | 'close' | 'slam' | Played): void
   say(text: string, seconds?: number): void
   bathroom?: ReturnType<typeof bathroomHazards>
@@ -286,6 +288,8 @@ type Deck = { x: number; y: number; halfX: number; halfY: number }
 type CallSpec = { laps: number; every: number; warns: number; lasts: number; high: number; wide: number; apart: number; soaks: number; shout: string; pad: string; what: string; lost: string; won: string; clean: string; unit: string
   /** Boards that stand clear of the floor, as good as high ground. */ decks?: Deck[]
   /** Where there are no pads, however far it is: a run to be made between one wave and the next. */ bare?: (at: Spot) => boolean }
+/** s that no wave has a car that has been put back after a fall: one that is on its way then goes by it. */
+const putBackFor = 1.8
 /** Every so often the floor is not to be touched. Off the floor is safe: on high ground, on a deck, or on one of the pads. The pads are
  *  only where there is nothing else: each stretch of low road is cut into equal lengths of no more than `apart`, with a pad at each cut. */
 function called(table: Table, spec: CallSpec): Rule {
@@ -336,8 +340,9 @@ function called(table: Table, spec: CallSpec): Rule {
       // Up on one, or on high ground, with no time to spare.
       if (justInTime(calm + spec.warns - cycle(), down(me.car) && (!!standsOn() || clear()), burnt)) closeCall(me.car, table.moment)
       if (!hot()) { burnt = safe = false; return }
-      // Whoever has made it on to one is safe until it is over, wherever the sea takes them.
-      safe ||= !!standsOn()
+      // Whoever has made it on to one is safe until it is over, wherever the sea takes them. So is a car that has only just been put back after a fall: that may be down at
+      // the foot of the groyne, where no car can be put, and it has had no time to get up that.
+      safe ||= !!standsOn() || table.putBack() < putBackFor
       if (burnt || safe || !down(me.car) || clear()) return
       burnt = true
       life.lost++
@@ -531,6 +536,8 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
           speed += Math.max(-5, Math.min(5, wanted - speed))
           nose = car.phase === 'crashed' ? Math.max(nose, Math.min(nose + speed * fixedStep, at - 230)) : nose + speed * fixedStep
           aside += (weave * .8 * Math.sin(nose / 120) - aside) * .06
+          // Put back after a fall, the car has it no nearer behind than it would a chaser (chase.ts), and a moment to be off.
+          if (table.putBack() < fixedStep * 1.5) { nose = Math.min(nose, at - chaseTuning.behind); spared = Math.max(spared, chaseTuning.mercy) }
           if (gap < 34 && spared < 0 && car.phase !== 'crashed') { bitten(.9); sweep(table, 440); rests = 1.3 }
         }
         if (nose > tankAt + 150 && at > nose) { table.moment('good'); table.say('Got it!', 2); turn('home') }
@@ -663,6 +670,8 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
   const { race } = table, me = race.driver(0), life = lives(table.ease, soaks), pull = chaser(quick, { ease: table.ease, tuning: { cruise: .97, slowest: .8, fastest: 1.28, keep: 215, headStart: 430 } })
   let { chase } = pull, step = pull.step, stage: 'tow' | 'choice' | 'home' | 'out' = 'tow', helped = 0, away = -1, told = false, hooked = true, clock = 0, since = 0
   const escaped = narrowEscapes(chaseTuning.bite)
+  /** The car has crashed, or has just been put back after a fall: then the mower is not to be right behind it. */
+  const helpless = (at: number) => { if (table.putBack() < fixedStep * 1.5 && !held()) { chase.front = Math.min(chase.front, at - chaseTuning.behind); return true } return me.car.phase === 'crashed' }
   const crew: [number, string, string][] = [[.2, 'Socks', 'turns the sprinkler on it'], [.45, 'Domino', 'topples the plant pots'], [.7, 'Dusty', 'kicks gravel in its engine']]
   /** units: how far on is far enough to have left him, and how near him the mower can come before somebody has to go; and units/s it comes at. */
   const gone = 1900, last = 600, creep = 165 * (table.ease ? .8 : 1)
@@ -702,7 +711,7 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
       if (away >= 0) { away += fixedStep; return }
       const caught = () => { life.lost++; table.moment('grab') }
       if (stage === 'tow') {
-        if (!held() && step(at, car.phase === 'crashed')) { caught(); sweep(table, 430) }
+        if (!held() && step(at, helpless(at))) { caught(); sweep(table, 430) }
         if (!told) { told = true; table.say('Nine’s hooked on. No boost while you tow!', 4) }
         const next = crew[helped]
         if (next && at > tow * next[0]) { helped++; if (helped < crew.length) pull.fallBack(210); table.moment('good'); table.say(`${next[1]} ${next[2]}!`, 2.4) }
@@ -751,7 +760,7 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
         // Out of sight, it is as good as done.
         if (button <= ace || button < at - 1300) { fetched = true; since = 0; button = ace; chase.front = Math.max(chase.front, at - 900) }
       } else {
-        const had = step(at, car.phase === 'crashed')
+        const had = step(at, helpless(at))
         if (had) { caught(); sweep(table, 440) }
         if (stage === 'out') { button += 460 * fixedStep; spat.step() }
         // There is a boost to win only with Ace there.

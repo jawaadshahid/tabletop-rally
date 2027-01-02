@@ -292,7 +292,7 @@ export function stepRoom(room: Room, tick: number) {
       player.appliedSteeringProbe = player.steeringProbe
       player.steeringClock?.apply(performance.now())
     }
-    return { slot: player.slot, controls: player.ai ? computerControls(room, player, racing, cars) : inputActive ? steered(player) : idleControls }
+    return { slot: player.slot, computer: !!player.ai, controls: player.ai ? computerControls(room, player, racing, cars) : inputActive ? steered(player) : idleControls }
   }), !racing || !room.elimination, racing)
   for (const player of drivers) {
     const driver = room.desk.driver(player.slot)

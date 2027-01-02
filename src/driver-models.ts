@@ -53,21 +53,20 @@ export async function driverModels(app: Application, colours: number[], scale: n
 // Serialize swaps per slot so a slow model download cannot override a newer selection.
 export function roomModels(draw: ReturnType<typeof roomCamera>, setCar: (slot: number, model: GarageCarModel) => Promise<void>, colours: number[], world: GarageWorld, app: Application) {
   const current = colours.map(() => 0)
-  const busy = new Set<number>()
+  const busy = new Map<number, Promise<void>>()
   const syncModels = (frame: Parameters<typeof draw>[0]) => {
     frame.desk?.models.forEach(([slot, index]) => {
       const model = garageCars[index]
       if (!model || current[slot] === index || busy.has(slot)) return
-      busy.add(slot)
-      void setCar(slot, { ...model, id: model.id + '-' + slot, tint: colours[slot] })
+      busy.set(slot, setCar(slot, { ...model, id: model.id + '-' + slot, tint: colours[slot] })
         .then(() => { current[slot] = index })
         .catch(error => { console.warn('Car unavailable', error); current[slot] = index })
-        .finally(() => busy.delete(slot))
+        .finally(() => { busy.delete(slot) }))
     })
   }
   const render = (...args: Parameters<typeof draw>) => {
     syncModels(args[0])
     return draw(...args)
   }
-  return Object.assign(render, { world, syncModels, release: () => releaseRenderer(app) })
+  return Object.assign(render, { world, syncModels, /** Done once every car asked for so far is there. */ settled: () => Promise.all(busy.values()), release: () => releaseRenderer(app) })
 }

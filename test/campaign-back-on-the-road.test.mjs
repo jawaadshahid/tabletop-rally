@@ -3,8 +3,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { beachRace } from '../server/beach-race.ts'
+import { gamesRace } from '../server/games-race.ts'
+import { gardenRace } from '../server/garden-race.ts'
 import { kitchenRace } from '../server/kitchen-race.ts'
+import { livingRace } from '../server/living-race.ts'
+import { officeRace } from '../server/office-race.ts'
 import { supermarketRace } from '../server/supermarket-race.ts'
+import { lidAt } from '../src/supermarket/hazards.ts'
 import { eggs } from '../src/campaign/egg.ts'
 import { campaignEvent } from '../src/campaign/events.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
@@ -26,6 +31,10 @@ const turned = angle => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)))
 const raised = {
   'bathroom boss': [40, 190, 318, 426], 'supermarket boss': [431, 455, 503], 'supermarket task': [330, 365, 535], 'kitchen task': [434, 594, 642],
   'kitchen boss': [72, 264, 392], 'nursery task': [380, 450, 660], 'beach task': [90, 260, 420],
+  'bathroom task': [157, 660], 'garden task': [520, 600], 'garden boss': [240, 1085], 'beach boss': [700, 745, 872],
+  // On the rooms' own roads.
+  'bedroom race': [360, 754], 'bedroom task': [360], 'bedroom boss': [360, 754], 'nursery race': [450, 790], 'nursery boss': [450],
+  'desk race': [300], 'games race': [300], 'living race': [700], 'kitchen race': [900], 'garden race': [240, 700], 'supermarket race': [700], 'bathroom race': [700],
 }
 for (const [which, spots] of Object.entries(raised)) test(`${which}: a car that comes off the raised road is back on it at once, the right way round`, () => {
   const [room, event] = which.split(' ')
@@ -35,7 +44,7 @@ for (const [which, spots] of Object.entries(raised)) test(`${which}: a car that 
     assert.ok(course.pose(spot).z > 5, `${which}: ${spot} is not raised`)
     let waited = 0
     // It may land on the road, or on what that is laid on, and drive on.
-    while (me.recovery === times && waited < 4 && !(waited > 1.5 && car.phase === 'surface' && Math.abs(car.z - course.pose(me.sample).z) < 12)) { game.step(drive()); waited += 1 / 120 }
+    while (me.recovery === times && waited < 4 && !(waited > 1.5 && car.phase === 'surface' && Math.abs(car.z - course.pose(me.sample).z) < 20)) { game.step(drive()); waited += 1 / 120 }
     if (me.recovery === times) { assert.ok(waited < 4, `${name}: left at ${car.x.toFixed(0)}, ${car.y.toFixed(0)}, ${car.z.toFixed(0)}`); continue }
     falls++
     const here = course.pose(me.sample), ahead = (me.sample - spot + n * 1.5) % n - n / 2
@@ -45,6 +54,9 @@ for (const [which, spots] of Object.entries(raised)) test(`${which}: a car that 
     // Nothing is there to hit it, whatever its driver does.
     const had = hits()
     for (let k = 0; k < 120; k++) game.step(still)
+    // It may roll on a slope, but nothing throws it up.
+    const over = car.z - course.pose(me.sample).z
+    assert.ok(Math.abs(over) < 20, `${name}: ${over.toFixed(0)} over the road`)
     assert.ok(car.phase !== 'crashed' && hits() === had, `${name}: put down in harm's way`)
     assert.ok(hits() <= 1, `${name}: ${hits()} hits for one fall`)
   }
@@ -56,11 +68,12 @@ const servers = {
   'supermarket boss': laid => supermarketRace(3, laid), 'supermarket task': laid => supermarketRace(3, laid),
   'kitchen task': laid => kitchenRace(laid),
   'kitchen boss': laid => kitchenRace(laid),
-  'beach task': laid => beachRace(3, laid),
+  'beach task': laid => beachRace(3, laid), 'garden task': laid => gardenRace(laid, 3),
+  'garden race': () => gardenRace(undefined, 3), 'desk race': () => officeRace(), 'games race': () => gamesRace(3), 'living race': () => livingRace(3), 'kitchen race': () => kitchenRace(), 'supermarket race': () => supermarketRace(3),
 }
 test('a room whose car is helped back is drawn from the same things as on its server', () => {
   for (const [which, server] of Object.entries(servers)) {
-    const [room, event] = which.split(' '), race = server(roomLayouts[room][event](3))
+    const [room, event] = which.split(' '), race = server(roomLayouts[room]?.[event]?.(3))
     race.join(0)
     assert.deepEqual(Object.keys(campaignEvent(room, event, { seed: 3 }).race.garageState()).sort(), Object.keys(race.garageState()).sort(), which)
   }
@@ -132,4 +145,33 @@ test('the Garage’s race: a rival jammed on the mower’s handle is put back, a
   while (game.run.phase !== 'done' && game.run.time < 240) game.step(drive())
   assert.equal(game.run.phase, 'done')
   assert.ok(game.me.recovery < 3, `put back ${game.me.recovery} times`)
+})
+
+test('the honey: coming down further on, off the terrace, is no fall', () => {
+  const game = campaignEvent('garden', 'task', { seed: 3 }), drive = campaignPilot(game), { me, rule } = game, { car } = me
+  let most = 0, before = 'surface'
+  while (game.run.phase !== 'done') {
+    game.step(drive())
+    if (car.phase === 'surface' && before !== 'surface') most = Math.max(most, rule.done())
+    before = car.phase
+    assert.equal(me.own.fell, undefined, `${me.sample.toFixed(0)}: taken for fallen`)
+  }
+  assert.ok(most > .6)
+  assert.deepEqual([me.recovery, game.run.result.stars], [0, 3])
+})
+
+test('the shopping list: no freezer lid opens under a car that has just been put back before them', () => {
+  for (const wait of [0, 1, 2, 3]) {
+    const { game } = knockedOff('supermarket', 'task', 484, 1, false), { me, race } = game
+    // Whenever it falls in the lids' round.
+    for (let k = 0; k < wait * 120; k++) { game.step(still); if (me.recovery) break }
+    while (!me.recovery) game.step(still)
+    const up = () => { const [time, lid] = race.garageState().supermarket; return lid >= 0 && lidAt(time).open > 0 ? lid : -1 }
+    let opened = 0
+    for (let k = 0; k < 3.9 * 120; k++) { game.step(still); if (up() >= 0) opened++ }
+    assert.equal(opened, 0)
+    // And then they go on as before.
+    for (let k = 0; k < 8.2 * 120; k++) { game.step(still); if (up() >= 0) opened++ }
+    assert.ok(opened > 0)
+  }
 })

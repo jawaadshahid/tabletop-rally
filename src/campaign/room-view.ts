@@ -45,6 +45,7 @@ const rampShade = { x: [2.2, 3.12], z: [-2.2, -1.5], over: .775, soft: .1 }
 const asBaked = new Map<Texture, Uint8Array>()
 let tableBare = false
 async function bareTable(app: { root: { findComponents(kind: string): unknown[] } }, bare: boolean) {
+  if (bare === tableBare) return
   const table = (app.root.findComponents('render') as RenderComponent[]).filter(render => render.entity.name === 'room.pool' || render.entity.name === 'room.ramps')
   for (const render of table) for (const instance of render.meshInstances ?? []) if (render.entity.name === 'room.ramps' || ['timber', 'satin', 'matte'].includes(instance.material?.name ?? '')) instance.visible = !bare
   tableBare = bare
@@ -63,7 +64,8 @@ async function bareTable(app: { root: { findComponents(kind: string): unknown[] 
   const faces: Corner[][] = [], open: Corner[][] = []
   if (bare) for (const render of table) for (const instance of render.meshInstances ?? []) {
     const mesh = instance.mesh, at: number[] = [], uv: number[] = [], order: number[] = [], where = instance.node.getWorldTransform()
-    if (!instance.visible || !mesh) continue
+    // The race's tape is still there as this is done, and is not what the light falls on.
+    if (!instance.visible || !mesh || instance.material?.name === 'tape') continue
     mesh.getPositions(at); mesh.getUvs(1, uv); mesh.getIndices(order)
     const whole = (name: string) => mesh.vertexBuffer.format.elements.some(e => e.name === name && e.normalize) ? 1 / 65535 : 1, scale = whole(SEMANTIC_POSITION), fine = whole(SEMANTIC_TEXCOORD1)
     const corner = (i: number): Corner => { const { x, y, z } = where.transformPoint(spot.set(at[3 * i], at[3 * i + 1], at[3 * i + 2]).mulScalar(scale)); return { x, y, z, u: uv[2 * i] * fine, v: uv[2 * i + 1] * fine } }
@@ -97,6 +99,8 @@ async function bareTable(app: { root: { findComponents(kind: string): unknown[] 
     for (let i = 0; i < width * height; i++) for (let k = 0; k < 4; k++) image.data[4 * i + k] = step === 4 ? data[4 * i + k] : k < 3 ? data[i * step] : 255
     canvas.getContext('2d')!.putImageData(image, 0, 0)
     texture.setSource(canvas)
+    // Sent off now, while the loading screen is up, and not with the first picture.
+    texture.upload()
   }
 }
 
@@ -193,6 +197,12 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
     state = game.run.state
     props = game.race.propChanges() as typeof props
   }
+  /** Fetches the cars there are to be, if they are not here yet: unpacking one holds the picture up. */
+  async function cars() {
+    // Once more, for one that was asked for while another was on its way in its place.
+    for (let go = 0; go < 2; go++) { draw.syncModels({ desk: { models: models.map((index, slot) => [slot, index]) } } as unknown as Frame); await draw.settled() }
+  }
+  void cars()
   return {
     app, world: draw.world, note,
     setCar(i: number, car: GarageCarModel) {
@@ -205,14 +215,14 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
     async prepare(event: CampaignEvent['event']) {
       if (room === 'kitchen' && event !== 'race') shortcut ??= await (await import('./no-shortcut.ts')).shortcutView(app)
       if (room === 'beach' && event !== 'race') marks ??= (await import('./sand-road.ts')).raceMarks(app)
+      // On the pool table the boss has no road at all: neither the race's tape and arrows nor its wooden ramps.
+      if (room === 'games') await bareTable(app, event === 'boss')
+      await cars()
     },
     begin(game: CampaignEvent) {
       round++
       note(game)
-      // On the pool table the boss has no road at all: neither the race's tape and arrows nor its wooden ramps.
-      const bare = room === 'games' && game.event === 'boss'
-      showRaceRoad(app, room, !game.own && !bare)
-      if (room === 'games') void bareTable(app, bare)
+      showRaceRoad(app, room, !game.own && !tableBare)
       shortcut?.(!game.own)
       marks?.(!game.own)
     },

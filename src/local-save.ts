@@ -5,19 +5,22 @@ import type { BestLaps } from './best-laps.ts'
 import { refreshSong, validMix } from './preferences.ts'
 import type { Mix, Profile } from './preferences.ts'
 import { parseDriverName } from './room-protocol.ts'
+import { mergeProgress, readProgress } from './campaign/house.ts'
+import type { Progress } from './campaign/house.ts'
 import { isOpponents } from './solo-setup.ts'
 import type { SoloSetup } from './solo-setup.ts'
 
 // Only durable game choices. Never enumerate storage or copy account or room credentials.
 const keys = {
   profile: 'rally-browser-profile', audio: 'rally-guest-mix', car: 'tabletop-rally:garage-car',
-  steering: 'rally-steering', solo: 'tabletop-rally:solo-setup', laps: 'rally-best-laps',
+  steering: 'rally-steering', solo: 'tabletop-rally:solo-setup', laps: 'rally-best-laps', campaign: 'rally-campaign',
 }
 type Cars = readonly { id: string }[]
 type Save = {
   format: 'ledge-gp', version: 1, profile?: Profile, audio?: Mix, solo?: SoloSetup,
-  car?: string, steering?: 'bar' | 'stick', laps: BestLaps
+  car?: string, steering?: 'bar' | 'stick', laps: BestLaps, campaign?: Progress
 }
+const some = (progress: Progress) => Object.keys(progress.stars).length + Object.keys(progress.lost).length + progress.seen.length > 0
 export const maxSaveBytes = 64 * 1024
 
 function check(condition: unknown): asserts condition {
@@ -41,7 +44,7 @@ function validate(value: unknown, cars: Cars): Save {
   record(value)
   check(value.format === 'ledge-gp' && value.version === 1)
   const save: Save = { format: 'ledge-gp', version: 1, laps: {} }
-  const { profile, car, steering, solo, laps } = value
+  const { profile, car, steering, solo, laps, campaign } = value
   if (profile !== undefined) {
     record(profile)
     const name = parseDriverName(profile.name)
@@ -63,6 +66,12 @@ function validate(value: unknown, cars: Cars): Save {
     check((track === undefined || isCourseId(track)) && isOpponents(opponents)
       && (mode === 'laps' || mode === 'elimination') && typeof powerUps === 'boolean')
     save.solo = { track, opponents, mode, powerUps }
+  }
+  if (campaign !== undefined) {
+    // The campaign's stars and the strips seen: only what it knows by name is kept.
+    record(campaign)
+    const progress = readProgress(JSON.stringify(campaign))
+    if (some(progress)) save.campaign = progress
   }
   record(laps)
   for (const [id, lap] of Object.entries(laps)) {
@@ -89,7 +98,7 @@ export function exportSave(cars: Cars): string {
   const save = validate({
     format: 'ledge-gp', version: 1, laps, profile: read(keys.profile), audio: read(keys.audio),
     car: localStorage.getItem(keys.car) ?? undefined, steering: localStorage.getItem(keys.steering) ?? undefined,
-    solo: read(keys.solo),
+    solo: read(keys.solo), campaign: read(keys.campaign),
   }, cars)
   return JSON.stringify(save, null, 2)
 }
@@ -112,10 +121,16 @@ export function importSave(text: string, cars: Cars, approve: (message: string) 
     improved++
   }
   if (improved) changes.set(keys.laps, JSON.stringify(laps))
+  // The campaign keeps the most stars from either: nothing won here is lost to a file with less.
+  let story = false
+  if (save.campaign) {
+    const here = readProgress(localStorage.getItem(keys.campaign)), both = JSON.stringify(mergeProgress(here, save.campaign))
+    if (both !== JSON.stringify(mergeProgress(here, here))) { changes.set(keys.campaign, both); story = true }
+  }
   if (!changes.size) throw Error('No saved settings or faster laps for these tracks.')
   const who = save.profile ? 'Replace the saved profile with “' + save.profile.name + '”.' : 'Keep the current profile.'
   if (!approve(who + ' Replace included preferences and keep the fastest laps on matching tracks. '
-    + improved + ' lap records will change. Unsaved edits will be lost. Import and reload?')) return false
+    + improved + ' lap records will change.' + (story ? ' Campaign stars from the file will be added to this device’s.' : '') + ' Unsaved edits will be lost. Import and reload?')) return false
 
   const before = new Map([...changes.keys()].map(key => [key, localStorage.getItem(key)] as const))
   const written: string[] = []

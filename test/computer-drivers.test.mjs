@@ -15,6 +15,8 @@ import { nurseryRace } from '../server/nursery-race.ts'
 import { livingRace } from '../server/living-race.ts'
 import { supermarketRace } from '../server/supermarket-race.ts'
 import { officeRace } from '../server/office-race.ts'
+import { track as shed } from '../src/garage/garage-course.ts'
+import { garageCar, garageWorld } from '../src/garage/garage-physics.ts'
 import { aiNames, pickAiNames } from '../server/ai-names.ts'
 import { addComputerDrivers, attachRooms, computerPaces, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 import { decodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
@@ -294,4 +296,84 @@ test('computer drivers get different names, and none that a person in the room g
   }
   const all = new Set(Array.from({ length: 500 }, () => pickAiNames(3)).flat())
   assert.equal(all.size, aiNames.length, 'every name turns up')
+})
+
+/** A car driven by the computer for half a minute from inside the bump of the mower's folded handle, where a car that lands just short of
+ *  clearing it can end up. `from` is where it set out from, for Recover to go back to. */
+function onTheHandle(computer) {
+  const race = garageRace(), driver = race.join(1), mind = aiDriver(race.course, 2, .87), { trigger } = shed.spinner, before = []
+  const from = race.course.locate(-1000, trigger.y, 0).sample, pose = race.course.pose(from)
+  Object.assign(driver.car, garageCar(garageWorld(shed), pose.x, pose.y, pose.heading, 0))
+  for (let step = 0; step < 30; step++) race.step([{ slot: 1, controls: { ...idleControls, gas: true }, computer }], true, true)
+  Object.assign(driver.car, garageCar(garageWorld(shed), 542, trigger.y, 0, 0), { z: 0 })
+  let spins = 0, turning = false, putBack
+  for (let step = 0; step < 30 * second; step++) {
+    const { recovery, sample } = driver
+    race.step([{ slot: 1, controls: mind.drive(driver), computer }], true, true)
+    const { x, y, z } = driver.car, turns = !!race.garageState().bladeSpeed
+    if (turns && !turning) spins++
+    turning = turns
+    if (driver.recovery !== recovery) putBack ??= { after: step / second, from: sample, to: race.course.locate(x, y, z).sample, spins }
+  }
+  return { spins, putBack, car: driver.car }
+}
+
+test('Garage Shed: a computer driver jammed on the mower’s handle is put back on the road before it, and no longer keeps the blade turning', () => {
+  // A person's car is left alone there, as ever: this is also what became of a computer driver's.
+  const person = onTheHandle(false)
+  assert.equal(person.putBack, undefined)
+  assert.ok(Math.hypot(person.car.x - 542, person.car.y - shed.spinner.trigger.y) < 60, 'still on the handle')
+  assert.ok(person.spins > 10, person.spins + ' turns of the blade in half a minute')
+  const { putBack, spins } = onTheHandle(true)
+  assert.ok(putBack.after < 3, `put back after ${putBack.after} s`)
+  assert.ok(putBack.to < putBack.from, `no further round the road: ${putBack.to} from ${putBack.from}`)
+  assert.ok(putBack.spins <= 2, putBack.spins + ' turns of the blade before it was')
+  assert.ok(spins <= 4, spins + ' turns in all, with one more go at the jump')
+})
+
+/** An automated race for the Garage Shed's three computer drivers, and a person's car that keeps to the grid. `helped` is as a room races them. */
+function garageRound(seed, helped, seconds) {
+  const race = garageRace(), slots = [1, 2, 3], all = [0, ...slots]
+  for (const slot of all) race.join(slot)
+  const minds = new Map(slots.map(slot => [slot, aiDriver(race.course, seed + slot, computerPaces[3][slot - 1])])), places = []
+  const spots = new Map()
+  let longest = 0
+  for (let step = 0; step < seconds * second; step++) {
+    race.step([{ slot: 0, controls: idleControls }, ...slots.map(slot => ({ slot, controls: minds.get(slot).drive(race.driver(slot)), ...(helped && { computer: true }) }))], true, true)
+    for (const slot of all) {
+      const { car, recovery } = race.driver(slot), spot = spots.get(slot)
+      places.push(car.x, car.y, car.z, car.heading, car.vx, car.vy, recovery)
+      if (!slot) continue
+      if (!spot || spot.recovery !== recovery || Math.hypot(car.x - spot.x, car.y - spot.y) > 60) spots.set(slot, { x: car.x, y: car.y, recovery, since: step })
+      longest = Math.max(longest, (step - spots.get(slot).since) / second)
+    }
+  }
+  return { places, longest }
+}
+
+test('automated races in the Garage Shed: a computer driver that used to be jammed for 24 s is on its way in 4, and where none jams nothing changes', () => {
+  // With this seed the quickest runs into the side of the workbench's drawer, a minute in.
+  const before = garageRound(15, false, 62), after = garageRound(15, true, 62)
+  assert.ok(before.longest > 20, before.longest + ' s')
+  assert.ok(after.longest < 4, after.longest + ' s')
+  // And with this one all three get round: every car is where it was, to the last digit, at every step.
+  const plain = garageRound(10, false, 125), same = garageRound(10, true, 125)
+  assert.equal(plain.places.length, same.places.length)
+  assert.equal(plain.places.findIndex((value, i) => value !== same.places[i]), -1)
+})
+
+test('in a Garage Shed room only the computer driver is put back: a person’s jammed car is theirs', () => {
+  const made = room('garage', 'laps', 1)
+  handleRoomAction(made, 0, 0, { action: 'start', revision: made.setup.revision })
+  let tick = 0
+  while (made.phase !== 'racing') stepRoom(made, ++tick)
+  const person = made.desk.driver(0), computer = made.desk.driver(1), { trigger } = shed.spinner
+  for (const [driver, side] of [[person, -32], [computer, 32]]) Object.assign(driver.car, garageCar(garageWorld(shed), 542, trigger.y + side, 0, 0), { z: 0 })
+  for (const end = tick + 5 * second; tick < end;) {
+    Object.assign(made.players.get(0), { controls: { ...idleControls, gas: true }, inputExpires: tick + 2 })
+    stepRoom(made, ++tick)
+  }
+  assert.equal(computer.recovery, 1)
+  assert.equal(person.recovery, 0)
+  assert.ok(Math.abs(person.car.x - 542) < 60, 'still on the handle')
 })

@@ -14,7 +14,7 @@ import { rooted, rootsReach } from '../src/beach/beach-roots.ts'
 import * as h from '../src/beach/hazards.ts'
 import { powerUpKinds } from '../src/power-ups.ts'
 import { carHalfLength, carHalfWidth, carOverlap } from '../src/car-bounds.ts'
-import { garageCar } from '../src/garage/garage-physics.ts'
+import { garageCar, garageWorld } from '../src/garage/garage-physics.ts'
 import { courses } from '../src/courses.ts'
 import { heldInRoom, idleControls } from '../src/room-protocol.ts'
 
@@ -441,4 +441,131 @@ test('the light was baked for the layout that cars drive on', () => {
   const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v
   assert.equal(made.layout, createHash('sha256').update(JSON.stringify(sorted([beach.shapes, beach.kinds, beach.edges]))).digest('hex').slice(0, 16))
   for (const file of ['room.glb', 'plants.glb', 'things.glb', 'lightmap.webp', 'shade.webp', 'env.webp', 'zones.webp', 'churn.webp', 'ripple.webp']) assert.ok(existsSync(new URL('../src/assets/beach/beach-' + file, import.meta.url)), file)
+})
+
+// ------------------------------------------------------------ what becomes of a car that falls off something high (src/beach/rescue.ts)
+const wheels = ({ phase }) => phase === 'surface' || phase === 'landed'
+/** A race with a car on the road at this point of it, at speed along it, and as many more on the road behind. */
+function raceFrom(at, { cars = 1, speed = 300, seed = 5 } = {}) {
+  const race = beachRace(seed), { course } = race
+  const site = sample => ({ ...course.pose(sample), nextGate: course.gates.filter(gate => course.ahead(gate.sample) < course.ahead(sample)).length })
+  const drivers = Array.from({ length: cars }, (_, i) => race.join(i, site(at - 6 * i), 0)), { car } = drivers[0]
+  const heading = car.heading
+  Object.assign(car, { vx: Math.cos(heading) * speed, vy: Math.sin(heading) * speed })
+  return { race, course, drivers, car }
+}
+/** Over the side: to where the ground first drops away below the road. */
+function over({ car, course }, at, side) {
+  const p = course.pose(at)
+  for (let off = 60; off < 300; off += 5) {
+    const x = p.x - Math.sin(p.heading) * off * side, y = p.y + Math.cos(p.heading) * off * side, ground = groundUnder(x, y, p.z)
+    if (ground && ground.height > p.z - 12) continue
+    const to = off + 14
+    return Object.assign(car, { x: p.x - Math.sin(p.heading) * to * side, y: p.y + Math.cos(p.heading) * to * side, phase: 'fall', vz: 0, peak: car.z })
+  }
+}
+const { support: groundAt } = garageWorld(track), groundUnder = (x, y, z) => groundAt(x, y, z + 2, 400)
+// The duckboards, the plank ramp, the fish boxes, the groyne down to its foot, the slates, and the rocks. From higher than `offCourseDrop` a car is wrecked
+// by the fall, as on every track, and put back after that.
+const raised = { duckboards: [30, 50, 70], 'plank ramp': [167, 170, 175, 180, 188, 194], 'fish boxes': [206, 216], groyne: [240, 288, 304, 308], rocks: [548, 560, 570, 620] }
+for (const [name, points] of Object.entries(raised)) for (const cars of [1, 4]) test(`off either side of the ${name}, a car is soon back on the road where it came off, ${cars === 1 ? 'alone' : 'with others about'}`, () => {
+  let falls = 0
+  for (const at of points) for (const side of [-1, 1]) for (const hands of [idleControls, { ...idleControls, gas: true }]) {
+    const what = `${name} at ${at}, side ${side}, ${hands.gas ? 'on the gas' : 'hands off'}`, it = raceFrom(at, { cars }), { race, course, drivers, car } = it, [driver] = drivers
+    if (!over(it, at, side)) continue
+    falls++
+    const { recovery, laps, gate } = driver
+    let down, wrecked = false, t = 0
+    for (; t < 4 * 120 && driver.recovery === recovery; t++) {
+      race.step(drivers.map((_, slot) => ({ slot, controls: slot ? idleControls : hands })), true, true)
+      wrecked ||= car.phase === 'crashed'
+      if (wrecked || wheels(car) && car.z < 30) down ??= t
+    }
+    assert.ok(driver.recovery > recovery, what + ' is left on the sand')
+    assert.ok((t - (down ?? 0)) / 120 < (wrecked ? 2.5 : .7), `${what}: ${((t - (down ?? 0)) / 120).toFixed(2)} s`)
+    // On the road and along it, standing, no further on than it was, and not where something will have it again.
+    const spot = course.locate(car.x, car.y, car.z), on = turned((spot.sample - at) / n * 2 * Math.PI) / 2 / Math.PI * n
+    assert.ok(Math.abs(spot.dz) < 6 && spot.score < 30, what + ' is not on the road')
+    assert.ok(Math.cos(car.heading - course.pose(spot.sample).heading) > .99 && Math.hypot(car.vx, car.vy) < 60, what + ' faces along it, at rest')
+    assert.ok(on < .5 && on > -56, `${what}: put ${on.toFixed(1)} points on`)
+    // The foot of the slab up to the rocks is in reach of the waves, as all of the road along the water is.
+    if (!wrecked && at !== 548) assert.ok(h.hazardFree(spec, car), what + ' is put in the way of something')
+    assert.equal(drivers.slice(1).filter(other => carOverlap(other.car, car)).length, 0, what + ' is put into another car')
+    assert.deepEqual([driver.laps, driver.gate], [laps, gate], what + ' counts nothing')
+    // ...and it stays up there.
+    const back = driver.recovery
+    for (let k = 0; k < 120; k++) race.step([{ slot: 0, controls: idleControls }], true, true)
+    assert.equal(driver.recovery, back, what + ' falls again')
+  }
+  assert.ok(falls >= points.length, `${falls} falls`)
+})
+
+test('a car that stays on the road, leaves something high by its end, or was never up there is left alone', () => {
+  const drive = (race, driver, until, seconds = 12) => {
+    const pilot = beachDriver(1, { rough: 0 })
+    for (let k = 0; k < seconds * 120 && driver.sample < until; k++) race.step([{ slot: 0, controls: pilot(driver.car, driver.sample) }], true, true)
+    return driver
+  }
+  // Off the far end of the duckboards, up the ramp and round over the boxes, off the slate, and down off the rocks, at full speed.
+  for (const [from, to] of [[70, 120], [160, 235], [444, 470], [615, 660]]) for (const speed of [300, 430, 620]) {
+    const { race, drivers: [driver] } = raceFrom(from, { speed })
+    assert.ok(drive(race, driver, to).sample >= to, `from ${from} at ${speed} gets to ${to}`)
+    assert.equal(driver.recovery, 0, `from ${from} at ${speed}`)
+  }
+  // Beside the ramp, the slab and the bank on the sand, standing: nobody knows that it does not mean to be there.
+  for (const at of [172, 548, 403]) {
+    const { race, course, car, drivers: [driver] } = raceFrom(at - 20, { speed: 0 }), p = course.pose(at), off = at === 403 ? 150 : 125
+    // Driven there over the sand from before its foot, in steps that a car could make.
+    for (let k = 20; k >= 0; k--) { const q = course.pose(at - k); Object.assign(car, { x: q.x - Math.sin(p.heading) * off, y: q.y + Math.cos(p.heading) * off, z: 0, vx: 0, vy: 0, phase: 'surface' }); race.step([{ slot: 0, controls: idleControls }], true, true) }
+    for (let k = 0; k < 360; k++) race.step([{ slot: 0, controls: idleControls }], true, true)
+    assert.equal(driver.recovery, 0, `beside the road at ${at}`)
+  }
+  // On the sloping side of the bank before the drawbridge, having come up its foot: it can climb that.
+  for (const side of [-1, 1]) for (const off of [90, 105]) {
+    const { race, course, car, drivers: [driver] } = raceFrom(396, { speed: 0 })
+    for (let k = 0; k <= 40; k++) {
+      const p = course.pose(396 + k / 4), out = off * side * k / 40, x = p.x - Math.sin(p.heading) * out, y = p.y + Math.cos(p.heading) * out
+      Object.assign(car, { x, y, z: groundAt(x, y, p.z + 4, 80).height, vx: 0, vy: 0, phase: 'surface' })
+      race.step([{ slot: 0, controls: idleControls }], true, true)
+    }
+    for (let k = 0; k < 240; k++) race.step([{ slot: 0, controls: idleControls }], true, true)
+    assert.ok(car.z > 5 && course.pose(406).z - car.z > 12, `${car.z}`)
+    assert.equal(driver.recovery, 0, `${off} out on the side of the bank`)
+  }
+})
+
+test('a fall gains nothing: that lap takes longer, and is one lap with every checkpoint once', () => {
+  const lap = (at, side) => {
+    const session = beachSession(true), { state, course } = session, { car } = state, pilot = beachDriver(1, { rough: 0 }), gates = []
+    let fell = false, time = 0
+    for (; state.laps < 1 && time < 120 * 120; time++) {
+      session.tick(pilot(car, state.sample))
+      if (state.nextGate !== (gates.at(-1) ?? 0)) gates.push(state.nextGate)
+      if (at && !fell && Math.abs(state.sample - at) < 1) { fell = true; over({ car, course }, at, side) }
+    }
+    return { time: time / 120, gates, recoveries: state.recoveries }
+  }
+  const clean = lap()
+  assert.equal(clean.recoveries, 0)
+  for (const at of [70, 170, 180, 192, 216, 300, 556, 629]) for (const side of [-1, 1]) {
+    const fall = lap(at, side)
+    if (!fall.recoveries) continue        // it stayed up, or came down where the road does
+    assert.ok(fall.time > clean.time + .4, `a fall at ${at}, side ${side}: ${fall.time.toFixed(2)} s against ${clean.time.toFixed(2)}`)
+    assert.deepEqual(fall.gates, clean.gates, `${at}, side ${side}`)
+  }
+})
+
+test('falls come out the same each time, for everyone in the race', () => {
+  const run = () => {
+    const it = raceFrom(180, { cars: 4 }), pilots = it.drivers.map((_, i) => beachDriver(i + 1)), seen = []
+    over(it, 180, 1)
+    for (let k = 0; k < 10 * 120; k++) {
+      it.race.step(it.drivers.map(({ car, sample }, slot) => ({ slot, controls: pilots[slot](car, sample) })), true, true)
+      if (k % 30 === 0) seen.push(it.drivers.map(({ car: { x, y, z, heading }, recovery, gate }) => [x, y, z, heading, recovery, gate]))
+    }
+    return seen
+  }
+  const first = run()
+  assert.ok(first.at(-1).some(([, , , , recovery]) => recovery), 'somebody was put back')
+  assert.deepEqual(run(), first)
 })

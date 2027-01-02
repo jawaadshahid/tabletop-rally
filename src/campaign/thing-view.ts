@@ -1,12 +1,13 @@
 // Draws what the campaign's rules put on the road (rules.ts): rings and cushions, and the trolley, the puck's goals and the rest. All of it
 // is out of plain boxes, balls and discs, to find out what is fun before anything is modelled.
-import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture, TorusGeometry, CylinderGeometry } from 'playcanvas'
+import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture, TorusGeometry, CylinderGeometry, Vec3 } from 'playcanvas'
 import type { AppBase, CameraComponent } from 'playcanvas'
 import { markBeat } from './rules.ts'
 import type { Mark, Thing, ThingKind } from './rules.ts'
 import { lostNine } from './lost-nine.ts'
 import { roadView, timbers } from './road-view.ts'
 import { realMower } from './real-mower.ts'
+import { roomShade, sunPast } from './soft-shade.ts'
 import { puddle } from '../bathroom/puddle.ts'
 
 type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'hoop' | 'disc'
@@ -160,6 +161,48 @@ export function thingView(app: AppBase, metres: number, room = '') {
     simple.forEach((each, i) => { const made = part(node, each, i === 0 && !each.opacity && !each.flat, toys.has(what) ? .34 : 0, what === 'plank' ? tone : ''); if (simple.length === 1 && each.size[0] === 1) made.setLocalScale(1, 1, 1) })
     return node
   }
+  /** The Study's board up to the cabinet, each plank of it lit as the room's floor is: the shade of the room is soft and worked out beforehand
+   *  (soft-shade.ts), and only what moves casts a shadow on it as it is drawn. Made once for each place. */
+  const planks = new Map<string, Entity>()
+  let sunReaching: ReturnType<typeof sunPast> | undefined
+  const shadedPlank = (key: string, place: (node: Entity) => void) => {
+    const node = new Entity('Shaded plank', app), { inShade, inSun } = roomShade[room]!
+    root.addChild(node)
+    place(node)
+    // Its top, in pieces, and its four sides, in a box one across.
+    const spots: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = [], along = 3, across = 12
+    const sheet = (right: number, down: number, normal: number[], at: (u: number, v: number) => number[]) => {
+      const first = spots.length / 3
+      for (let j = 0; j <= down; j++) for (let i = 0; i <= right; i++) { const [x, y, z] = at(i / right, j / down); spots.push(x, y, z); normals.push(...normal); uvs.push(x + .5, z + .5) }
+      for (let j = 0; j < down; j++) for (let i = 0; i < right; i++) { const k = first + j * (right + 1) + i, under = k + right + 1; indices.push(k, under, k + 1, k + 1, under, under + 1) }
+    }
+    sheet(along, across, [0, 1, 0], (u, v) => [u - .5, .5, v - .5])
+    for (const side of [1, -1]) { sheet(along, 1, [0, 0, side], (u, v) => [side * (u - .5), .5 - v, side * .5]); sheet(across, 1, [side, 0, 0], (u, v) => [side * .5, .5 - v, side * (.5 - u)]) }
+    const where = node.getWorldTransform(), spot = new Vec3(), high = spots.flatMap((_, i) => i % 3 ? [] : (({ x, y, z }) => [x, y, z])(where.transformPoint(spot.set(spots[i], .5, spots[i + 2]))))
+    const mesh = new Mesh(app.graphicsDevice)
+    mesh.setPositions(spots)
+    mesh.setNormals(normals)
+    mesh.setUvs(0, uvs)
+    mesh.setColors32((sunReaching ??= sunPast(app))(high).flatMap(sun => { const c = Math.round(sun * 255); return [c, c, c, 255] }))
+    mesh.setIndices(indices)
+    mesh.update()
+    if (!skins.has('shaded wood')) {
+      const material = wood('cross').clone()
+      Object.assign(material, { diffuse: new Color(...inSun), emissive: new Color(...inShade), diffuseVertexColor: true })
+      material.update()
+      skins.set('shaded wood', material)
+    }
+    // Its own shadow is cast by a thinner one inside it, or its top would be in it.
+    const top = new MeshInstance(mesh, skins.get('shaded wood')!), inside = new Entity('Inside', app)
+    top.mask = MASK_AFFECT_LIGHTMAPPED
+    node.addComponent('render', { meshInstances: [top], castShadows: false, receiveShadows: true })
+    inside.addComponent('render', { type: 'box', material: skins.get('shaded wood')!, castShadows: true, receiveShadows: false })
+    inside.setLocalScale(.98, .3, .98)
+    inside.setLocalPosition(0, -.3, 0)
+    node.addChild(inside)
+    planks.set(key, node)
+    return node
+  }
   /** The next one of its kind that is not in use. */
   const used = new Map<string, number>()
   function take(kind: string) {
@@ -167,7 +210,8 @@ export function thingView(app: AppBase, metres: number, room = '') {
     used.set(kind, i + 1)
     return pool[i] ??= build(kind)
   }
-  let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked = false, mowing = false, nine: Awaited<ReturnType<typeof lostNine>> | undefined, called = false, found = false
+  let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked: Promise<void> | undefined, mowing = false, nine: Awaited<ReturnType<typeof lostNine>> | undefined, called: Promise<void> | undefined, found = false
+  const fetchMower = () => asked ??= realMower(app, metres).then(made => { mower = made }), fetchNine = () => called ??= lostNine(app, metres).then(made => { nine = made })
   const deg = 180 / Math.PI
   const drawRoad = roadView(app, metres)
   // Water an event has spilt, drawn as the Bathroom draws its own puddles: made once for each place, and shown while it is there.
@@ -180,20 +224,21 @@ export function thingView(app: AppBase, metres: number, room = '') {
     made.node.enabled = true
     made.set(seconds, [])
   }
-  return (things: readonly Thing[], marks: readonly Mark[], seconds: number) => {
+  return Object.assign((things: readonly Thing[], marks: readonly Mark[], seconds: number) => {
     used.clear()
     mowing = found = false
     drawRoad(things.find(thing => thing.kind === 'road')?.road)
     for (const made of spilt.values()) made.node.enabled = false
+    for (const node of planks.values()) node.enabled = false
     for (const { kind, x, y, z, heading, tilt = 0, size } of things) {
       if (kind === 'mower') {
-        if (!asked) { asked = true; void realMower(app, metres).then(made => { mower = made }) }
+        void fetchMower()
         mower?.place(x, y, Math.max(0, z), heading)
         mowing = true
         continue
       }
       if (kind === 'nine') {
-        if (!called) { called = true; void lostNine(app, metres).then(made => { nine = made }) }
+        void fetchNine()
         nine?.place({ x, y, z, heading })
         found = true
         continue
@@ -201,15 +246,19 @@ export function thingView(app: AppBase, metres: number, room = '') {
       if (kind === 'spill') { spill({ kind, x, y, z, heading, size }, seconds); continue }
       if (!models[kind]) continue
       // A board is wood: planks side by side if a car drives the length of it, one plank if it lies across the way. A post is plain.
-      const node = take(kind === 'plank' && size ? size[0] > size[1] * 2.5 ? 'plank:long' : size[2] > size[0] ? kind : 'plank:cross' : kind)
-      node.enabled = true
-      node.setLocalPosition(x * metres, z * metres, y * metres)
-      node.setLocalEulerAngles(0, -heading * deg, 0)
-      if (tilt) node.rotateLocal(0, 0, -tilt * deg)
+      const look = kind === 'plank' && size ? size[0] > size[1] * 2.5 ? 'plank:long' : size[2] > size[0] ? kind : 'plank:cross' : kind, place = (node: Entity) => {
+        node.enabled = true
+        node.setLocalPosition(x * metres, z * metres, y * metres)
+        node.setLocalEulerAngles(0, -heading * deg, 0)
+        if (tilt) node.rotateLocal(0, 0, -tilt * deg)
+        // The first ones are stretched to a size in units; what is made of several parts is made bigger.
+        if (size) { const k = models[kind]!.length > 1 ? 1 : metres; node.setLocalScale(size[0] * k, size[2] * k, size[1] * k) }
+        else node.setLocalScale(1, 1, 1)
+      }
+      if (look === 'plank:cross' && room === 'desk') { const key = [x, y, z, heading].join(), made = planks.get(key); if (made) made.enabled = true; else shadedPlank(key, place); continue }
+      const node = take(look)
+      place(node)
       if (kind === 'ticket') { node.setLocalEulerAngles(-38, -45 + 24 * Math.sin(seconds * 2.2), 0); node.translate(0, 5 * Math.sin(seconds * 3) * metres, 0) }
-      // The first ones are stretched to a size in units; what is made of several parts is made bigger.
-      if (size) { const k = models[kind]!.length > 1 ? 1 : metres; node.setLocalScale(size[0] * k, size[2] * k, size[1] * k) }
-      else node.setLocalScale(1, 1, 1)
     }
     for (const { x, y, z, radius, tone, climb = 0, heading = 0, long = 1, over = 0 } of marks) {
       const node = take('mark:' + tone), beat = tone === 'warn' || tone === 'hot' || tone === 'dig' ? 1 + markBeat * Math.sin(seconds * 11) : 1
@@ -223,5 +272,5 @@ export function thingView(app: AppBase, metres: number, room = '') {
     for (const [kind, pool] of pools) for (let i = used.get(kind) ?? 0; i < pool.length; i++) pool[i].enabled = false
     if (!found) nine?.place()
     if (mower && !mowing) mower.place(0, 0, -5000, 0)
-  }
+  }, { /** The finale's mower, and Nine: here before it starts. */ fetchFinale: () => Promise.all([fetchMower(), fetchNine()]).catch(error => { asked = called = undefined; throw error }) })
 }

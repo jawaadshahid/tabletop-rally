@@ -243,6 +243,27 @@ test('the loose baby goes over what is in its way, not through it, and keeps its
   assert.ok(seen.has('freeing') && seen.has('pit') && sucking.n > 20)
 })
 
+test('no foot of the loose baby flicks: not as it goes from sitting to lying down, nor as it crawls', () => {
+  const { game, drive } = upTo('freeing'), { tot } = game, legs = ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'].map(name => boneNames.indexOf(name)), seen = new Set()
+  let rig, whose, was, before
+  for (let k = 0; game.run.phase !== 'done'; k++) {
+    game.step(drive())
+    const loose = tot.baby()
+    if (k % 2 || !loose) { if (!loose) was = undefined; continue }
+    if (whose !== loose.life) { whose = loose.life; rig = babyRig(loose.spec, whose); was = undefined }
+    const { at, turn } = rig.at(loose.time, game.me.car)
+    // Its climb over the side of the crib is a scene of its own.
+    if (was && before === tot.stage && tot.stage !== 'freeing') for (const i of legs) {
+      const turned = 2 * Math.acos(Math.min(1, Math.abs(turn[i].reduce((sum, v, j) => sum + v * was.turn[i][j], 0)))) * 180 / Math.PI, moved = Math.hypot(...at[i].map((v, j) => v - was.at[i][j]))
+      assert.ok(turned < 20 && moved < .03, `${boneNames[i]}: ${turned.toFixed(0)} degrees and ${(moved * 1000).toFixed(0)} mm in a sixtieth of a second, ${tot.stage}`)
+      seen.add(tot.stage)
+    }
+    was = { at, turn }
+    before = tot.stage
+  }
+  assert.ok(seen.has('pit') && seen.has('asleep'))
+})
+
 test('Ace lets the baby out: he hits the side of the crib before it moves, it is down before the baby stirs, and he goes out through the gap', () => {
   const { game: { tot } } = upTo('freeing'), bars = -671.7, ace = () => tot.extras()[2]
   let hit, dropped, stirred, left, pace = 0, before = ace()

@@ -85,3 +85,26 @@ test('storage failure restores both existing and absent entries', t => {
   assert.throws(() => importSave(JSON.stringify(file), cars, () => true), /quota/)
   assert.deepEqual([...values], [['rally-browser-profile', 'original']])
 })
+
+test('campaign stars travel in a save and are added to what this device has, never taken away', t => {
+  const values = browser(t)
+  values.set('rally-campaign', JSON.stringify({ stars: { 'bedroom/race': 2, 'nursery/boss': 3, 'attic/race': 3 }, lost: { 'bedroom/boss': 2 }, seen: ['opening'], secret: 1 }))
+  const text = exportSave(cars), saved = JSON.parse(text)
+  assert.deepEqual(saved.campaign, { stars: { 'bedroom/race': 2, 'nursery/boss': 3 }, lost: { 'bedroom/boss': 2 }, seen: ['opening'] })
+  // A device that has done better in one event and worse in another keeps the best of both.
+  values.clear()
+  values.set('rally-campaign', JSON.stringify({ stars: { 'bedroom/race': 3, 'bedroom/boss': 1 }, lost: {}, seen: [] }))
+  let asked = ''
+  assert.equal(importSave(text, cars, message => { asked = message; return true }), true)
+  assert.match(asked, /Campaign stars/)
+  assert.deepEqual(JSON.parse(values.get('rally-campaign')), { stars: { 'bedroom/boss': 1, 'bedroom/race': 3, 'nursery/boss': 3 }, lost: {}, seen: ['opening'] })
+  // The same file again changes nothing, and a file without a campaign leaves the stars alone.
+  assert.throws(() => importSave(text, cars, () => true), /No saved settings/)
+  const before = values.get('rally-campaign')
+  assert.equal(importSave(JSON.stringify(file), cars, () => true), true)
+  assert.equal(values.get('rally-campaign'), before)
+  // A save from a device that never opened the campaign has no campaign in it.
+  values.clear()
+  assert.equal('campaign' in JSON.parse(exportSave(cars)), false)
+  assert.throws(() => importSave(JSON.stringify({ ...file, campaign: 'stars' }), cars, () => true))
+})

@@ -178,8 +178,14 @@ function house() {
     <div class="hall-clock"><span><b>${hourText(hour)}</b><br><span class="soft">Saturday</span></span><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#fff8eb" stroke="#8a5a34" stroke-width="4"/><path d="M24 24V9" stroke="#14181f" stroke-width="2.500"/><path d="M24 24V13" stroke="#14181f" stroke-width="4" transform="rotate(${turn} 24 24)"/><circle cx="24" cy="24" r="2.500" fill="#c9302c"/><path d="M34 41l3 5" stroke="#c9302c" stroke-width="0"/></svg></div></div>
     <div><div class="roof"></div><div class="house">${rooms.map(tile).join('')}</div><h3>Trips out</h3><div class="house trips">${trips.map(tile).join('')}</div></div>
     <p class="soft">${open.has('supermarket') ? 'The shopping bag in the Kitchen is open.' : 'Beat the dinner rush in the Kitchen to find a way to the Supermarket.'} Holiday ticket: ${found} of ${rooms.length} pieces. There is one in every room of the house${open.has('beach') ? '.' : ', and the whole ticket opens the Beach once the story is over.'}</p>
-    <div class="row"><button type="button" class="plain" id="opening">Opening again</button><button type="button" class="plain" id="all">${allOpen ? 'Shut the doors again' : 'Testing: open every door'}</button></div><p class="soft">A rough test of the whole campaign.</p></div>`)
+    <div class="row"><button type="button" class="plain" id="opening">Opening again</button><button type="button" class="plain" id="menu">Main menu</button>${Object.keys(progress.stars).length || Object.keys(progress.lost).length ? '<button type="button" class="plain" id="forget">Start again</button>' : ''}${allOpen ? '<button type="button" class="plain" id="all">Shut the doors again</button>' : ''}</div></div>`)
   on('#opening', () => { location.href = './campaign.html?opening=1' })
+  on('#menu', () => { location.href = './' })
+  on('#forget', () => {
+    show('<div class="column result"><h2>Start the story again?</h2><p>The stars, ticket pieces and open doors on this device will be forgotten. Lap records and settings stay.</p><div class="row"><button type="button" class="plain" id="keep">Keep them</button><button type="button" class="go" id="sure">Start again</button></div></div>')
+    on('#keep', house)
+    on('#sure', () => { keepProgress(nothingYet()); location.href = './campaign.html' })
+  })
   on('#all', () => { allOpen = !allOpen; try { if (allOpen) localStorage.setItem(allKey, '1'); else localStorage.removeItem(allKey) } catch { /* Lasts until the page is left. */ } house() })
   for (const button of screen.querySelectorAll<HTMLElement>('[data-room]')) {
     const room = everywhere.find(({ id }) => id === button.dataset.room)!, picture = button.querySelector<HTMLElement>('.picture')!
@@ -319,7 +325,7 @@ function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], se
 }
 let built: ReturnType<typeof build> | undefined
 const stage = () => built ??= build().catch(error => { built = undefined; throw error })
-stage.failed = (error: unknown) => { console.error(error); show('<div class="column result"><h2>The room didn’t load</h2><p>Check your connection and try again.</p><button type="button" class="go" id="retry">Try again</button></div>'); on('#retry', card) }
+stage.failed = (error: unknown) => { console.error(error); show('<div class="column result"><h2>The room didn’t load</h2><p>Check your connection and try again.</p><button type="button" class="go" id="retry">Try again</button></div>'); on('#retry', () => { location.href = './campaign.html' + (here ? '?room=' + here : '') }) }
 
 // ---------------------------------------------------------------- playing an event
 const actions = new Map<string, DigitalControl>([['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'], ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ShiftLeft', 'boost'], ['ArrowDown', 'brake'], ['KeyS', 'brake']])
@@ -499,14 +505,13 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   const mine = Symbol(event)
   waiting = mine
   let ready: Awaited<ReturnType<typeof build>>
-  try { ready = await stage(); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant(); await ready.hosted?.prepare(event) } catch (error) { return stage.failed(error) }
+  try { ready = await stage(); others.forEach((car, i) => ready.hosted?.setCar(i + 1, car)); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant(); await ready.hosted?.prepare(event); if (room === 'garden' && event === 'boss') await ready.drawThings.fetchFinale() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
   const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again, from }), { run, me } = game
   // The last event's count and rail go with it.
   for (const old of document.querySelectorAll('.tally, .pot-rail')) old.remove()
   const collect = event === 'task' ? collecting(room) : undefined, tally = collect && tallyBar(find('#lap-number').parentElement!, collect.count, collect.stars), note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
-  others.forEach((car, i) => hosted?.setCar(i + 1, car))
   hosted?.begin(game)
   if (!hosted && 'app' in ready) showRaceRoad(ready.app, room, !game.own)
   if ('begin' in ready) ready.begin(game)
@@ -711,6 +716,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     warmed.add(event)
     frame(last)
     drawThings([...game.laid(), ...game.rule?.things?.() ?? []], markTones.map(tone => ({ x: 0, y: 0, z: 0, radius: 1, tone })), 0)
+    if (room === 'beach' && event === 'boss') drawWater?.warm(me.car)
     if (room === 'kitchen' && event === 'boss') { drawCrockery?.warm(); if (mix.effects) breaking() }
     drawOnce(ready.hosted?.app ?? (ready as { app: Parameters<typeof drawOnce>[0] }).app)
     last = since = performance.now()

@@ -108,9 +108,16 @@ function flexed(shinWay: V, toes: V): V {
   if (c >= Math.cos(mostFlexed)) return toes
   return add(shinWay.map(v => v * Math.cos(mostFlexed)) as V, unit(sub(toes, shinWay.map(v => v * c) as V)), Math.sin(mostFlexed))
 }
+/** The shortest turn from one direction to another. */
+const swung = (a: V, b: V): Q => { const c = cross(a, b), q: Q = [...c, 1 + dot(a, b)], l = Math.hypot(...q) || 1; return q.map(v => v / l) as Q }
+/** How a foot with its toes that way is turned, on this shin: bent at the ankle from where it is at rest and no more than that. Taken from
+ *  its sole and its shin, as in the crib, it turns right over as a foot stretched out behind goes past the line of its shin. */
+const footOn = (shinTurn: Q, side: Side, toes: V) => mul(swung(turned(shinTurn, way('foot' + side)), toes), shinTurn)
 /** One leg from the hip down: where its knee and ankle come, and how its two long bones are turned. */
 function legOf(hips: V, pelvis: Q, leg: Leg, i: number, floor: number, crib?: Crib) {
-  const { side, k, knee } = limbs[i], [under, below] = leg.low ?? [floor, floor], hip = add(hips, turned(pelvis, sub(from.get('thigh' + side)!, from.get('hips')!))), out = turned(pelvis, [0, k, 0])
+  const { side, k, knee } = limbs[i], [under, below] = leg.low ?? [floor, floor], hip = add(hips, turned(pelvis, sub(from.get('thigh' + side)!, from.get('hips')!)))
+  // Over an edge a leg that hangs down goes straight back as it meets the ground: pushed outwards too, its foot would jump aside and back.
+  const out: V = leg.low ? [0, 0, 0] : turned(pelvis, [0, k, 0])
   const wish = resting(hip, leg.knee, thigh, under + .039, out), kneeAt = inCrib(hip, wish, .045, crib), ankle = inCrib(kneeAt, resting(kneeAt, leg.ankle, shin, below + .035, out), .040, crib, true), thighWay = unit(sub(kneeAt, hip)), shinWay = unit(sub(ankle, kneeAt))
   // The knee points where the leg folds; a leg that is all but straight has it to the front.
   const foldOf = (thighWay: V, shinWay: V) => unit(add(sub(thighWay, shinWay), turned(pelvis, knee), .12)), fold = foldOf(thighWay, shinWay), shinTurn = frames(way('shin' + side), knee, shinWay, fold)
@@ -145,8 +152,25 @@ function elbowIn(middle: V, aim: V, square: V, off: number, crib: Crib): V {
   return square
 }
 
+/** A leg part of the way from one pose to another, on the floor outside the crib. Its foot goes back past its hip, or comes forward, round
+ *  the outside and a little off the floor, and its knee stays bent on the way: turned at the hip and the knee alone it would go straight
+ *  down through the floor, and kept out of that it flicks from before the knee to behind it. */
+function legRound(a: Pose, b: Pose, i: number, k: number, hips: V, pelvis: Q, floor: number): Leg {
+  const { side, k: out } = limbs[i], [p, q] = [a, b].map(pose => {
+    const leg = legOf(pose.hips, pose.pelvis, pose.legs[i], i, floor), reach = sub(leg.ankle, leg.hip), aim = unit(reach), bend = sub(leg.kneeAt, leg.hip)
+    return { ...leg, reach, far: size(reach), bent: unit(add(bend, aim, -dot(bend, aim))) }
+  })
+  const hip = add(hips, turned(pelvis, sub(from.get('thigh' + side)!, from.get('hips')!))), round = Math.sin(Math.PI * k) ** 2, aside = turned(pelvis, [0, out, 0])
+  const wish = add(lerp(p.reach, q.reach, k), aside, .09 * round)
+  wish[2] = p.ankle[2] + (q.ankle[2] - p.ankle[2]) * k + .03 * round - hip[2]
+  const far = Math.max(Math.min(p.far, q.far, .1), Math.min(Math.max(p.far, q.far, .9 * (thigh + shin)), size(wish))), aim = unit(wish), along = (thigh ** 2 - shin ** 2 + far * far) / (2 * far)
+  const bent = lerp(p.bent, q.bent, k), square = unit(add(bent, aim, -dot(bent, aim))), knee = add(add(hip, aim, along), square, Math.sqrt(Math.max(0, thigh ** 2 - along ** 2))), ankle = add(hip, aim, far)
+  const low = a.legs[i].low || b.legs[i].low ? [0, 1].map(j => { const [x, y] = [a, b].map(pose => pose.legs[i].low?.[j] ?? floor); return x + (y - x) * k }) as [number, number] : undefined
+  return { knee, ankle, low, toes: unit(add(lerp(p.toes, q.toes, k), aside, round)) }
+}
+
 /** From a pose to every joint, bone by bone from the hips out. */
-function jointsOf(pose: Pose, gaze: [number, number], floor: number, crib?: Crib): Joints {
+function jointsOf(pose: Pose, gaze: [number, number], floor: number, crib?: Crib, loose = false): Joints {
   const at: V[] = [], turn: Q[] = []
   const put = (name: string, p: V, q: Q) => { const i = index.get(name)!; at[i] = p; turn[i] = q; return p }
   const out = (name: string, parent: string): V => { const i = index.get(parent)!; return add(at[i], turned(turn[i], sub(from.get(name)!, from.get(parent)!))) }
@@ -179,7 +203,7 @@ function jointsOf(pose: Pose, gaze: [number, number], floor: number, crib?: Crib
     const { hip, kneeAt, ankle, shinWay, toes, thighTurn, shinTurn } = legOf(pose.hips, pose.pelvis, pose.legs[i], i, floor, crib)
     put('thigh' + side, hip, thighTurn)
     put('shin' + side, kneeAt, shinTurn)
-    put('foot' + side, ankle, frames(way('foot' + side), sole, toes, [-shinWay[0], -shinWay[1], -shinWay[2]]))
+    put('foot' + side, ankle, loose ? footOn(shinTurn, side, toes) : frames(way('foot' + side), sole, toes, [-shinWay[0], -shinWay[1], -shinWay[2]]))
   })
   const open = Math.max(0, Math.min(1, pose.lids))
   for (const side of ['L', 'R']) {
@@ -299,7 +323,7 @@ const blendArm = (a: Arm, b: Arm, k: number): Arm => {
   const moved = size(sub(a.wrist, b.wrist)), wrist = lerp(a.wrist, b.wrist, k)
   return { wrist: add(wrist, [0, 0, Math.min(.05, moved * .3) * Math.sin(Math.PI * k)]), elbow: unit(lerp(a.elbow, b.elbow, k)), fingers: unit(lerp(a.fingers, b.fingers, k)), back: unit(lerp(a.back, b.back, k)), curl: a.curl + (b.curl - a.curl) * k }
 }
-function blend(a: Pose, b: Pose, k: number, floor: number): Pose {
+function blend(a: Pose, b: Pose, k: number, floor: number, loose = false): Pose {
   if (k <= 0) return a
   if (k >= 1) return b
   // It gets its bottom up before its knees come under it, and has them out of the way before it comes down.
@@ -315,7 +339,7 @@ function blend(a: Pose, b: Pose, k: number, floor: number): Pose {
   }
   return {
     hips, pelvis, chest: slerp(a.chest, b.chest, k), head: slerp(a.head, b.head, k), arms: both((_, i) => blendArm(a.arms[i], b.arms[i], k)),
-    legs: both((_, i) => leg(i)), lids: a.lids + (b.lids - a.lids) * k, free: both((_, i) => (a.free?.[i] ?? 0) * (1 - k) + (b.free?.[i] ?? 0) * k),
+    legs: both((_, i) => loose ? legRound(a, b, i, k, hips, pelvis, floor) : leg(i)), lids: a.lids + (b.lids - a.lids) * k, free: both((_, i) => (a.free?.[i] ?? 0) * (1 - k) + (b.free?.[i] ?? 0) * k),
   }
 }
 
@@ -445,9 +469,9 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
   const turnedTo = { yaw: 0, tip: 0, eyeYaw: 0, eyeTip: 0, at: -9 }, headBone = boneNames.indexOf('head')
   /** Its pose at a moment before the sides of the crib have their say, and how much its feet and elbows count as it comes round to it (see `crowded`). */
   function wished(act: BabyAct, before: BabyAct | undefined, t: number, time: number, holding?: Holding): { pose: Pose; swing: number } {
-    const turnInto = act.kind === 'crawl' ? (before?.kind === 'sit' ? 1.4 : 1) : act.kind === 'reach' ? lieDown : 1      // from sitting on to all fours takes a baby longer
+    const turnInto = act.kind === 'crawl' ? (before?.kind === 'sit' ? 1.4 : 1) : act.kind === 'reach' ? lieDown : !crib && act.kind === 'nap' ? 1.5 : 1      // from sitting on to all fours takes a baby longer
     let pose = alone(act, t, time)
-    if (before && t < turnInto) pose = blend(alone(before, before.long - 1e-4, time), pose, smooth(t / turnInto), floor)
+    if (before && t < turnInto) pose = blend(alone(before, before.long - 1e-4, time), pose, smooth(t / turnInto), floor, !crib)
     if (holding && act.kind === 'reach') {
       const { spot } = act.spots[Math.max(0, Math.min(act.spots.length - 1, Math.floor((t - lieDown) / eachGo)))]; const grip = holding.grip ?? 1, has = reaching(pose, act.arm, point(holding), .88 + (gripped - .88) * grip, [spot.out[0], -spot.out[1], 0], smooth((holding.z - 17 - spot.grab.z) / 40)), out = (i: 0 | 1) => Math.max(pose.free?.[i] ?? 0, (act.arm === 1) === (i === 1) ? grip : 0)
       // While it has hold of a car its hand is out with that, whatever it would be doing by now.
@@ -515,7 +539,7 @@ export function babyRig(spec: BabySpec, life: BabyLife) {
     // Its mouth is shut asleep, and awake opens now and then as it babbles.
     // With its dummy in, it stays shut round that.
     const dummy = life.sucks === undefined ? 0 : smooth((time - life.sucks) / .15), babble = Math.max(0, Math.sin(time * 1.3) * Math.sin(time * .37 + 1)), mouth = Math.min(1, babble * 1.8) * Math.min(1, pose.lids * 2) * (1 - dummy)
-    return jointsOf({ ...pose, lids: pose.lids * (1 - shut), mouth }, gaze, floor, crib)
+    return jointsOf({ ...pose, lids: pose.lids * (1 - shut), mouth }, gaze, floor, crib, !crib)
   }
   return { at }
 }

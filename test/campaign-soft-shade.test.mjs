@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vec3 } from 'playcanvas'
-import { sunPast } from '../src/campaign/soft-shade.ts'
+import { roomShade, sunPast } from '../src/campaign/soft-shade.ts'
 
 /** A room with one square plate in it, two metres wide and this high, its edge over x = 0, under a sun this far over to one side. */
 function plateAt(high, up = new Vec3(0, 1, 0)) {
@@ -26,4 +26,7 @@ test('what a board lies on does not shade it, and a low sun throws the shadow ov
   const leant = plateAt(1, new Vec3(1, 1, 0).normalize())
   assert.deepEqual(leant([-.5, 0, 0, 1.5, 0, 0]), [0, 1])
   assert.deepEqual(leant([-.5, 0, 0, 1.5, 0, 0]), [0, 1], 'and again, from what it knows')
+})
+test('every room with such boards keeps its shade in sight: neither black nor as bright as in the sun', () => {
+  for (const [room, { inShade, inSun }] of Object.entries(roomShade)) for (const k of [0, 1, 2]) assert.ok(inShade[k] > .5 && inSun[k] > .5, room)
 })

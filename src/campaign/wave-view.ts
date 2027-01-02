@@ -360,10 +360,12 @@ export const tideShows = 1.1, tideDrains = .75
 /** Draws whichever of them the rules say there is. */
 export function waveView(app: AppBase, metres: number, sun: readonly number[], ground: Ground) {
   let surge: ReturnType<typeof surgeView> | undefined, tide: ReturnType<typeof tideView> | undefined
-  return (water: Water | undefined, seconds: number) => {
+  /** Makes the Beach's wave before it is needed, out of sight: it is some seconds before the first one comes, and the car is at speed by then. */
+  const warm = (at: Spot & { z: number }) => { tide ??= tideView(app, metres, sun, ground); tide.draw({ kind: 'tide', at, age: 0, lasts: 1, high: 1, dry: [] }, 0); tide.hide() }
+  return Object.assign((water: Water | undefined, seconds: number) => {
     if (water?.kind === 'surge' && water.left > .03) (surge ??= surgeView(app, metres, sun)).draw(water, seconds)
     else surge?.hide()
     if (water?.kind === 'tide' && water.age > -tideShows && water.age < water.lasts + tideDrains) (tide ??= tideView(app, metres, sun, ground)).draw(water, seconds)
     else tide?.hide()
-  }
+  }, { warm })
 }

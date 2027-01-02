@@ -3,12 +3,13 @@ import { carOverlap } from '../src/car-bounds.ts'
 import { track as shed } from '../src/garage/garage-course.ts'
 import { leapGain, garageScene, garageSession, stepBlade, stepGym, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
 import type { GarageCar, GarageTrack } from '../src/garage/garage-physics.ts'
-import { inHarmsWay } from '../src/garage/gym.ts'
+import { inHarmsWay, vacuumAt } from '../src/garage/gym.ts'
 import type { Controls } from '../src/driving.ts'
 import type { DeskPropChange, GarageMotion } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { restartCar, type GridSite } from './laps.ts'
 import { routeRecovery } from '../src/garage/route-recovery.ts'
+import { officeUnstick } from '../src/office/unstick.ts'
 import { leapLength, powerUps } from '../src/power-ups.ts'
 
 type Scene = ReturnType<typeof garageScene>
@@ -40,6 +41,9 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
     const { state } = session
     state.nextGate = site.nextGate
     const own = extras?.driver(session), route = routeRecovery(session, widthAt)
+    // The other rooms' rules for each driver put a jammed car back. The Garage Shed has none: a person works the car loose, and a
+    // computer driver gets this.
+    const unstick = extras ? undefined : officeUnstick(session)
     const driver = {
       slot, car: state.car, tick: session.tick, recover: session.recover,
       get laps() { return state.laps },
@@ -51,7 +55,7 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       get surface() { return state.surface },
       get recovery() { return state.recoveries },
       get missed() { return session.frame().missed },
-      own, route,
+      own, route, unstick,
     }
     drivers.set(slot, driver)
     return driver
@@ -68,6 +72,10 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
   /** Being carried along by the treadmill, with its wheels still. */
   const carried = (car: GarageCar) => world.support(car.x, car.y, car.z)?.kind === 'treadmill'
   const threatened = (car: GarageCar) => car.phase !== 'crashed' && !!world.gym && inHarmsWay(world.gym, car)
+  /** Held by something that lets go by itself: fighting its way up the belt, or in the pull of the shop vacuum, which would drag a car
+   *  that is put back on the road there straight in again. */
+  const held = ({ surface, car: { x, y } }: ReturnType<typeof join>) => surface === 'treadmill' || !!world.gym && vacuumAt(world.gymClock).pull > 0 &&
+    Math.hypot(x - world.gym.vacuum.mouth[0], y - world.gym.vacuum.mouth[1]) < world.gym.vacuum.reach
   const drivers = new Map<number, ReturnType<typeof join>>()
   /** Could a car stand here, clear of everything? What a round restarted here asks, and a capsule put here. */
   function standing({ x, y, z, heading }: { x: number; y: number; z: number; heading: number }) {
@@ -114,7 +122,8 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       }
       return start
     },
-    step(inputs: Array<{ slot: number; controls: Controls }>, recoverFalls = true, racing = false) {
+    /** `computer` says that nobody is at the wheel: in the Garage Shed such a car is put back on the road when it is jammed. */
+    step(inputs: Array<{ slot: number; controls: Controls; computer?: boolean }>, recoverFalls = true, racing = false) {
       const finishers: Array<{ slot: number; fraction: number }> = []
       world.hits.length = 0
       stepLooseProps(world, props)
@@ -144,6 +153,11 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       if (extras) {
         extras.step(cars, racing || cars.some(rolling), Math.max(0, ...inputs.map(({ slot }) => drivers.get(slot)!.laps)))
         for (const { slot, controls } of inputs) drivers.get(slot)!.own!.step(controls)
+      } else {
+        for (const { slot, controls, computer } of inputs) {
+          const driver = drivers.get(slot)!
+          if (computer && !held(driver)) driver.unstick!.step(controls)
+        }
       }
       // What the moving things did, to whichever car it was.
       for (const { name, speed, car } of world.hits) {
