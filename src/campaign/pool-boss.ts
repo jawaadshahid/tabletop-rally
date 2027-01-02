@@ -295,6 +295,14 @@ export function poolBoss(table: Table): Rule {
     hud: () => `${colours() ? 'Black last' : 'Now the black'} · ${most - hits === 1 ? '1 life' : most - hits + ' lives'}`,
     /** What has gone down, in order, and what is still up, the black last: for the rail on the page. */
     rail: () => ({ down: [...order], up: balls.filter(ball => ball.n && !ball.gone).map(ball => ball.n).sort((a, b) => Number(a === 8) - Number(b === 8) || a - b) }),
+    last: () => ({ x: black().x, y: black().y, z, heading: 0 }),
+    settle() {
+      for (const ball of balls) if (ball.n) { if (!ball.gone) order.push(ball.n); ball.gone = true }
+      Object.assign(black(), { x: pockets[5].x, y: pockets[5].y })
+      potted = poolRules.balls
+      ended = 2
+      show()
+    },
     clock: () => left,
     camera: () => view,
     goal: () => ({ x: cue().x, y: cue().y, z }),

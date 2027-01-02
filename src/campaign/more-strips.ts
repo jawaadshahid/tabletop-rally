@@ -1,6 +1,7 @@
 // The comic from the Bathroom on, as placeholder sketches (strips.ts has the first two rooms and the pieces these are made of).
 import { bubble, car, gold, grass, mower, nine, pip, trophy } from './strips.ts'
 import type { Panel, StripId } from './strips.ts'
+import type { WonRoom } from './won-scene.ts'
 
 const ink = '#14181f', nines = '#c8202a'
 /** Each rival's paint, as on the track. */
@@ -24,6 +25,9 @@ const inset = (x: number, y: number, w: number, h: number, art: string) => `<svg
 /** The Study's desk, and the torn photo lying on it, `w` wide. */
 const desk = `<rect width="320" height="200" fill="#8a6242"/>${[30, 74, 121, 166].map(y => `<path d="M0 ${y} Q90 ${y - 9} 170 ${y + 3} T320 ${y - 2}" stroke="#7a5437" stroke-width="2.5" fill="none"/>`).join('')}`
 const laid = (photo: string, x: number, y: number, w: number) => photo.replace('<svg ', `<svg x="${x}" y="${y}" width="${w}" height="${w * 628 / 988}" `)
+
+/** The strip after a boss for whoever has just seen its scene (won-scene.ts): what the scene has not told. */
+export const stripAfterScene = (_room: WonRoom, you: string): Panel[] => moreStrips('games/end', you, '').slice(2)
 
 export function moreStrips(id: StripId, you: string, photo: string): Panel[] {
   const { button, wobble, socks, scuff, domino: black, teacup, crumbs, dusty, sprout, trundle, sandy } = crew

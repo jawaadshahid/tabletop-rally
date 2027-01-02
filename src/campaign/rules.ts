@@ -63,6 +63,8 @@ export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower
   | 'lane' | 'grid' | 'bed' | 'bedPale' | 'bedSand' | 'kerbRed' | 'kerbWhite' | 'road'
   /** The Beach's own roads (layouts/beach.ts): a board of a duckboard walk and what it lies on, and a boulder. */
   | 'deck' | 'bearer' | 'boulder'
+  /** The television's remote control, and the same with its light on (won-scene.ts). */
+  | 'remote' | 'remoteOn'
 /** `size` stretches it along, across and up, `tilt` tips it forward (radians). `tint` is for a car: which one it is. */
 export type Thing = Spot & { kind: ThingKind; heading: number; tilt?: number; size?: [number, number, number]; /** With kind 'road': an event's own road, drawn in one piece (road-view.ts). */ road?: Paving }
 /** Water that is after the car (wave-view.ts). The Bathroom's runs along the road: `spine` is the middle of that every `step` units, from
@@ -121,6 +123,10 @@ export type Rule = {
   /** Where the picture stands still, and how much of the room it takes in. Otherwise it follows the car. `upright` is a screen taller than it is wide.
    *  One that `follows` goes along with the car after all, so the map and the boost stay on the screen. */
   camera?(upright: boolean): Spot & { boundary: (SharedView & { television?: undefined }) | Watching; follows?: boolean } | undefined
+  /** Once it is won, where the last of it was: the pocket that the black went down. The scene after it starts there (won-scene.ts). */
+  last?(): Spot & { heading: number }
+  /** Puts it as it stands when it has been won, for that scene to be shown again without playing for it. */
+  settle?(): void
   /** How fast the car is to be heard going, units/s, when that is not how fast it is moving. */
   speed?(): number
   /** The Bedroom's snake, when it is out of its tank. */

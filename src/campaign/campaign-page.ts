@@ -17,7 +17,7 @@ import roomsPicture from '../assets/brand/rooms.webp'
 import beachPicture from '../assets/brand/room-beach.webp'
 import supermarketPicture from '../assets/brand/supermarket.webp'
 import gardenPicture from '../assets/garden/garden-card.webp'
-import { captions } from './captions.ts'
+import { afterScene, captions, sceneWords } from './captions.ts'
 import { countdownAudio, driveAudio, enableAudio, hazardVoices, setMap, setMix, setScene, stopDriving } from '../audio.ts'
 import { fixedStep } from '../driving.ts'
 import type { Controls, DigitalControl } from '../driving.ts'
@@ -40,6 +40,7 @@ import { asSeen } from './square-view.ts'
 import { straightTo } from './arcade/arcade.ts'
 import { invaders } from './arcade/invaders.ts'
 import { paintScreen } from './arcade/paint.ts'
+import { paintFinal } from './television-final.ts'
 import { racer } from './arcade/racer.ts'
 import { picture as television } from './arcade/screen.ts'
 import { mix } from '../profile.ts'
@@ -50,12 +51,15 @@ import { doorNeeds, eventIds, eventNeeds, eventOpen, helped, helpAfter, hourNow,
 import type { EventId, Room } from './house.ts'
 import { campaignEvent, collecting, rules } from './events.ts'
 import type { BuiltRoom, CampaignEvent, Result } from './events.ts'
-import { crew } from './more-strips.ts'
+import { crew, stripAfterScene } from './more-strips.ts'
 import { leaning, roomView, showBubbleMachine, showRaceRoad } from './room-view.ts'
 import type { HostedRoom } from './room-view.ts'
 import { eggs } from './egg.ts'
 import { markTones, thingView } from './thing-view.ts'
 import { drawOnce } from './warm.ts'
+import { hasTold, set as comesOn, showsItself, tapsFrom, wonRoom, wonScenes } from './won-scene.ts'
+import type { SceneSound } from './won-scene.ts'
+import { seenNow } from './won-scene-view.ts'
 import { drivingHands } from './hands.ts'
 import { pickupView } from './pickup-view.ts'
 import { listed, shoppingList } from './shopping.ts'
@@ -251,11 +255,15 @@ function card() {
 /** The pieces of the photo that have ever been saved: every one, for whoever has got past the Study without. */
 const savedPieces = () => { const have = pieces.map((_, i) => i).filter(i => progress.seen.includes('photo/' + i)); return have.length ? have : pieces.map((_, i) => i) }
 /** A strip of the comic, once, unless it is asked for `again`. A tap brings the next panel, and after the last one goes on. */
-function comic(name: StripId, then: () => void, again = false, leave = then) {
+function comic(name: StripId, then: () => void, again = false, leave = then, shown = false) {
   const id = toldAs(name, progress.seen)
   if (!again && progress.seen.includes(id)) return then()
+  // The end of these two is told by a scene in the room first, which is shown again with it. Whoever has seen that has only the rest told.
+  const scene = wonRoom(here, 'boss') && id === `${here}/end` ? here : undefined
+  if (scene && again && !shown) return void play('boss', false, undefined, () => comic(name, then, again, leave, true))
   if (here) void stage()
-  const panels = strip(id, hex(savedCar().tint), tornPhoto(lastSummerPhoto, savedPieces(), { mended: true })), words = captions[id]
+  const rest = scene && progress.seen.includes('scene/' + scene), you = hex(savedCar().tint)
+  const panels = rest ? stripAfterScene(scene, you) : strip(id, you, tornPhoto(lastSummerPhoto, savedPieces(), { mended: true })), words = rest ? afterScene[scene] : captions[id]
   show(`<div class="column telling"><div class="comic"><svg viewBox="0 0 320 200" role="img"></svg></div><p class="told" aria-live="polite"></p><div class="dots" aria-hidden="true">${panels.map(() => '<i></i>').join('')}</div><div class="row"><button type="button" class="plain" id="skip">Skip</button><button type="button" class="go" id="next">Next</button></div><p class="soft">Placeholder sketches.</p></div>`)
   const picture = find<SVGElement>('.comic svg'), dots = [...screen.querySelectorAll('.dots i')]
   let at = -1
@@ -317,7 +325,8 @@ async function build() {
     const drawEgg = here === 'kitchen' ? (await import('./egg-view.ts')).eggView(view.app, 1 / nursery.track.unitsPerMetre, 'Car 1') : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: here === 'beach' ? (await import('./seashells.ts')).seashells(view.app, 1 / nursery.track.unitsPerMetre) : pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
+    const won = wonRoom(here, 'boss') ? (await import('./won-scene-view.ts')).wonView(view.app, 1 / nursery.track.unitsPerMetre, here as 'games') : undefined
+    return { won, hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: here === 'beach' ? (await import('./seashells.ts')).seashells(view.app, 1 / nursery.track.unitsPerMetre) : pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
   }
   const quiet = campaignEvent(here!, 'task')
   // The renderer keeps hold of its world and hazards, so these stand for whichever try is on. `tell` gives them the hazards of a step
@@ -353,7 +362,7 @@ async function build() {
 }
 function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], setCar: (i: number, car: ReturnType<typeof savedCar>) => Promise<void>, kind: 'bubble' | 'star', more: T) {
   carMenu(savedCar(), car => setCar(0, car))
-  return { ...more, app, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawEgg: undefined, drawWeights: undefined, drawHoney: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
+  return { ...more, app, won: undefined, hosted: undefined, drawWater: undefined, drawLava: undefined, drawCrockery: undefined, drawEgg: undefined, drawWeights: undefined, drawHoney: undefined, drawThings: thingView(app, 1 / nursery.track.unitsPerMetre), care: pictureCare(canvas, app.graphicsDevice), drawPickups: pickupView(app, 1 / nursery.track.unitsPerMetre, kind) }
 }
 let built: ReturnType<typeof build> | undefined
 const stage = () => built ??= build().catch(error => { built = undefined; throw error })
@@ -393,8 +402,11 @@ shell.append(photoSoFar, noiseBar)
 /** For a scene in the middle of an event: on to the driving. */
 const skipper = document.createElement('button')
 Object.assign(skipper, { type: 'button', id: 'scene-skip', textContent: 'Skip', hidden: true })
-skipper.addEventListener('click', () => { playing?.tot?.skip(); playing?.rule?.skipIntro?.(); release() })
+skipper.addEventListener('click', () => { playing?.tot?.skip(); playing?.rule?.skipIntro?.(); skipScene?.(); release() })
 shell.append(skipper)
+/** The scene after a boss, while it is on: a tap anywhere on the picture goes on from it as well, once whoever won has let go of the wheel. */
+let skipScene: ((tap?: boolean) => void) | undefined
+area.addEventListener('pointerdown', event => { if (event.target instanceof HTMLCanvasElement) skipScene?.(true) })
 
 /** A soft blip for something collected, a low one for a grab. The rest of the sound is the game's own. */
 let ears: AudioContext | undefined
@@ -416,6 +428,12 @@ function blip(from: number, to: number, seconds: number, loud = 1) {
 
 function vacuum(what: Parameters<typeof vacuumSound>[2]) {
   if (mix.effects) vacuumSound(ears ??= new AudioContext(), mix.effects / 100, what)
+}
+
+/** What is heard in the scenes after the bosses. */
+const sceneSounds: Record<SceneSound, () => void> = {
+  pop: () => { rap('wood', .8, 1.2); blip(260, 720, .14) }, rail: () => rap('wood', .8, .95), floor: () => rap('wood', 1, .75), remote: () => { rap('plastic', 1, 1.1); blip(1400, 1400, .05, .6) },
+  on: () => { blip(90, 60, .3); blip(5200, 7400, .25, .25) },
 }
 
 /** The Garden's swarm: a buzz that is louder and higher the nearer it is, 0 to 1. It has to be asked for in every picture, and dies away by itself when it is not. */
@@ -517,6 +535,8 @@ function stop() {
   looping = 0
   playing = undefined
   waiting = undefined
+  skipper.hidden = true
+  skipScene = undefined
   nowPlaying()
   pause.during()
   release()
@@ -528,8 +548,9 @@ function begin(event: EventId) {
   // The finale's first part is the run down the stripes, on a page of its own (long-grass-page.ts), which comes back here for the rest.
   comics(before(progress, here!, event), () => { if (event === 'boss' && here === 'garden') location.href = './long-grass.html?finale=1'; else void play(event) })
 }
-/** `again` is for somebody who is straight back in after a try at it: the countdown is shorter. */
-async function play(event: EventId, again = false, from?: Result['from']) {
+/** `again` is for somebody who is straight back in after a try at it: the countdown is shorter. `replay` is for only the scene
+ *  that follows a boss, shown again, and is what comes after that. */
+async function play(event: EventId, again = false, from?: Result['from'], replay?: () => void) {
   stop()
   const room = here!, words = events[room][event], others = rivalCars(room === 'garden' && event === 'boss')
   show('<div class="column result"><h2>' + words.name + '</h2><p class="soft">Getting the ' + placed(room).name + ' ready…</p></div>')
@@ -541,17 +562,20 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   let ready: Awaited<ReturnType<typeof build>>
   try { ready = await stage(); others.forEach((car, i) => ready.hosted?.setCar(i + 1, car)); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant(); await ready.hosted?.prepare(event); if (room === 'garden' && event === 'boss') await ready.drawThings.fetchFinale() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
-  const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
+  const { won: scene, world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again, from }), { run, me } = game
   // The last event's count and rail go with it.
   for (const old of document.querySelectorAll('.tally, .pot-rail')) old.remove()
   const collect = event === 'task' ? collecting(room, help) : undefined, tally = collect && tallyBar(find('#lap-number').parentElement!, collect.count, collect.stars), note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
+  scene?.reset()
+  // For the scene by itself, as the boss stands when it has just been won.
+  if (replay) { game.rule!.settle!(); run.phase = 'running'; game.step({ left: false, right: false, gas: false, brake: false }); run.moments.length = 0 }
   hosted?.begin(game)
   if (!hosted && 'app' in ready) showRaceRoad(ready.app, room, !game.own)
   if ('begin' in ready) ready.begin(game)
   const drive = demo ? campaignPilot(game, { careless: demo === 'careless', onward: demo === 'onward' }) : undefined
   nowPlaying(room + '/' + event)
-  pause.during({ leave: card, again: () => void play(event, true) }, 'Leave this event')
+  pause.during({ leave: card, again: () => void play(event, !replay, undefined, replay) }, 'Leave this event')
   screen.hidden = true
   shell.classList.remove('no-hands')
   shell.classList.add('solo-active', 'in-event')
@@ -580,7 +604,32 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   let shownPieces = 'none yet'
   let turned: number | undefined, watching = false, glance = 0, glanced = { x: 0, y: 0, z: 0 }, shake = 0, wider = 0
   const lean = leaning(), follow = officeFollower(), view = { x: me.car.x, y: me.car.y, z: me.car.z }
-  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = game.rule?.opens ? 0 : 5 - skipTo, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false
+  let was = game.cars().map(car => car && { ...car }), recoveries = me.recovery, first = true, carry = 0, last = performance.now(), told = words.tip, toldFor = game.rule?.opens ? 0 : 5 - skipTo, pictures = 0, since = last, rate = '', ended = 0, beeped = 0, quiet = false, pictured = false
+  /** The scene after the boss: s into it, where it starts, how the room was seen then, and what the win has already been kept as. */
+  let film: { t: number; last: NonNullable<ReturnType<NonNullable<NonNullable<typeof game.rule>['last']>>>; start: ReturnType<typeof seenNow>; kept?: ReturnType<typeof keep> } | undefined, shown = false
+  function startScene() {
+    if (!wonRoom(room, event)) return
+    // Kept before it is shown, so that nobody who leaves half way has to win again.
+    film = { t: 0, last: game.rule!.last!(), start: seenNow(hosted!.app, 1 / nursery.track.unitsPerMetre), kept: replay ? undefined : keep(event, run.result!) }
+    release()
+    told = ''
+    toldFor = 0
+    skipScene = tap => { if (film && (!tap || film.t >= tapsFrom)) film.t = Infinity }
+  }
+  /** Goes on by this much, and says whether it is still on. */
+  function goOn(by: number) {
+    if (!film || !wonRoom(room, event)) return false
+    const { ends, says, sounds } = wonScenes[room], was = film.t, skipped = was === Infinity
+    film.t += by
+    if (!skipped) for (const [at, sound] of sounds) if (was < at && film.t >= at) sceneSounds[sound]()
+    if (!skipped && hasTold(room, film.t) && !progress.seen.includes('scene/' + room)) { progress.seen.push('scene/' + room); keepProgress(progress) }
+    if (!skipped && film.t < ends) { if (was < says && film.t >= says) { told = sceneWords[room]; toldFor = ends } return true }
+    shown = skipper.hidden = true
+    skipScene = undefined
+    write(status, '')
+    if (replay) { stop(); replay() } else results(event, run.result!, undefined, game.done(), run.close, film.kept)
+    return false
+  }
   const nextRow = (at: number) => ['1st', '2nd', '3rd', '4th'][at - 1]
   function frame(now: number) {
     looping = requestAnimationFrame(frame)
@@ -589,6 +638,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     last = now
     if (pause.on) { if (!quiet) { quiet = true; stopDriving() } return }
     quiet = false
+    if (film && !goOn(delta / 1000)) return
     if (showRate && (pictures++, now - since >= 1000)) { rate = Math.round(pictures * 1000 / (now - since)) + ' fps'; pictures = 0; since = now }
     let controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) controls[actions.get(key)!] = true
@@ -618,7 +668,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     })
     // Whoever is not in the race, such as Ace behind Nine.
     game.rule?.extras?.().forEach((spot, i) => { if (spot && poses[0]) poses[i] = { ...poses[0], lift: 0, pitch: 0, roll: 0, phase: 'surface', wreck: undefined, ride: undefined, ...spot } })
-    drawThings([...game.laid(), ...game.rule?.things?.() ?? [], ...game.piece && !run.found ? [{ kind: 'ticket' as const, ...game.piece, heading: 0 }] : []], game.giant?.marks() ?? game.rule?.marks?.() ?? [], now / 1000)
+    drawThings([...game.laid(), ...game.rule?.things?.() ?? [], ...film ? scene!.things(film.t) : [], ...game.piece && !run.found ? [{ kind: 'ticket' as const, ...game.piece, heading: 0 }] : []], film ? [] : game.giant?.marks() ?? game.rule?.marks?.() ?? [], now / 1000)
     if (torn && shownPieces !== String(soFar())) photoSoFar.innerHTML = tornPhoto(lastSummerPhoto, soFar(), { name: 'so-far' })
     if (torn) shownPieces = String(soFar())
     if (shopping && shownPieces !== String(listed(game.pickups))) photoSoFar.innerHTML = shoppingList(listed(game.pickups))
@@ -630,12 +680,13 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     drawWeights?.(game.rule?.weights?.())
     drawHoney?.(game.rule?.jars?.())
     drawPickups(game.pickups, now / 1000, run.alarm === 'ringing' && run.phase === 'running' ? bedroom.hazards.phone : undefined)
-    const seen = game.rule?.camera?.(innerHeight > innerWidth), set = seen && 'television' in seen.boundary ? seen.boundary.television : undefined
-    const still = seen && set ? { ...seen, boundary: { width: seen.boundary.width, height: seen.boundary.height, television: { near: set.near, from: set.from, ...television, paint: (pen: CanvasRenderingContext2D) => paintScreen(pen, set.shown, hex(savedCar().tint), () => ({ invaders: invaders(7), racer: racer(7) })) } } } : seen
+    const upright = innerHeight > innerWidth, seen = game.rule?.camera?.(upright), set = seen && 'television' in seen.boundary ? seen.boundary.television : undefined
+    const watched = film && scene!.draw(film.t, upright, film.last, film.start), running = film ? film.t - comesOn.on : 0
+    const still = watched ? { ...seen!, boundary: { width: television.wide, height: television.high, television: { ...watched, ...television, paint: (pen: CanvasRenderingContext2D) => paintFinal(pen, running, hex(savedCar().tint)) } } } : seen && set ? { ...seen, boundary: { width: seen.boundary.width, height: seen.boundary.height, television: { near: set.near, from: set.from, ...television, paint: (pen: CanvasRenderingContext2D) => paintScreen(pen, set.shown, hex(savedCar().tint), () => ({ invaders: invaders(7), racer: racer(7) })) } } } : seen
     turned = still && 'angle' in still.boundary ? still.boundary.angle : undefined
     watching = !!set
     // All of it is in the picture, and the map is of the room.
-    shell.classList.toggle('square-on', turned !== undefined && !seen?.follows || watching)
+    shell.classList.toggle('square-on', turned !== undefined && !seen?.follows || watching || !!film)
     shell.classList.toggle('steer-only', watching && set!.shown.game?.kind !== 'racer')
     // Before the picture is drawn: a canvas that changes its size is wiped, and would be shown black.
     care(took)
@@ -661,12 +712,12 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     }
     first = false
     recoveries = me.recovery
-    shell.classList.toggle('no-hands', !!(game.tot?.scene || game.giant?.scene || game.rule?.intro?.()))
-    skipper.hidden = !game.tot?.scene && !game.rule?.intro?.()
+    shell.classList.toggle('no-hands', !!(game.tot?.scene || game.giant?.scene || game.rule?.intro?.() || film))
+    skipper.hidden = !game.tot?.scene && !game.rule?.intro?.() && !film
     // The next thing to collect is on the map as well: it is often still out of the picture.
     showPlace([...cars.map(car => car ?? nowhere), game.next() ?? nowhere], 0)
     const pace = game.rule?.speed?.()
-    driveAudio(world, game.tot?.scene ? { ...me.car, vx: 0, vy: 0 } : pace === undefined ? me.car : { ...me.car, vx: pace * Math.cos(me.car.heading), vy: pace * Math.sin(me.car.heading) }, savedCar().engine, controls, delta, game.rivals.flatMap(({ slot }) => cars[slot] ? [{ slot, car: cars[slot], engine: others[slot - 1].engine }] : []),
+    driveAudio(world, game.tot?.scene || film ? { ...me.car, vx: 0, vy: 0 } : pace === undefined ? me.car : { ...me.car, vx: pace * Math.cos(me.car.heading), vy: pace * Math.sin(me.car.heading) }, savedCar().engine, controls, delta, game.rivals.flatMap(({ slot }) => cars[slot] ? [{ slot, car: cars[slot], engine: others[slot - 1].engine }] : []),
       heard.flatMap(([slot, material, speed]) => cars[slot] ? [{ material, speed, x: cars[slot].x, y: cars[slot].y }] : []))
 
     for (const moment of run.moments.splice(0)) {
@@ -742,39 +793,49 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     const skipped = me.route.told.missed
     write(status, run.phase === 'countdown' && run.left > 0 ? String(Math.ceil(run.left)) + ' · ' + (from ? 'Win the table!' : words.tip) : skipped ? 'You skipped ' + skipped + ', so you’re back where you left the road.' : toldFor > 0 ? told : '')
     status.classList.toggle('counting', run.phase === 'countdown' && run.left > 0)
-    // A breath to see how it ended, then the result.
-    if (run.phase === 'done' && (ended += delta) > 900) results(event, run.result!, torn ? soFar() : undefined, game.done(), run.close)
+    // The first time that it is won, or when it is asked for, a scene; else a breath to see how it ended; then the result.
+    if (run.phase === 'done' && scene && !film && !shown && pictured && (replay || showsItself(room, event, run.result!.stars, progress))) startScene()
+    pictured = true
+    if (run.phase === 'done' && !film && (ended += delta) > 900) results(event, run.result!, torn ? soFar() : undefined, game.done(), run.close)
   }
   // The first try at an event draws all of it once before the loading screen goes, so that nothing is seen for the first time at speed: a
   // picture of the start, which makes what the event brings, and then one with all there is in it.
   if (!warmed.has(event)) {
     warmed.add(event)
     frame(last)
-    drawThings([...game.laid(), ...game.rule?.things?.() ?? []], markTones.map(tone => ({ x: 0, y: 0, z: 0, radius: 1, tone })), 0)
+    scene?.all()
+    drawThings([...game.laid(), ...game.rule?.things?.() ?? [], ...event === 'boss' && scene ? [0, 99].flatMap(scene.things) : []], markTones.map(tone => ({ x: 0, y: 0, z: 0, radius: 1, tone })), 0)
     if (room === 'beach' && event === 'boss') drawWater?.warm(me.car)
     if (room === 'kitchen' && event === 'boss') { drawCrockery?.warm(); if (mix.effects) breaking() }
     drawOnce(ready.hosted?.app ?? (ready as { app: Parameters<typeof drawOnce>[0] }).app)
+    scene?.reset()
     last = since = performance.now()
   } else looping = requestAnimationFrame(frame)
 }
 /** How far each event has been got through in this visit, 0 to 1, for whoever loses it again. */
 const furthest = new Map<string, number>()
-/** `got` is how much of it was done, 0 to 1, where that can be said, and `close` how many near misses there were. */
-function results(event: EventId, { stars: won, line, from, ending: went }: Result, found?: number[], got?: number, close = 0) {
+/** Keeps what was won, and says whether that has opened a door, or the shopping bag. `found` are the pieces of the photo. */
+function keep(event: EventId, { stars: won, ending: went }: Result, found?: number[]) {
+  const room = here!, bag = room === 'kitchen' && event === 'boss' && won > 0 && !progress.stars['kitchen/boss']
+  if (won) for (const i of found ?? []) if (!progress.seen.includes('photo/' + i)) progress.seen.push('photo/' + i)
+  // Which way the finale went is kept as soon as it is won, whether or not its comic is watched: the Beach is told by it (toldAs).
+  if (won && room === 'garden' && event === 'boss') { const way = went === 'left' ? 'ace/left' : 'ace/fetched'; if (!progress.seen.includes(way)) progress.seen.push(way) }
+  const opened = record(progress, room, event, won), door = openRooms(progress).at(-1)!
+  keepProgress(progress)
+  if (opened) justOpened = door.id
+  return { opened, bag, door }
+}
+/** `got` is how much of it was done, 0 to 1, where that can be said, and `close` how many near misses there were. `kept` is what it has been kept
+ *  as, if a scene came first. */
+function results(event: EventId, result: Result, found?: number[], got?: number, close = 0, { opened, bag, door } = keep(event, result, found)) {
+  const { stars: won, line, from, ending: went } = result
   cancelAnimationFrame(looping)
   stopDriving()
   release()
   nowPlaying()
   pause.during()
   setScene('results')
-  const room = here!, own = placed(room)
-  const bag = room === 'kitchen' && event === 'boss' && won > 0 && !progress.stars['kitchen/boss']
-  if (won) for (const i of found ?? []) if (!progress.seen.includes('photo/' + i)) progress.seen.push('photo/' + i)
-  // Which way the finale went is kept as soon as it is won, whether or not its comic is watched: the Beach is told by it (toldAs).
-  if (won && room === 'garden' && event === 'boss') { const way = went === 'left' ? 'ace/left' : 'ace/fetched'; if (!progress.seen.includes(way)) progress.seen.push(way) }
-  const opened = record(progress, room, event, won), story = won ? after(progress, room, event, event === 'boss' && room === 'garden' ? went ?? 'fetched' : undefined) : [], door = openRooms(progress).at(-1)!
-  keepProgress(progress)
-  if (opened) justOpened = door.id
+  const room = here!, own = placed(room), story = won ? after(progress, room, event, event === 'boss' && room === 'garden' ? went ?? 'fetched' : undefined) : []
   const best = progress.stars[room + '/' + event] ?? 0, following = event === 'boss' ? undefined : eventIds.find(id => !progress.stars[room + '/' + id])
   // How far a lost try got, beside the furthest so far.
   const key = room + '/' + event, before = furthest.get(key), far = won ? undefined : got, percent = (share: number) => Math.round(share * 100)

@@ -16,6 +16,9 @@ type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'hoop' | 'disc'
 type Part = { shape: Shape; colour: number; size: [number, number, number]; at?: [number, number, number]; turn?: [number, number, number]; opacity?: number; flat?: boolean }
 const wheel = (x: number, y: number, z: number, r = 11): Part => ({ shape: 'cylinder', colour: 0x23272f, size: [r * 2, 6, r * 2], at: [x, y, z], turn: [90, 0, 0] })
 const bar = (at: [number, number, number], size: [number, number, number], colour = 0xc3ccd6): Part => ({ shape: 'box', colour, size, at })
+const remoteParts = (light: number): Part[] => [bar([0, 4.5, 0], [92, 9, 30], 0x2c313b), bar([0, 9.4, 0], [84, 1.4, 25], 0x3d4451), { shape: 'cylinder', colour: 0xff4b3a, size: [9, 3, 9], at: [34, 10.5, -6], flat: true }, { shape: 'sphere', colour: light, size: [5, 5, 5], at: [44, 8, 6], flat: true },
+  { shape: 'cylinder', colour: 0xd9dfe6, size: [19, 2.6, 19], at: [12, 10.4, 0] }, { shape: 'cylinder', colour: 0x2c313b, size: [9, 3.2, 9], at: [12, 10.6, 0] },
+  ...[-8, -19, -30].flatMap(x => [-7.5, 0, 7.5].map((z): Part => ({ shape: 'box', colour: 0xd9dfe6, size: [7, 2.4, 5], at: [x, 10.4, z] })))]
 const models: Partial<Record<ThingKind, Part[]>> = {
   trolley: [wheel(-20, 11, -34), wheel(-20, 11, 34), wheel(-120, 11, -34), wheel(-120, 11, 34), bar([-70, 32, 0], [120, 5, 66], 0x8d96a8),
     ...[-34, -11, 12, 35].map(z => bar([-70, 72, z], [128, 4, 4])), ...[-8, -46, -84, -132].map(x => bar([x, 66, 0], [4, 70, 74])), ...[-37, 37].flatMap(z => [44, 64, 84, 101].map(y => bar([-70, y, z], [128, 4, 4]))),
@@ -65,6 +68,8 @@ const models: Partial<Record<ThingKind, Part[]>> = {
   // The Beach's own roads: bleached boards on dark bearers, and a boulder with a paler top and a patch of weed.
   deck: [{ shape: 'box', colour: 0xe9dcbb, size: [1, 1, 1], flat: true }], bearer: [{ shape: 'box', colour: 0x5a4632, size: [1, 1, 1], flat: true }],
   boulder: [{ shape: 'sphere', colour: 0x77726a, size: [1, .62, 1], at: [0, .16, 0] }, { shape: 'sphere', colour: 0x9a948a, size: [.7, .4, .66], at: [.06, .36, -.05] }, { shape: 'sphere', colour: 0x4f6a2c, size: [.4, .2, .34], at: [-.2, .42, .16] }],
+  // The television's remote control, face up: a dark slab with a red button, a ring and rows of pale ones, and a light at its front end.
+  remote: remoteParts(0x5a1712), remoteOn: remoteParts(0x6bff8a),
   lane: [{ shape: 'box', colour: 0xffd23d, size: [1, 1, 1], opacity: .92, flat: true }], grid: [{ shape: 'box', colour: 0xffffff, size: [1, 1, 1], opacity: .9, flat: true }],
 }
 const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], hot: [0xff3a2a, .72], safe: [0xf6e7c8, 1], blue: [0x2f8bff, .9], dig: [0xffe34d, .95], pounce: [0xff3a2a, .9], ghost: [0xffffff, .9], pot: [0xffd23d, .95],

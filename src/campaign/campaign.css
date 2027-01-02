@@ -88,7 +88,7 @@ main.telling-it .course-map, main.telling-it #status { opacity: 0; }
 main .controls { transition: opacity .35s; }
 main.no-hands .controls, main.no-hands .keyboard-help, main.no-hands .boost-meter, main.no-hands #solo-recover, main.no-hands .race-info { opacity: 0; pointer-events: none; }
 /* The television's opening has nothing to time yet. */
-main.no-hands.square-on #game-title { opacity: 0; }
+main.no-hands.square-on #game-title, main.no-hands.square-on .pot-rail { opacity: 0; }
 #scene-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 6; min-width: 76px; min-height: 44px; border: 0; border-radius: 22px; background: rgb(12 16 24 / .62); color: #fff; font: 700 15px/1 system-ui, sans-serif; }
 #scene-skip[hidden] { display: none; }
 

@@ -6,6 +6,7 @@
 // Nine had sunk in the pond. Your engine had cut out, so you remember none of it. Ace was scared, and has been ashamed since: as far as the
 // Games Room he hides it, from the Kitchen on he wants to put it right alone, and in the Garden he has to choose.
 import type { StripId } from './strips.ts'
+import type { WonRoom } from './won-scene.ts'
 
 export const captions: Record<StripId, string[]> = {
   prologue: [
@@ -93,4 +94,11 @@ export const captions: Record<StripId, string[]> = {
   'beach/boss': ['That’s a very long way out for the sea to go.'],
   'beach/end': ['Nobody left behind.'],
   'beach/end/left': ['There’s room in the row for one more.'],
+}
+
+/** The few words over each scene that follows a boss (won-scene.ts), and those of the strip after it for whoever has seen it: shorter, for
+ *  the scene has told the rest. */
+export const sceneWords: Record<WonRoom, string> = { games: 'Last summer’s final.' }
+export const afterScene: Record<WonRoom, string[]> = {
+  games: ['That little car has a blank door, like yours. It was you. Your engine cut out, and that’s all you ever remembered.', 'Nine was saving you. Now you’re going back for Nine, and Domino is coming too.'],
 }
