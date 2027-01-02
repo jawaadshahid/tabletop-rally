@@ -507,6 +507,9 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
           const part = along(d)
           if (Math.abs(part.z - car.z) > 40 || Math.hypot(part.x - car.x, part.y - car.y) > 32) continue
           tapped++
+          // The car is at its tail, so it is this far along the road too, however many laps either has counted. A snake that had got a lap
+          // ahead of a slow car, or a car that crossed from one stretch of road to another, was otherwise never "driven past".
+          nose -= Math.round((nose - d - at) / course.length) * course.length
           spared = 1.4
           car.vx *= .82
           car.vy *= .82
