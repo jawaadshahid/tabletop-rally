@@ -1,20 +1,22 @@
-// The short scene that follows the last ball of the Games Room: what happens in it and when, and where
+// The short scene that follows the last ball of the Games Room and the last of the Garage's vacuum: what happens in it and when, and where
 // it is seen from. It comes once the boss is won and its stars are kept, so nothing in it can change how the event went. won-scene-view.ts
 // draws it. No drawing here, so that a test can follow it.
 //
 // Games Room: the black comes back up out of its pocket, hops off the table and lands on the remote control. Across the room the television
-// comes on, and shows last summer's final (television-final.ts).
+// comes on, and shows last summer's final (television-final.ts). Garage: the vacuum fizzes out. Where the mower lay there is only the clean
+// shape of it on the floor, and gold tyre tracks go from there out of the open door to the long grass.
 import type { CourseId } from '../route.ts'
 import type { Shot } from '../track-camera.ts'
 
 type Spot = { x: number; y: number; z: number }
-export type WonRoom = Extract<CourseId, 'games'>
+export type WonRoom = Extract<CourseId, 'games' | 'garage'>
 /** What is heard, by the page's own words for it. */
-export type SceneSound = 'pop' | 'rail' | 'floor' | 'remote' | 'on'
+export type SceneSound = 'pop' | 'rail' | 'floor' | 'remote' | 'on' | 'cough' | 'dies'
 /** s: when it is over, when everything that it has to tell has been seen, and when its few words are up. */
 type Timing = { ends: number; told: number; says: number; sounds: [at: number, sound: SceneSound][] }
 export const wonScenes: Record<WonRoom, Timing> = {
   games: { ends: 7.2, told: 5.6, says: 3.6, sounds: [[.3, 'pop'], [.95, 'rail'], [1.4, 'floor'], [1.75, 'remote'], [2.35, 'on']] },
+  garage: { ends: 6.6, told: 4.4, says: 3.7, sounds: [[.1, 'cough'], [.55, 'cough'], [1, 'dies']] },
 }
 /** s before a tap on the picture skips it: whoever has just won still has both thumbs on the screen. */
 export const tapsFrom = 1.2
@@ -61,4 +63,27 @@ const gamesShots: Record<'upright' | 'across', [Shot, Shot]> = {
 export function gamesShot(t: number, upright: boolean, start: Shot): { from: Shot; near: number } {
   const [low, high] = gamesShots[upright ? 'upright' : 'across']
   return { from: t < set.moves - .35 ? between(start, low, smooth((t - .35) / 1.15)) : between(low, high, smooth((t - set.moves + .35) / .8)), near: clamp((t - set.moves - .2) / set.takes) }
+}
+
+// ---------------------------------------------------------------- the Garage
+/** Where the mower lay, on its back, and the way out from there to the middle of the door. */
+export const mowerPlace = { x: 54.5, y: 1280.75 }
+export const wayOut: [number, number][] = [[20, 1262], [-240, 1238], [-620, 1276], [-1050, 1312], [-1480, 1262], [-1900, 1150], [-2290, 1010], [-2700, 900]]
+/** s: when the vacuum gives up, and when the picture goes over to where the mower lay. */
+export const fizz = { dies: 1, cut: 2.15 }
+/** How the vacuum goes: its light from 0 to 1, and how it is thrown about, units up and radians. */
+export function dying(t: number) {
+  if (t >= fizz.dies) { const since = t - fizz.dies; return { lit: 0, up: 9 * Math.max(0, Math.sin(since * 16)) * Math.exp(-since * 7), turn: .5, tip: .05 * Math.sin(since * 21) * Math.exp(-since * 6) } }
+  const k = t / fizz.dies
+  return { lit: Number(Math.sin(t * 47) + Math.sin(t * 29) > .5 * k) * (1 - .4 * k), up: 2.2 * Math.abs(Math.sin(t * 38)) * k, turn: .5 * k + .05 * Math.sin(t * 44), tip: .03 * Math.sin(t * 51) * k }
+}
+/** The way to the door from behind where the mower lay: near the floor there, and then back until the door and what is outside are in it. */
+const garageShots: Record<'upright' | 'across', [Shot, Shot]> = {
+  upright: [{ eye: [520, 1180, 560], look: [20, 1270, 0], fov: 46 }, { eye: [1330, 1010, 720], look: [-800, 1210, -95], fov: 52 }],
+  across: [{ eye: [560, 1180, 420], look: [0, 1270, 0], fov: 40 }, { eye: [1060, 1060, 560], look: [-900, 1230, -40], fov: 46 }],
+}
+export function garageShot(t: number, upright: boolean, start: Shot, vacuum: Spot): Shot {
+  if (t < fizz.cut) return between(start, { eye: [vacuum.x + 190, vacuum.y + 130, vacuum.z + 430], look: [vacuum.x, vacuum.y, vacuum.z + 18], fov: upright ? 46 : 34 }, smooth(t / .8))
+  const [near, far] = garageShots[upright ? 'upright' : 'across']
+  return between(near, far, smooth((t - fizz.cut - .55) / 2.3))
 }

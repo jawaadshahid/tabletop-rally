@@ -123,7 +123,7 @@ export type Rule = {
   /** Where the picture stands still, and how much of the room it takes in. Otherwise it follows the car. `upright` is a screen taller than it is wide.
    *  One that `follows` goes along with the car after all, so the map and the boost stay on the screen. */
   camera?(upright: boolean): Spot & { boundary: (SharedView & { television?: undefined }) | Watching; follows?: boolean } | undefined
-  /** Once it is won, where the last of it was: the pocket that the black went down. The scene after it starts there (won-scene.ts). */
+  /** Once it is won, where the last of it was: the pocket that the black went down, or the vacuum. The scene after it starts there (won-scene.ts). */
   last?(): Spot & { heading: number }
   /** Puts it as it stands when it has been won, for that scene to be shown again without playing for it. */
   settle?(): void
@@ -638,7 +638,8 @@ function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { qu
       if (last > 3 && jetOn(table.water()) && Math.abs(body.x - jet.x) < jet.halfX + 90 && Math.abs(body.y - jet.y) < jet.halfY + 120 && body.z < 60) {
         wet++
         last = 0
-        hunt.fallBack(900)
+        // The last time, it stays there in the water.
+        if (wet < soakings) hunt.fallBack(900)
         table.moment('good')
       }
     },
@@ -656,6 +657,15 @@ function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { qu
       return { ...at, heading: at.heading + wobble + (wet && last < 1.6 ? last * 9 : 0),
         // Standing, it blinks dimly, and is wide awake again when it goes.
         lit: chase.stopped ? 0 : last < 1.6 && wet ? Number(Math.sin(time * 17) > .5) * .6 : left !== undefined ? Number(Math.sin(time * 9) > 0) * .45 : flash ? 1 : 0 }
+    },
+    last: () => ({ ...pose() }),
+    settle() {
+      // In the jet, with the car a little further on.
+      const far = (units: number) => { const { x, y } = table.place(units - 80); return Math.hypot(x - jet.x, y - jet.y) }, rounds = Array.from({ length: Math.floor(race.course.length / 10) }, (_, i) => i * 10)
+      chase.front = rounds.reduce((best, units) => far(units) < far(best) ? units : best)
+      table.putDown?.(chase.front + 260)
+      wet = soakings
+      over = 2
     },
     swallow: () => held?.look(),
     spat: () => spat,

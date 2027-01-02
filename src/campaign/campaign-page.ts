@@ -57,7 +57,7 @@ import type { HostedRoom } from './room-view.ts'
 import { eggs } from './egg.ts'
 import { markTones, thingView } from './thing-view.ts'
 import { drawOnce } from './warm.ts'
-import { hasTold, set as comesOn, showsItself, tapsFrom, wonRoom, wonScenes } from './won-scene.ts'
+import { dying, hasTold, set as comesOn, showsItself, tapsFrom, wonRoom, wonScenes } from './won-scene.ts'
 import type { SceneSound } from './won-scene.ts'
 import { seenNow } from './won-scene-view.ts'
 import { drivingHands } from './hands.ts'
@@ -325,7 +325,7 @@ async function build() {
     const drawEgg = here === 'kitchen' ? (await import('./egg-view.ts')).eggView(view.app, 1 / nursery.track.unitsPerMetre, 'Car 1') : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    const won = wonRoom(here, 'boss') ? (await import('./won-scene-view.ts')).wonView(view.app, 1 / nursery.track.unitsPerMetre, here as 'games') : undefined
+    const won = wonRoom(here, 'boss') ? (await import('./won-scene-view.ts')).wonView(view.app, 1 / nursery.track.unitsPerMetre, here as 'games' | 'garage') : undefined
     return { won, hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: here === 'beach' ? (await import('./seashells.ts')).seashells(view.app, 1 / nursery.track.unitsPerMetre) : pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
   }
   const quiet = campaignEvent(here!, 'task')
@@ -433,7 +433,7 @@ function vacuum(what: Parameters<typeof vacuumSound>[2]) {
 /** What is heard in the scenes after the bosses. */
 const sceneSounds: Record<SceneSound, () => void> = {
   pop: () => { rap('wood', .8, 1.2); blip(260, 720, .14) }, rail: () => rap('wood', .8, .95), floor: () => rap('wood', 1, .75), remote: () => { rap('plastic', 1, 1.1); blip(1400, 1400, .05, .6) },
-  on: () => { blip(90, 60, .3); blip(5200, 7400, .25, .25) },
+  on: () => { blip(90, 60, .3); blip(5200, 7400, .25, .25) }, cough: () => vacuum('gulp'), dies: () => { rap('plastic', 1, .6); blip(640, 42, 1.1) },
 }
 
 /** The Garden's swarm: a buzz that is louder and higher the nearer it is, 0 to 1. It has to be asked for in every picture, and dies away by itself when it is not. */
@@ -668,6 +668,12 @@ async function play(event: EventId, again = false, from?: Result['from'], replay
     })
     // Whoever is not in the race, such as Ace behind Nine.
     game.rule?.extras?.().forEach((spot, i) => { if (spot && poses[0]) poses[i] = { ...poses[0], lift: 0, pitch: 0, roll: 0, phase: 'surface', wreck: undefined, ride: undefined, ...spot } })
+    if (film && room === 'garage') {
+      // It dies where it stands.
+      const { lit, up, turn, tip } = dying(film.t), { last } = film
+      run.state.rogue = { ...run.state.rogue!, ...last, z: last.z + up, heading: last.heading + turn, pitch: tip, lit }
+      note(game)
+    }
     drawThings([...game.laid(), ...game.rule?.things?.() ?? [], ...film ? scene!.things(film.t) : [], ...game.piece && !run.found ? [{ kind: 'ticket' as const, ...game.piece, heading: 0 }] : []], film ? [] : game.giant?.marks() ?? game.rule?.marks?.() ?? [], now / 1000)
     if (torn && shownPieces !== String(soFar())) photoSoFar.innerHTML = tornPhoto(lastSummerPhoto, soFar(), { name: 'so-far' })
     if (torn) shownPieces = String(soFar())

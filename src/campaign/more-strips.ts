@@ -27,7 +27,8 @@ const desk = `<rect width="320" height="200" fill="#8a6242"/>${[30, 74, 121, 166
 const laid = (photo: string, x: number, y: number, w: number) => photo.replace('<svg ', `<svg x="${x}" y="${y}" width="${w}" height="${w * 628 / 988}" `)
 
 /** The strip after a boss for whoever has just seen its scene (won-scene.ts): what the scene has not told. */
-export const stripAfterScene = (_room: WonRoom, you: string): Panel[] => moreStrips('games/end', you, '').slice(2)
+export const stripAfterScene = (room: WonRoom, you: string): Panel[] => room === 'games' ? moreStrips('games/end', you, '').slice(2)
+  : [{ alt: 'You and the sand-coloured car set off side by side, out of the garage and over the lawn to the long grass. The clock says three.', art: `<rect width="320" height="200" fill="#ffe2ad"/>${grass(126, 86, '#3f8f3a')}<path d="M0 200 V126 H320 V200 Z" fill="#5da850"/><path d="M0 0 H320 V200 H286 V22 H34 V200 H0 Z" fill="#4b5058" stroke="${ink}" stroke-width="2"/><path d="M34 200 L60 168 H262 L286 200 Z" fill="#7f858c"/><path d="M150 168 Q166 148 158 128 M176 168 Q188 148 176 128" stroke="${gold}" stroke-width="5" stroke-dasharray="8 5" fill="none"/>${clockFace(80, 58, 26, 3)}${car(112, 190, you, { size: 1.1, eyes: 1 })}${car(214, 190, crew.dusty, { size: 1.2, eyes: 1 })}` }]
 
 export function moreStrips(id: StripId, you: string, photo: string): Panel[] {
   const { button, wobble, socks, scuff, domino: black, teacup, crumbs, dusty, sprout, trundle, sandy } = crew

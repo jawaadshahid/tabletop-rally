@@ -98,7 +98,8 @@ export const captions: Record<StripId, string[]> = {
 
 /** The few words over each scene that follows a boss (won-scene.ts), and those of the strip after it for whoever has seen it: shorter, for
  *  the scene has told the rest. */
-export const sceneWords: Record<WonRoom, string> = { games: 'Last summer’s final.' }
+export const sceneWords: Record<WonRoom, string> = { games: 'Last summer’s final.', garage: 'Ace has gone. So has the mower.' }
 export const afterScene: Record<WonRoom, string[]> = {
   games: ['That little car has a blank door, like yours. It was you. Your engine cut out, and that’s all you ever remembered.', 'Nine was saving you. Now you’re going back for Nine, and Domino is coming too.'],
+  garage: ['Dusty is with you. Three o’clock: one hour left.'],
 }
