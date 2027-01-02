@@ -7,6 +7,7 @@ import { giant } from './giant.ts'
 import type { Giant } from './giant.ts'
 import { bathroomRace } from '../../server/bathroom-race.ts'
 import { beachRace } from '../../server/beach-race.ts'
+import { beach } from '../beach/beach-course.ts'
 import { gamesRace } from '../../server/games-race.ts'
 import type { HockeyMatch } from '../../server/games-race.ts'
 import { track as shed } from '../garage/garage-course.ts'
@@ -214,7 +215,9 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     }, sample => study.edges[sample])
     : routed && room === 'kitchen'
       // Not once the egg is on the floor or in the pan: then the car stands still, and that is looked at.
-      ? boardedKitchen(routed, session => aboard(session, { over: () => (rule?.egg?.().state ?? 'riding') !== 'riding' })) : routed && room === 'garden' ? gardenRace(routed, seed) : routed && room === 'supermarket' ? boardedSupermarket(seed, routed, session => aboard(session, { chased: !!boss })) : routed && room === 'beach' ? event === 'task' ? boardedBeach(seed, routed, session => aboard(session)) : beachRace(seed, routed)
+      ? boardedKitchen(routed, session => aboard(session, { over: () => (rule?.egg?.().state ?? 'riding') !== 'riding' })) : routed && room === 'garden' ? gardenRace(routed, seed) : routed && room === 'supermarket' ? boardedSupermarket(seed, routed, session => aboard(session, { chased: !!boss })) : room === 'beach'
+      // Its race is on the beach's own road, with others in it. Each car that comes off the ramp, the groyne or the rocks there is put back too.
+      ? routed ? boardedBeach(seed, routed, session => aboard(session)) : boardedBeach(seed, beach, session => onBoards(session, { edges: beach.edges }))
     : room === 'garage' && routed && !boss ? trackRace({ ...routed.track, gym: robotless.gym }, () => ({
       // Knocked off the boards of the gym circuit, a car is put back on them (on-boards.ts).
       step() {}, clear: () => true, moving: true, state: () => ({}), driver: session => onBoards(session, { clear: circuit.beam.bells.map(([x, y]) => ({ x, y, z: circuit.beam.high })) }),
