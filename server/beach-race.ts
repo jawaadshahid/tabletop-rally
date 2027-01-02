@@ -4,7 +4,7 @@ import { lightBooks } from '../src/garage/loose-books.ts'
 import { beach } from '../src/beach/beach-course.ts'
 import { packBeach } from '../src/beach/beach-motion.ts'
 import { beachHazards, hazardFree } from '../src/beach/hazards.ts'
-import { officeUnstick } from '../src/office/unstick.ts'
+import { beachRescue } from '../src/beach/rescue.ts'
 import { trackRace } from './garage-race.ts'
 import type { Laid } from './garage-race.ts'
 
@@ -28,7 +28,7 @@ export const beachRace = (seed?: number, laid?: Laid) => trackRace(laid?.track ?
     driver(session) {
       // Everyone joins again for each round, and finds the ball in its hollow.
       hazards.settle()
-      return officeUnstick(session)
+      return beachRescue(session)
     },
     clear(car) {
       const spot = course.locate(car.x, car.y, car.z)

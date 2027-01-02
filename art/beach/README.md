@@ -49,6 +49,11 @@ All of it is in `src/beach/hazards.ts`, runs off one 24 second clock, and gives 
 - **Bladderwrack** on the rocks and the wrack line is slippery; soft sand drags.
 - **Boards.** The duckboards' slats clack one by one under the driver's own car, and each gives a little to one side, always the same one.
   The groyne's boards sound deeper and do not move. Where they lie is `boards` in the layout.
+- **Falling off something high.** A car that comes off the side of the duckboards, the plank ramp, the fish boxes, the groyne, the sandcastle's bridges or
+  the rocks is back on the road half a second after it lands (`src/beach/rescue.ts`, for solo, rooms and computer drivers alike): at the last place where
+  Recover would put it, never further on, standing and facing along the road. From a slope that is the top or the foot of it. It is kept out of the
+  way of the crab, the spray and the weed. Down where the road lies on the sand, on the side of a bank it can climb, or
+  beside something it was never on, a car is left to drive. A fall from higher than 90 units wrecks it, as on every track, and it is put back after that.
 - **Seaweed and grass** lie down under cars, part, and spring back in about a second (`beach-press.ts`). That is only to look at.
 
 The bank before the drawbridge can be driven up from its sides as well as its foot.
