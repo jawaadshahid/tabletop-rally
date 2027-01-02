@@ -13,7 +13,9 @@ import { loadModel } from '../load-model.ts'
 import { watchRenderer } from '../release-renderer.ts'
 import { finalDay } from './final-day.ts'
 import { gardenPictures } from './garden-pictures.ts'
-import { lawn, place, runLength, running, stripes, turnLength, unitsPerMetre } from './long-grass.ts'
+import { edging, finish, hive, inGarden, nineAt, onLawn } from './finish-place.ts'
+import { finishView, mownGreens } from './finish-view.ts'
+import { lawn, place, running, stripes, turnLength, unitsPerMetre } from './long-grass.ts'
 import type { Thing } from './long-grass.ts'
 import { lostNine } from './lost-nine.ts'
 import { realMower } from './real-mower.ts'
@@ -21,8 +23,6 @@ import { skyDome, wildGrass } from './wild-grass.ts'
 import type { Colour } from './wild-grass.ts'
 
 const metres = 1 / unitsPerMetre, deg = 180 / Math.PI, carScale = 10 * metres, { PI, cos, sin, min, max, abs, hypot } = Math
-/** units past the end of the run that Nine is waiting. */
-export const nineWaits = 250
 type Spot = [x: number, y: number, z: number]
 type Pose = { x: number; y: number; z: number; heading: number; pitch?: number; roll?: number }
 export type RunPicture = {
@@ -33,6 +33,8 @@ export type RunPicture = {
   fov: number
   /** units along the run that the mower has cut. */
   mown: number
+  /** How far over the banner is, 0 to 1, and how much of the rope is on, and how much steam there is. */
+  knocked: number; roped: boolean; steams: number
   boosting: boolean; jetting: boolean
   /** s, for what turns by itself. */
   clock: number
@@ -44,13 +46,14 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
   watchRenderer(app)
   app.scene.clusteredLightingEnabled = false
   app.autoRender = false
-  const [pictures, sky] = await Promise.all([gardenPictures(app, ['mown', 'lawn', 'soil', 'bark', 'sawn', 'rock', 'brick', 'plaster']), gardenSky(device)])
+  const [pictures, sky] = await Promise.all([gardenPictures(app, ['mown', 'lawn', 'soil', 'bark', 'sawn', 'rock', 'brick', 'plaster', 'gravel']), gardenSky(device)])
 
   app.scene.ambientLight = new Color(.71, .76, .82)
   const sun = new Entity('Sun', app)
   sun.addComponent('light', { type: 'directional', color: sunColour, intensity: sunPower, castShadows: true, shadowType: SHADOW_PCF3_32F, shadowResolution: 2048, shadowDistance: 3.6, shadowBias: .05, normalOffsetBias: .01 })
-  // As low as the Garden's, but more from the side of the road, so that what stands on it throws its shadow across.
-  sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(.42, .66, -.46).normalize()))
+  // As low as the Garden's, and from the side that it comes from where the run comes out (finish-place.ts), but more from the side of the
+  // road, so that what stands on it throws its shadow across.
+  sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(-.42, .66, .46).normalize()))
   app.root.addChild(sun)
   const camera = new Entity('Camera', app)
   camera.addComponent('camera', { nearClip: .03, farClip: 24, clearColor: new Color(.93, .84, .62), toneMapping: TONEMAP_NEUTRAL, gammaCorrection: GAMMA_SRGB })
@@ -109,7 +112,7 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
   }
   const grey = (v: number): Colour => [v, v, v], all = (c: Colour) => [c, c, c, c]
   const looks = Object.fromEntries(Object.entries(pictures).map(([name, diffuseMap]) => [name, material({ diffuseMap, diffuseVertexColor: true, cull: CULLFACE_NONE })])) as Record<keyof typeof pictures, StandardMaterial>
-  const plain = material({ diffuseVertexColor: true, cull: CULLFACE_NONE })
+  const plain = material({ diffuseVertexColor: true, cull: CULLFACE_NONE }), chalked = material({ diffuseVertexColor: true, cull: CULLFACE_NONE, opacity: .86, blendType: BLEND_NORMAL, depthWrite: false })
 
   // ---------------------------------------------------------------- the lawn
   const { legLength, stripe, half } = lawn, legs = stripes.length, { pitDepth, dropLength } = running, across = legs * stripe, middleY = (legs - 1) * stripe / 2, reach = 1600
@@ -121,7 +124,7 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
     return { x0: min(x0, x1), x1: max(x0, x1), y0: min(y0, y1), y1: max(y0, y1) }
   })
   {
-    const mown = shape(), wild = shape(), soil = shape(), chalk = shape()
+    const mown = shape(), wild = shape(), soil = shape(), chalk = shape(), gravel = shape()
     // In the two greens of a lawn that is mown one way and then the other. A drop is left out of it, whatever part of a square that takes.
     const lay = (x0: number, x1: number, y0: number, y1: number, colours: Colour[]) => {
       const hole = drops.find(drop => drop.x0 < x1 - .1 && drop.x1 > x0 + .1 && drop.y0 < y1 - .1 && drop.y1 > y0 + .1)
@@ -132,7 +135,7 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
         if (x < hole.x0 || x > hole.x1 || y < hole.y0 || y > hole.y1) mown.level(xs[i], xs[i + 1], ys[k], ys[k + 1], 0, 215, colours)
       }
     }
-    const pale: Colour = [.92, 1, .74], deep: Colour = [.62, .74, .5]
+    const { pale, deep } = mownGreens
     for (let leg = 0; leg < legs; leg++) {
       const y = leg * stripe
       for (let x = 0, i = leg; x < legLength; x += 120, i++) {
@@ -148,8 +151,12 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
     }
     wild.level(0, legLength, -reach, -road, -.3, 300, all(grey(.36)))
     wild.level(0, legLength, (legs - 1) * stripe + road, middleY + reach + 500, -.3, 300, all(grey(.36)))
+    const rough = (x: number, y: number) => x < -300 && y >= 270 && y < 1320
     // Open lawn at both ends, where the turns are.
-    for (const [from, to] of [[-900, 0], [legLength, legLength + 900]]) for (let x = from; x < to; x += 150) for (let y = -480, i = x / 150; y < middleY * 2 + 480; y += 150, i++) mown.level(x, x + 150, y, y + 150, 0, 215, all(abs(i) % 2 ? pale : deep))
+    for (const [from, to] of [[-900, 0], [legLength, legLength + 900]]) for (let x = from; x < to; x += 150) for (let y = -480, i = x / 150; y < middleY * 2 + 480; y += 150, i++) if (!rough(x, y)) mown.level(x, x + 150, y, y + 150, 0, 215, all(abs(i) % 2 ? pale : deep))
+    // But for where the run comes out: a bend of the Garden's gravel, with the Garden's rough grass round it.
+    wild.level(-900, -300, 270, 1320, -.3, 300, all(grey(.5)))
+    gravel.sheet(40, 3, (i, k) => { const { x, y } = inGarden(300 + i * 17, (k - 1) * (finish.half + 4)), at = onLawn({ x, y, heading: 0 }); return [[at.x, at.y, .3], [0, 0, 1], x / 218, y / 218, [.8, .76, .7]] })
     for (const [from, to] of [[-2600, -900], [legLength + 900, legLength + 2600]]) wild.level(from, to, -reach, middleY + reach + 500, -.4, 300, all(grey(.36)))
     for (const [from, to] of [[-900, 0], [legLength, legLength + 900]]) for (const [y0, y1] of [[-reach, -480], [middleY * 2 + 480, middleY + reach + 500]]) wild.level(from, to, y0, y1, -.4, 300, all(grey(.36)))
     // The drops: cut into the soil, dark at the bottom, with a chalk line at each lip so that they are seen coming.
@@ -166,7 +173,8 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
     add(mown.mesh(), looks.mown)
     add(wild.mesh(), looks.lawn)
     add(soil.mesh(), looks.soil)
-    add(chalk.mesh(), material({ diffuseVertexColor: true, cull: CULLFACE_NONE, opacity: .86, blendType: BLEND_NORMAL, depthWrite: false }))
+    add(gravel.mesh(), looks.gravel)
+    add(chalk.mesh(), chalked)
   }
 
   // ---------------------------------------------------------------- what lies along the road, as in the rest of the Garden: logs, stones, bricks and sawn stumps
@@ -182,8 +190,8 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
       bark.sheet(2, 15, (i, k) => { const a = k / 14 * 2 * PI; return [[x + cos(a) * r, y + sin(a) * r, i * high], [cos(a), sin(a), 0], k / 14 * 2 * PI * r / 90, i * high / 90, grey(tone * (i ? 1 : .5))] })
       sawn.sheet(2, 15, (i, k) => { const a = k / 14 * 2 * PI; return [[x + cos(a) * r * i, y + sin(a) * r * i, high], [0, 0, 1], .5 + i * .48 * cos(a), .5 + i * .48 * sin(a), grey(1)] })
     }
-    const stone = (x: number, y: number, r: number) => {
-      const tone = pick([[.62, .64, .66], [.95, .9, .82], [.78, .74, .68], [.5, .5, .53]]), long = 1 + .5 * random(), turn = random() * PI, c = cos(turn), s = sin(turn), knobs = [random() * 6, random() * 6]
+    const stone = (x: number, y: number, r: number, tones = [[.62, .64, .66], [.95, .9, .82], [.78, .74, .68], [.5, .5, .53]]) => {
+      const tone = pick(tones), long = 1 + .5 * random(), turn = random() * PI, c = cos(turn), s = sin(turn), knobs = [random() * 6, random() * 6]
       rock.sheet(7, 13, (i, k) => {
         const a = k / 12 * 2 * PI, up = i / 6 * PI / 2, wide = cos(up) * r * (1 + .1 * sin(a * 2 + knobs[0]) + .06 * sin(a * 3 + knobs[1])), u = cos(a) * wide * long, v = sin(a) * wide, n = [cos(a) * cos(up) / long, sin(a) * cos(up)]
         return [[x + c * u - s * v, y + s * u + c * v, sin(up) * r * .72 - 1], [c * n[0] - s * n[1], s * n[0] + c * n[1], sin(up)], a * r / 110, up * r / 110, tone.map(t => t * (i ? 1 : .45))]
@@ -206,6 +214,17 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
     for (let row = -1; row < legs; row++) for (let x = 60; x < legLength - 40; x += 138) if (random() < .82) edge(x + 24 * random(), (row + .5) * stripe + (random() - .5) * 26, 0)
     // Round the far side of each turn, and behind Nine.
     for (const [x, way] of [[-820, 1], [legLength + 820, -1]]) for (let y = -420; y < middleY * 2 + 460; y += 138) edge(x + way * 20 * random(), y, PI / 2)
+    // Along the gravel, where the Garden has them. What the rest of the lawn is made of by chance stays as it was.
+    const kept = seed, greys = [[.26, .28, .31], [.34, .34, .35], [.44, .41, .37]]
+    for (const [gx, gy, long, turn, what] of edging) {
+      const { x, y } = onLawn({ x: gx, y: gy, heading: 0 }), c = cos(turn), s = sin(turn)
+      if (what === 'log') log(x, y, long * 2, long > 30 ? 15 : 11, turn)
+      else if (what === 'stones') { stone(x - 27 * c, y - 27 * s, 25, greys); stone(x + 28 * c, y + 28 * s, 22, greys) }
+      else if (what === 'bricks') { bricks(x - 32 * c, y - 32 * s, turn); bricks(x + 33 * c, y + 33 * s, turn + .05) }
+      else if (what === 'stump') stump(x, y, 26, 13)
+      else stone(x, y, long + 3, greys)
+    }
+    seed = kept
     for (const [mesh, of] of [[bark, looks.bark], [sawn, looks.sawn], [rock, looks.rock], [brick, looks.brick]] as const) add(mesh.mesh(), of, { casts: true })
   }
 
@@ -227,6 +246,14 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
         add(grass.mesh(), leafy, { takes: false })
       }
     }
+    // The rough grass round the gravel.
+    const kept = seed, tufts = growth(), middle = Array.from({ length: 50 }, (_, i) => onLawn(inGarden(i * 20)))
+    for (let i = 0; i < 6400; i++) {
+      const x = -900 + 600 * random(), y = 270 + 1050 * random(), off = min(...middle.map(at => hypot(at.x - x, at.y - y)))
+      if (off > finish.half + 8) tufts.blade(x, y, 9 + 19 * random(), 2.4 + 2 * random(), pick(greens), .8 + .5 * random(), undefined, 2)
+    }
+    add(tufts.mesh(), leafy, { takes: false })
+    seed = kept
     const lips = growth()
     for (const { x0, x1, y0, y1 } of drops) for (let i = 0; i < 90; i++) {
       const k = i % 4, t = random(), x = k < 2 ? (k ? x1 + 2 * random() : x0 - 2 * random()) : x0 + t * (x1 - x0), y = k < 2 ? y0 + t * (y1 - y0) : k === 2 ? y0 : y1
@@ -247,6 +274,8 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
     add(trees.mesh(), leafy, { on: round, takes: false })
   }
   const dome = skyDome(app, metres, app.root as Entity)
+  // It is palest towards the sun.
+  dome.setLocalEulerAngles(0, 180, 0)
   // Bunting down both sides of it, as for last summer's final.
   const gap = 24, points = Math.floor(legLength / gap)
   finalDay(app, metres, { n: points, finishSample: 0, pose: (k: number) => ({ x: k * gap, y: middleY, z: 0, heading: 0 }) } as unknown as GarageCourse, [points, points], { finish: false, off: across / 2 + 14 })
@@ -263,14 +292,14 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
   }
   const solid = (hex: number, more: object = {}) => { const c = colourOf(hex); return material({ diffuse: new Color(c.r * .8, c.g * .8, c.b * .8), gloss: .35, ...more }) }
 
-  // The finish: the chequered banner over the end of the last stripe.
-  const end = place(runLength), ahead = cos(end.heading), wood = solid(0xc9ab7c)
+  // The finish: the banner over the end of the last stripe, and the lawn beyond it, out to the gravel.
+  const out = finishView(app, metres, { put: onLawn, mown: looks.mown, chalk: chalked, leafy })
+  // The bees' hive that stands by that bend of the Garden: a straw one, on a post.
   {
-    const banner = new Entity('Banner', app), white = solid(0xf3ead2), ink = solid(0x1b1712), wide = half + 14
-    banner.setLocalPosition(end.x * metres, 0, end.y * metres)
-    app.root.addChild(banner)
-    for (const side of [-1, 1]) part(wood, 'cylinder', [7, 7, 136], [0, side * wide, 68], banner)
-    for (let i = 0; i < 12; i++) for (let row = 0; row < 3; row++) part((i + row) % 2 ? ink : white, 'box', [3, wide / 6, 13], [0, (i - 5.5) * wide / 6, 100 + row * 13], banner)
+    const { x, y } = onLawn({ ...hive, heading: 0 }), straw = solid(0xf0b957)
+    part(solid(0x8a5f38), 'box', [24, 24, hive.high - 40], [x, y, (hive.high - 40) / 2], app.root as Entity)
+    part(solid(0x8a5f38), 'box', [62, 62, 8], [x, y, hive.high - 38], app.root as Entity)
+    for (const [wide, up] of [[52, 0], [50, 11], [42, 22], [28, 31]]) part(straw, 'sphere', [wide, wide, 22], [x, y, hive.high - 24 + up], app.root as Entity)
   }
 
   // What the mower has cut: paler, and it grows as it comes.
@@ -387,12 +416,15 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
   await mine.dress(chosen)
   // Where he stopped a year ago, with the wheel that came off beside him.
   const nine = await lostNine(app, metres), leans = add(facing, glow(0x0a1004, .5), { takes: false })
-  nine.place({ x: end.x + ahead * nineWaits, y: end.y + 14, z: 0, heading: end.heading + .16 })
-  nine.wheel({ x: end.x + ahead * (nineWaits - 34), y: end.y + 14 + ahead * 27, z: 0, heading: .7 })
+  const lost = onLawn(nineAt()), c0 = cos(lost.heading), s0 = sin(lost.heading)
+  nine.place({ ...lost, z: 0 })
+  nine.wheel({ x: lost.x - c0 * 34 - s0 * 27, y: lost.y - s0 * 34 + c0 * 27, z: 0, heading: lost.heading + .5 })
   leans.setLocalScale(74 * metres, 46 * metres, 1)
-  leans.setLocalPosition((end.x + ahead * nineWaits) * metres, 1.4 * metres, (end.y + 14) * metres)
+  leans.setLocalPosition(lost.x * metres, 1.6 * metres, lost.y * metres)
   leans.setLocalEulerAngles(-90, 0, 0)
-  leans.rotate(0, -(end.heading + .16) * deg, 0)
+  leans.rotate(0, -lost.heading * deg, 0)
+  // The rope he is towed on, once the car has stopped in front of him: as thing-view.ts has it.
+  const rope = part(solid(0xf0dfb4), 'box', [1, 2.6, 2.6], [0, 0, 7], app.root as Entity)
   // Steam from under Nine's bonnet: it is going nowhere by itself.
   const greys = [glow(0xb8b2a6, .4), glow(0xe6e2d8, .34)], steam = Array.from({ length: 10 }, (_, i) => ({ node: add(facing, greys[i % 2], { takes: false }), aside: random() - .5 }))
   const flames = [glow(0xff8a1e, .9), glow(0xffe08a, .95), glow(0x7fc4ff, .8)].map(of => add(facing, of, { takes: false }))
@@ -400,7 +432,7 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
   const mower = await realMower(app, metres), eye = new Vec3(), look = new Vec3()
   let width = 0, height = 0
 
-  function draw({ car: pose, eye: from, look: at, fov, mown, boosting, jetting, clock }: RunPicture) {
+  function draw({ car: pose, eye: from, look: at, fov, mown, knocked, roped, steams, boosting, jetting, clock }: RunPicture) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
     if (w !== width || h !== height) {
@@ -418,7 +450,15 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
     leafy.setParameter('windTime', clock % 3600)
     const turned = camera.getRotation(), puff = (node: Entity, x: number, y: number, z: number, size: number) => { node.setPosition(x * metres, z * metres, y * metres); node.setRotation(turned); node.setLocalScale(size * metres, size * metres, 1) }
 
+    out.knock(knocked)
     mine.stand(pose)
+    rope.enabled = roped && !!pose
+    if (roped && pose) {
+      const x0 = pose.x - cos(pose.heading) * 19, y0 = pose.y - sin(pose.heading) * 19, x1 = lost.x + c0 * 19, y1 = lost.y + s0 * 19
+      rope.setLocalScale(hypot(x1 - x0, y1 - y0) * metres, 2.6 * metres, 2.6 * metres)
+      rope.setLocalPosition((x0 + x1) / 2 * metres, 7 * metres, (y0 + y1) / 2 * metres)
+      rope.setLocalEulerAngles(0, -Math.atan2(y1 - y0, x1 - x0) * deg, 0)
+    }
     // Fire from its tail on boost, and from under it on a jet pack.
     flames[0].enabled = flames[1].enabled = !!pose && (boosting || jetting)
     flames[2].enabled = !!pose && jetting
@@ -430,7 +470,7 @@ export async function longGrassRenderer(canvas: HTMLCanvasElement, chosen: Garag
     }
     for (const [i, { node, aside }] of steam.entries()) {
       const age = (clock * .4 + i / steam.length) % 1
-      puff(node, end.x + ahead * (nineWaits + 14) + 26 * age, end.y + 14 + aside * 40 * age, 16 + 105 * age, (14 + 60 * age) * min(1, age * 6) * (1 - age ** 5))
+      puff(node, lost.x + c0 * 14 + 26 * age, lost.y + s0 * 14 + aside * 40 * age, 16 + 105 * age, steams * (14 + 60 * age) * min(1, age * 6) * (1 - age ** 5))
     }
     for (const each of shown) {
       const { thing, node, body, spins } = each

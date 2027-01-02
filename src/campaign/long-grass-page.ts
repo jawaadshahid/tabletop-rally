@@ -13,8 +13,13 @@ import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import { carMenu, savedCar } from '../garage/car-menu.ts'
 import { finishLoading, startupError } from '../loading-screen.ts'
-import { lawn, longGrass, place, running, stripes, turnRadius, unitsPerMetre, where } from './long-grass.ts'
-import { longGrassRenderer, nineWaits } from './long-grass-render.ts'
+import { deskCameraDistance, trackFov } from '../track-camera.ts'
+import { cameraPitch, yaw } from '../isometric.ts'
+import { along, drivesOut, finish, nineAt, onLawn, rollsOut } from './finish-place.ts'
+import { keepStill, takeStill } from './finish-still.ts'
+import { drawOnce } from './warm.ts'
+import { lawn, longGrass, runLength, running, stripes, turnRadius, unitsPerMetre, where } from './long-grass.ts'
+import { longGrassRenderer } from './long-grass-render.ts'
 import type { RunPicture } from './long-grass-render.ts'
 import { bold, pilot, steady } from './long-grass-pilot.ts'
 import { catchScene, catchTimes, watchFor } from './mower-catch.ts'
@@ -62,7 +67,7 @@ function cornerButton(label: string, right: number) {
 async function start() {
   const asked = new URLSearchParams(location.search), pace = Math.max(.5, Math.min(1.5, Number(asked.get('pace')) || 1))
   const finale = asked.get('finale') === '1', game = longGrass({ pace }), { run } = game, chosen = savedCar(), engine = roughEngine(), redden = dangerEdge()
-  const { draw, setCar, mower } = await longGrassRenderer(canvas, chosen, game.things)
+  const { app, draw, setCar, mower } = await longGrassRenderer(canvas, chosen, game.things)
   const menu = carMenu(chosen, setCar), toggle = find<HTMLButtonElement>('#car-toggle')
   toggle.hidden = toggle.disabled = false
 
@@ -90,7 +95,7 @@ async function start() {
   const tip = (text: string, seconds = 2.6) => { if (!tipped.has(text)) { tipped.add(text); say(text, seconds) } }
   /** What the escape earned, and the time to beat for the next medal up. */
   function safe() {
-    if (finale) return home < 3 ? 'It’s Nine!' : 'Hook him up, quick! It’s still coming.'
+    if (finale) return home < finish.climbs ? 'There you are.' : 'Hold on, Nine. This time I’ve got you.'
     const medal = game.medal(), gold = clock(running.gold / pace), silver = clock(running.silver / pace)
     return medal === 'gold' ? 'Gold! ' + clock(run.time) : medal === 'silver' ? 'Silver! ' + clock(run.time) + ' · gold is ' + gold : 'Safe! ' + clock(run.time) + ' · silver is ' + silver
   }
@@ -112,11 +117,13 @@ async function start() {
 
   const demo = { '1': bold, steady, careful: pilot, still: () => ({ steer: .001, boost: false, jump: false }), dry: (each: typeof game) => ({ ...pilot(each), boost: false, jump: false }) }[asked.get('demo') ?? '']
   const timeText = find('#lap-time'), legText = find('#lap-number'), bestText = find('#best-lap'), showRate = asked.has('fps')
-  const picture: RunPicture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 62, mown: 0, boosting: false, jetting: false, clock: 0 }
+  const picture: RunPicture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 62, mown: 0, knocked: 0, roped: false, steams: 1, boosting: false, jetting: false, clock: 0 }
   let frames = 0, slowest = 0, since = performance.now(), rate = ''
   /** How close the mower is, as the picture shows it: it follows the rules a moment behind, so that nothing snaps. */
   let near = 0, fell = 0, quick = 0, home = 0, carry = 0, last = performance.now(), jetsShown = -1, chargeShown = -1
 
+  /** What there is to do once all of it has been seen, right after the last picture is drawn. */
+  let arrived: (() => void) | undefined
   function frame(now: number) {
     requestAnimationFrame(frame)
     frames++
@@ -126,7 +133,7 @@ async function start() {
       frames = slowest = 0
       since = now
     }
-    const delta = Math.min(50, now - last)
+    const delta = Math.max(0, Math.min(50, now - last))
     last = now
     const controls: Controls = { left: false, right: false, gas: false, brake: false }
     for (const key of keys) {
@@ -181,10 +188,12 @@ async function start() {
 
     // ---------------------------------------------------------------- where everything is
     const scene = run.phase === 'caught' ? catchScene(caughtAt) : undefined, turn = where(run.s).turn
-    // Once it is out, the car draws up behind Nine by itself.
+    // Once it is out, the car goes on round the bend by itself, past Nine, and pulls up in front of him; and the mower comes on as far as where
+    // it stands when the rest begins (finish-place.ts).
     home = run.phase === 'safe' ? home + delta / 1000 : 0
-    const drawn = smooth(home / 1.3), at = place(run.s + drawn * (nineWaits - 74), run.side * (1 - drawn)), lean = Math.atan2(run.drift, Math.max(120, run.speed)) * (1 - drawn)
-    const frontAt = game.mower() + (scene?.roll ?? 0), front = place(frontAt), back = place(frontAt - wheelbase), mowerHeading = Math.atan2(front.y - back.y, front.x - back.x)
+    const out = home ? drivesOut(home, run.side) : undefined, on = out ? runLength + out.d : run.s, side = out?.side ?? run.side, at = along(on, side)
+    const lean = Math.atan2(run.drift, Math.max(120, run.speed)) * (1 - smooth(home / .3)) + (out?.turned ?? 0) / .7
+    const frontAt = (home ? runLength + rollsOut(home, run.gap) : game.mower()) + (scene?.roll ?? 0), front = along(frontAt), back = along(frontAt - wheelbase), mowerHeading = Math.atan2(front.y - back.y, front.x - back.x)
     const judder = 7 * (scene?.shudder ?? 0)
     mower.place(front.x + Math.sin(now * .071) * judder, front.y + Math.cos(now * .093) * judder, 0, mowerHeading)
     mower.caught(scene && caughtAt)
@@ -202,12 +211,14 @@ async function start() {
     // ---------------------------------------------------------------- the camera
     // Just behind the car and a little above it. As the mower closes it rises and draws back, until the front of the mower's deck is
     // along the bottom of the picture.
-    const danger = scene || run.phase === 'fallen' ? 1 : run.phase === 'ready' ? 0 : game.danger()
+    const danger = scene || run.phase === 'fallen' ? 1 : run.phase === 'ready' ? 0 : home ? Math.max(0, Math.min(1, 1 - (on - frontAt - running.near) / (running.warn - running.near))) : game.danger()
     near += (danger - near) * Math.min(1, delta / 260)
     // After a fall the view lifts up and out to one side, so the mower is seen arriving instead of driving through the camera.
     fell += ((run.phase === 'fallen' ? 1 : 0) - fell) * Math.min(1, delta / 180)
     quick += ((run.boosting ? 1 : 0) - quick) * Math.min(1, delta / 200)
-    const behind = place(run.s - (115 + 150 * near) + 60 * fell, run.side * .75 + 300 * fell), ahead = place(run.s + 120 - 20 * near, run.side * .9), rise = Math.max(0, run.up)
+    // A mower that was right behind when the car got out is not to be in front of the view while the two of them part.
+    const from = on - (115 + 150 * near), clear = home ? Math.max(0, frontAt + 20 - from) * smooth(home / .25) : 0
+    const behind = along(from + clear + 60 * fell, side * .75 + 300 * fell), ahead = along(on + 120 - 20 * near, side * .9), rise = Math.max(0, run.up)
     const shake = scene ? 0 : 4 * near * near * near
     let eye: [number, number, number] = [behind.x + Math.sin(now * .09) * shake, behind.y + Math.cos(now * .11) * shake, 72 + 150 * near + 260 * fell + rise * .5]
     let look: [number, number, number] = [blend(ahead.x, at.x, fell), blend(ahead.y, at.y, fell), rise * .5]
@@ -221,13 +232,16 @@ async function start() {
       look = mix(look, [(at.x + front.x) / 2, (at.y + front.y) / 2, 40], w)
     }
     if (home) {
-      // Out. First a good look at Nine, from low down on the side where he has lost a wheel. Then the view climbs to where the rest of the campaign is seen from, looking down on the car and Nine.
-      const w = smooth((home - 3) / 1.3), close = smooth((home - .3) / 1.1), c = Math.cos(at.heading), s = Math.sin(at.heading)
-      eye = mix(eye, [at.x + c * 12 - s * 62, at.y + s * 12 + c * 62, 46], close)
-      look = mix(look, [at.x + c * 72, at.y + s * 72, 9], close)
-      eye = mix(eye, [at.x - c * 250 - s * 45, at.y - s * 250 + c * 45, 690], w)
-      look = mix(look, [at.x + c * 60, at.y + s * 60, 0], w)
-      fov = blend(fov, 50, close)
+      // Out. First a good look at Nine, from low down on the side where he has lost a wheel, as the car goes by behind him. Then the view climbs to
+      // the very place that the rest is seen from (garden-render.ts): what comes next starts with this picture.
+      const nine = onLawn(nineAt()), close = smooth((home - finish.looks) / 1), w = smooth((home - finish.climbs) / 1.4), c = Math.cos(nine.heading), s = Math.sin(nine.heading)
+      eye = mix(eye, [nine.x - c * 62 - s * 62, nine.y - s * 62 + c * 62, 46], close)
+      look = mix(look, [nine.x - c * 2, nine.y - s * 2, 9], close)
+      const turned = yaw + Math.PI, away = Math.cos(cameraPitch) * deskCameraDistance, wide = innerWidth / Math.max(1, innerHeight), high = trackFov(innerWidth, innerHeight, false)
+      eye = mix(eye, [at.x + Math.cos(turned) * away, at.y + Math.sin(turned) * away, Math.sin(cameraPitch) * deskCameraDistance], w)
+      look = mix(look, [at.x, at.y, 0], w)
+      // This page's is measured across the narrower way of the screen.
+      fov = blend(blend(fov, 50, close), wide < 1 ? 2 * Math.atan(Math.tan(high * Math.PI / 360) * wide) * 180 / Math.PI : high, w)
     }
     if (scene) {
       // Caught: from beside the mower, far enough off to hold all of it and the car above its grass box.
@@ -236,8 +250,9 @@ async function start() {
       look = mix(look, [box.x + Math.cos(mowerHeading) * 120, box.y + Math.sin(mowerHeading) * 120, 270], w)
       fov = blend(fov, 58, w)
     }
-    Object.assign(picture, { eye, look, fov, mown: frontAt - 40, boosting: run.boosting && run.phase !== 'safe', jetting: game.inAir() && run.up > running.hopHeight + 1, clock: now / 1000 })
+    Object.assign(picture, { eye, look, fov, mown: frontAt - 40, knocked: smooth((frontAt - runLength + 8) / 60), roped: home > finish.out + .2, steams: 1 - smooth((home - finish.climbs) / 1.2), boosting: run.boosting && run.phase !== 'safe', jetting: game.inAir() && run.up > running.hopHeight + 1, clock: now / 1000 })
     draw(picture)
+    if (home >= finish.leaves) arrived?.()
 
     const running_ = run.phase === 'running' || run.phase === 'fallen'
     if (scene) engine.run(caughtAt < catchTimes.pop ? .9 : .25, scene.revs)
@@ -265,6 +280,9 @@ async function start() {
       : run.phase === 'fallen' ? 'Fell in!' : now < toldUntil ? told : '')
   }
   frame(last)
+  // The far end of it too, before anyone drives: its gravel and its rope are not to be seen for the first time at speed.
+  drawOnce(app)
+  last = performance.now()
   finishLoading()
   // As the first part of the campaign's finale it goes back there for the rest. Nobody is held up by it.
   if (finale) {
@@ -272,14 +290,16 @@ async function start() {
     const veil = document.createElement('div')
     Object.assign(veil.style, { position: 'fixed', inset: '0', zIndex: '9', background: '#0c111c', opacity: '0', transition: 'opacity .45s', pointerEvents: 'none' })
     document.body.append(veil)
+    // The next page starts with the picture that this one ends with, and has a still of it to load behind.
+    const rest = './campaign.html?room=garden&event=boss', goOn = () => { arrived = undefined; keepStill(canvas); location.href = rest }
+    arrived = goOn
     // Back from the next page, it starts over.
-    addEventListener('pageshow', () => { veil.style.opacity = '0' })
-    const onward = () => { veil.style.opacity = '1'; setTimeout(() => { location.href = './campaign.html?room=garden&event=boss' }, 480) }, skip = document.createElement('button')
+    addEventListener('pageshow', event => { veil.style.opacity = '0'; if (event.persisted) { startAgain(); arrived = goOn } })
+    const onward = () => { arrived = undefined; takeStill(); veil.style.opacity = '1'; setTimeout(() => { location.href = rest }, 480) }, skip = document.createElement('button')
     Object.assign(skip, { type: 'button', className: 'plain', textContent: 'Skip this part' })
     Object.assign(skip.style, { position: 'fixed', zIndex: '6', left: '50%', top: 'calc(max(12px, env(safe-area-inset-top)) + 74px)', transform: 'translateX(-50%)', padding: '9px 14px', fontSize: '13px' })
     skip.addEventListener('click', onward)
     document.body.append(skip)
-    const waiting = setInterval(() => { if (run.phase === 'safe') { clearInterval(waiting); setTimeout(onward, 4900) } }, 200)
   }
 }
 start().catch(error => {

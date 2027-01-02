@@ -1,8 +1,9 @@
 // What the Bedroom looks like belongs to the layout it was built from.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { roomWeight } from './room-weight.mjs'
 import { bedroom } from '../src/bedroom/bedroom-course.ts'
 import { duvetLies } from '../src/bedroom/sleeper.ts'
 
@@ -35,7 +36,7 @@ test('the duvet was laid for every way of lying, and what cars drive on is what 
   assert.ok(head.corners > 8000 && head.corners < 65536)
 })
 
-test('the Bedroom is no bigger to download than the home office', () => {
-  const size = name => { const at = new URL('../src/assets/' + name + '/', import.meta.url); return readdirSync(at).reduce((sum, file) => sum + statSync(new URL(file, at)).size, 0) }
-  assert.ok(size('bedroom') <= size('garden'), (size('bedroom') / 1e6).toFixed(1) + ' MB')
+test('the Bedroom is no bigger to download than the Garden', () => {
+  const garden = roomWeight('garden')
+  for (const [who, weight] of Object.entries(roomWeight('bedroom'))) assert.ok(weight <= garden[who], `${weight.toFixed(1)} MB on ${who}`)
 })

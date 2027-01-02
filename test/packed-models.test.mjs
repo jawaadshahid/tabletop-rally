@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { read } from '../scripts/glb.mjs'
-import { heightOf, livingWidths, partUsed, phoneWidths, sectionMetres, sections, widthOf } from '../scripts/garage-models.mjs'
+import { closeWidths, gardenWidths, heightOf, livingWidths, ordered, partUsed, phoneWidths, sectionMetres, sections, widthOf } from '../scripts/garage-models.mjs'
 
 const assets = new URL('../src/assets/', import.meta.url), source = new URL('../src/', import.meta.url)
 const files = (folder, ends) => readdirSync(folder, { recursive: true }).map(String).filter(name => name.endsWith(ends))
@@ -15,7 +15,7 @@ const packed = files(assets, '.glb').filter(name => {
 
 test('the rooms are packed, and whatever loads a packed model brings the decoder that unpacks it', () => {
   // Packed by scripts/compress-models.mjs. Without src/model-decoder.ts the engine cannot read them, and the room fails to load.
-  for (const room of ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants',
+  for (const room of ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants', 'garden/garden-things', 'beach/beach-things', 'kitchen/kitchen-things',
     'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'living/living-room', 'supermarket/supermarket-room', 'beach/beach-room', 'beach/beach-plants']) assert.ok(packed.includes(room + '.glb'), room + ': run node scripts/compress-models.mjs')
   const code = files(source, '.ts').map(name => [name, readFileSync(new URL(name, source), 'utf8')])
   for (const model of packed) {
@@ -88,30 +88,40 @@ test('a phone has every Garage picture, made from the ones in use and at the siz
   })
 })
 
-test('the Living Room\'s pictures are in a file of their own, and a phone has every one of them as small as it needs', async () => {
+/** The rooms whose pictures have a file of their own, and a smaller one for phones: how each one's sizes are worked out, and what of its baked
+ *  light is smaller too. */
+const lighter = {
+  living: [livingWidths, ['lightmap', 'shade']],
+  garden: [gardenWidths, ['shade']],
+  beach: [closeWidths, ['shade']],
+  bedroom: [closeWidths, ['shade']],
+  kitchen: [closeWidths, ['shade']],
+}
+for (const [id, [widths, lights]] of Object.entries(lighter)) test(`the pictures of ${id} are in a file of their own, and a phone has every one of them as small as it needs`, async () => {
   await MeshoptDecoder.ready
-  const living = name => readFileSync(new URL('living/' + name, assets)), file = living('living-room.glb'), make = ': run python3 art/living/phone_pictures.py'
-  const room = read(file).gltf, full = read(living('living-pictures.glb')), phone = read(living('living-pictures-phone.glb')), held = full.gltf.images.map(image => image.name)
-  assert.deepEqual(room.images, held.map(name => ({ name, uri: 'living-pictures.glb#' + name })), 'living-room' + again)
+  const from = name => readFileSync(new URL(`${id}/${id}-${name}`, assets)), file = from('room.glb'), make = ': run python3 art/phone_pictures.py ' + id
+  const room = read(file).gltf, full = read(from('pictures.glb')), phone = read(from('pictures-phone.glb')), held = full.gltf.images.map(image => image.name)
+  assert.deepEqual(room.images, held.map(name => ({ name, uri: id + '-pictures.glb#' + name })), id + '-room' + again)
   const theirs = uses(room), colours = uses(full.gltf)
   for (const [name, [use]] of theirs) assert.equal(colours.has(name), JSON.parse(use)[0], name + ' is a colour in both files, or in neither')
   for (const key of ['nodes', 'scenes', 'textures', 'samplers']) assert.deepEqual(phone.gltf[key], full.gltf[key], key + make)
   assert.deepEqual(phone.gltf.images.map(image => image.name), held)
-  const wide = Object.fromEntries(full.gltf.images.map(image => [image.name, widthOf(bytes(full, image))])), wanted = livingWidths(wide, [file])
+  const wide = Object.fromEntries(full.gltf.images.map(image => [image.name, widthOf(bytes(full, image))])), wanted = widths(wide, [file])
   const cut = new Map()
   phone.gltf.images.forEach((image, index) => {
-    const from = bytes(full, full.gltf.images[index]), { extras } = full.gltf.images[index], part = partUsed(file, image.name, widthOf(from), heightOf(from)), small = bytes(phone, image)
-    assert.equal(image.extras.from, mark(from), image.name + ' has changed' + make)
+    // Only the Living Room's renderer looks for a part of a picture. The others have each one whole.
+    const was = bytes(full, full.gltf.images[index]), { extras } = full.gltf.images[index], part = id === 'living' ? partUsed(file, image.name, widthOf(was), heightOf(was)) : undefined, small = bytes(phone, image)
+    assert.equal(image.extras.from, mark(was), image.name + ' has changed' + make)
     assert.deepEqual([extras.phone, extras.part], [wanted[image.name], part], image.name + again)
-    if (part) cut.set(index, [part, widthOf(from), heightOf(from)])
-    assert.deepEqual([widthOf(small), heightOf(small)], part ? part.slice(2) : [extras.phone, Math.round(heightOf(from) * extras.phone / widthOf(from))], image.name + make)
+    if (part) cut.set(index, [part, widthOf(was), heightOf(was)])
+    assert.deepEqual([widthOf(small), heightOf(small)], part ? part.slice(2) : [extras.phone, Math.round(heightOf(was) * extras.phone / widthOf(was))], image.name + make)
   })
-  for (const baked of ['living-lightmap', 'living-shade']) {
-    assert.equal(phone.gltf.asset.extras[baked], mark(living(baked + '.webp')), baked + ' has changed' + make)
-    assert.equal(widthOf(living(baked + '-phone.webp')), 2048)
+  for (const baked of lights) {
+    assert.equal(phone.gltf.asset.extras[`${id}-${baked}`], mark(from(baked + '.webp')), baked + ' has changed' + make)
+    assert.equal(widthOf(from(baked + '-phone.webp')), 2048)
   }
   // What was cut out of a picture is found again by where its own material says it was.
-  assert.ok(cut.size)
+  assert.equal(cut.size > 0, id === 'living')
   for (const { pbrMetallicRoughness: { baseColorTexture: map } } of phone.gltf.materials) {
     const found = cut.get(phone.gltf.textures[map.index].extensions.EXT_texture_webp.source), where = map.extensions?.KHR_texture_transform
     assert.equal(!!where, !!found)
@@ -119,5 +129,26 @@ test('the Living Room\'s pictures are in a file of their own, and a phone has ev
     const [[x, y, w, h], across, down] = found
     ;[[x, 0], [x + w, 1]].forEach(([at, to]) => assert.ok(Math.abs(at / across * where.scale[0] + where.offset[0] - to) < 1e-9))
     ;[[y, 0], [y + h, 1]].forEach(([at, to]) => assert.ok(Math.abs(at / down * where.scale[1] + where.offset[1] - to) < 1e-9))
+  }
+})
+
+const inOrder = {
+  garden: ['room', 'plants', 'things'],
+  beach: ['room', 'plants', 'things'],
+  bedroom: ['room', 'things'],
+  kitchen: ['room', 'things'],
+}
+test('the lighter rooms have their triangles in the order that packs best, and phones have plants made from the ones in use', () => {
+  const from = name => readFileSync(new URL(name + '.glb', assets))
+  for (const [room, models] of Object.entries(inOrder)) for (const model of models) {
+    const file = from(`${room}/${room}-${model}`)
+    assert.equal(ordered(file), file, `${room}-${model}` + again)
+  }
+  const count = ({ gltf }) => gltf.meshes.reduce((sum, { primitives: [part] }) => sum + gltf.accessors[part.indices].count / 3, 0)
+  for (const room of Object.keys(inOrder).filter(room => inOrder[room].includes('plants'))) {
+    const file = from(`${room}/${room}-plants`), full = read(file), phone = read(from(`${room}/${room}-plants-phone`))
+    assert.equal(phone.gltf.asset.extras.from, mark(file), room + '-plants has changed' + again)
+    assert.deepEqual(phone.gltf.nodes.map(({ name, translation }) => [name, translation]), full.gltf.nodes.map(({ name, translation }) => [name, translation]), 'every patch is there, where it was')
+    assert.ok(count(phone) < count(full) * .85 && count(phone) > count(full) * .25, `${count(phone)} triangles of ${count(full)}`)
   }
 })

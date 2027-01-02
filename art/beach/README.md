@@ -69,7 +69,8 @@ The bank before the drawbridge can be driven up from its sides as well as its fo
 | `build_beach_things.py` | What moves: ball, crab, gull, flag |
 
 Run the Blender ones headless as at the top of each file, or with `python3 art/bedroom/run.py <script>` where `bpy` is installed from pip.
-After a layout change run the art again (`test/beach.test.mjs` says so), then `node scripts/compress-models.mjs`.
+After a layout change run the art again (`test/beach.test.mjs` says so), then `node scripts/compress-models.mjs` and `python3 art/phone_pictures.py beach`. The second makes the smaller pictures and shadows that phones get; the first makes their lighter plants, as in the
+[Garden](../garden/README.md#on-a-phone); `npm test` says if it was missed.
 
 The sea (`src/beach/beach-sea.ts`), the grain of the sand (`beach-sand.ts`) and whatever flies (`beach-spray.ts`) are drawn by shaders. The
 shape of the water's edge is worked out twice, there and in `hazards.ts` (`tongues`): change both together.

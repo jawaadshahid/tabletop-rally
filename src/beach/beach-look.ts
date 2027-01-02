@@ -10,14 +10,19 @@ import type { Application, GraphicsDevice, RenderComponent } from 'playcanvas'
 import churnUrl from '../assets/beach/beach-churn.webp?url&no-inline'
 import lightUrl from '../assets/beach/beach-lightmap.webp?url&no-inline'
 import plantsUrl from '../assets/beach/beach-plants.glb?url'
+import phonePlantsUrl from '../assets/beach/beach-plants-phone.glb?url'
 import rippleUrl from '../assets/beach/beach-ripple.webp?url&no-inline'
+import picturesUrl from '../assets/beach/beach-pictures.glb?url&no-inline'
+import phonePicturesUrl from '../assets/beach/beach-pictures-phone.glb?url&no-inline'
 import roomUrl from '../assets/beach/beach-room.glb?url'
 import '../model-decoder.ts'
 import shadeUrl from '../assets/beach/beach-shade.webp?url&no-inline'
+import phoneShadeUrl from '../assets/beach/beach-shade-phone.webp?url&no-inline'
 import zonesUrl from '../assets/beach/beach-zones.webp?url&no-inline'
 import { download } from '../download.ts'
 import { loadModel } from '../load-model.ts'
 import { deskCameraDistance } from '../track-camera.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { changeShader } from '../garage/room-light.ts'
 import { roomLines } from '../games/room-look.ts'
 import { beach } from './beach-course.ts'
@@ -129,8 +134,10 @@ type Field = { name: string; offset: number; stride: number; size: number; dataT
  *  the place of the camera and the beach's clock. */
 export async function beachLook(app: Application, sun: Entity) {
   const device = app.graphicsDevice
-  const [room, plants, lightPicture, shadePicture, zones, churn, ripple] = await Promise.all([loadModel<Kit>(app, 'Beach', roomUrl), loadModel<Kit>(app, 'Beach plants', plantsUrl),
-    plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(zonesUrl), plainPicture(churnUrl), plainPicture(rippleUrl)])
+  // Phones have smaller pictures and plants (On a phone, in art/beach/README.md).
+  const phone = smallPictures(garageQuality()), pictureFile = loadModel(app, 'Beach pictures', phone ? phonePicturesUrl : picturesUrl)
+  const [room, plants, lightPicture, shadePicture, zones, churn, ripple] = await Promise.all([loadModel<Kit>(app, 'Beach', roomUrl, pictureFile), loadModel<Kit>(app, 'Beach plants', phone ? phonePlantsUrl : plantsUrl),
+    plainPicture(lightUrl), plainPicture(phone ? phoneShadeUrl : shadeUrl), plainPicture(zonesUrl), plainPicture(churnUrl), plainPicture(rippleUrl)])
   const pictureOf = (name: string, picture: ImageBitmap, format: number) => {
     const texture = new Texture(device, { name, width: picture.width, height: picture.height, format, mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR,
       addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
@@ -145,7 +152,7 @@ export async function beachLook(app: Application, sun: Entity) {
   sun.light!.layers = [...sun.light!.layers, shade.id]
   const sunHere = new Entity('Sun on the beach', app)
   sunHere.addComponent('light', { type: 'directional', color: sunColour, intensity: sunPower, mask: MASK_AFFECT_LIGHTMAPPED, castShadows: true, shadowType: SHADOW_PCF3_32F,
-    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: 0, normalOffsetBias: 0 })
+    shadowResolution: phone ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: 0, normalOffsetBias: 0 })
   sunHere.setRotation(sun.getRotation())
   sunHere.light!.shadowBounds = inView
   app.root.addChild(sunHere)
@@ -178,7 +185,7 @@ export async function beachLook(app: Application, sun: Entity) {
       material.lightMapUv = 1
       material.vertexColorGamma = true
       material.useSkybox = false
-      for (const map of [material.diffuseMap, material.normalMap]) if (map) map.anisotropy = 8
+      for (const map of [material.diffuseMap, material.normalMap]) if (map) map.anisotropy = phone ? 4 : 8
       changeShader(device, material, roomLines)
       if (material.name === 'sea') open = material
       if (material.name === 'jelly') {

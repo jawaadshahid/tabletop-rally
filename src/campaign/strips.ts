@@ -4,9 +4,9 @@ import type { CourseId } from '../route.ts'
 import { moreStrips } from './more-strips.ts'
 
 export type Panel = { alt: string; art: string }
-export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'boss' | 'end'}` | 'desk/task' | 'garden/left' | 'ending/left' | 'beach/open/left' | 'beach/end/left'
+export type StripId = 'prologue' | 'opening' | 'ending' | 'loft' | `${CourseId}/${'open' | 'race' | 'task' | 'boss' | 'end'}` | 'garden/found' | 'garden/left' | 'ending/left' | 'beach/open/left' | 'beach/end/left'
 
-export const gold = '#e0a326', wobble = '#5fc3a4', button = '#5f8fd6', ink = '#14181f'
+export const gold = '#e0a326', wobble = '#5fc3a4', button = '#5f8fd6', pip = '#8f98a8', ink = '#14181f'
 /** A car from the side, its wheels on y. `way` -1 faces left. */
 export function car(x: number, y: number, colour: string, { size = 1, way = 1, number = '', eyes = 0, tilt = 0 } = {}) {
   return `<g transform="translate(${x} ${y}) rotate(${tilt}) scale(${size * way} ${size})">
@@ -43,9 +43,10 @@ export function strip(id: StripId, you: string, photo = ''): Panel[] {
     { alt: 'A wall calendar: Saturday, a drawing of a mower, four o’clock. Through the window the wild patch is tall.', art: `<rect width="320" height="200" fill="#d9c3a0"/><rect x="24" y="28" width="122" height="146" rx="4" fill="#fff" stroke="${ink}" stroke-width="2"/><rect x="24" y="28" width="122" height="28" fill="#c9302c"/><text x="85" y="49" font-size="19" font-weight="900" text-anchor="middle" fill="#fff">SAT</text>${mower(88, 124, 1)}
       <circle cx="85" cy="150" r="17" fill="none" stroke="${ink}" stroke-width="2.500"/><path d="M85 150 V138 M85 150 L93 155" stroke="#c9302c" stroke-width="3"/>
       <svg x="176" y="28" width="122" height="146" viewBox="0 0 320 200" preserveAspectRatio="xMidYMax slice"><rect width="320" height="200" fill="#9fd3ee"/>${grass(120, 70, '#3f8f3a')}${grass(160, 80, '#2c6e2b')}</svg><rect x="176" y="28" width="122" height="146" fill="none" stroke="#fff" stroke-width="7"/><path d="M237 28 V174 M176 100 H298" stroke="#fff" stroke-width="4"/>` },
+    { alt: 'The house with its front off. A dotted line goes from the shelf at the top, down through every room, to the back door and the long grass.', art: `<rect width="320" height="200" fill="#9fd3ee"/>${grass(168, 46, '#3f8f3a')}<path d="M24 44 L124 8 L224 44 Z" fill="#8a4a3a" stroke="${ink}" stroke-width="2"/>${['#6d6187', '#f2c6b4', '#7fc4c9', '#b9a27f', '#3c4a5c', '#d9b48a', '#e3e7ea', '#7f858c', '#8c5a3c'].map((tint, i) => `<rect x="${34 + i % 3 * 60}" y="${44 + Math.floor(i / 3) * 44}" width="60" height="44" fill="${tint}" stroke="${ink}" stroke-width="2"/>`).join('')}<path d="M34 68 h26" stroke="#8a5a34" stroke-width="4"/>${car(47, 66, you, { size: .36 })}<path d="M62 76 H196 V120 H52 V164 H216 L262 168" fill="none" stroke="#ff9809" stroke-width="5" stroke-dasharray="8 6" stroke-linejoin="round"/><rect x="208" y="146" width="8" height="30" fill="#c9302c"/>${car(280, 176, '#a8483c', { size: .5, number: '9' })}<svg x="240" y="140" width="80" height="60" viewBox="240 140 80 60">${grass(182, 50, '#2c6e2b')}</svg>` },
   ]
   if (id === 'bedroom/open') return [
-    { alt: 'You roll off the shelf. The gold car has turned to the wall. Its bubble shows a 9, crossed out.', art: `<rect width="320" height="200" fill="#463f66"/><rect y="86" width="176" height="10" fill="#8a5a34"/>${car(64, 86, gold, { way: -1, number: '1' })}${bubble(134, 38, `${nine(0, 11, 32)}<path d="M-17 13 L17 -13" stroke="${ink}" stroke-width="5"/>`)}
+    { alt: 'You roll off the shelf. The gold car has turned to the wall. Its bubble shows a 9, crossed out. A little grey car is already down there, waiting for you.', art: `<rect width="320" height="200" fill="#463f66"/><rect y="86" width="176" height="10" fill="#8a5a34"/>${car(64, 86, gold, { way: -1, number: '1' })}${car(206, 192, pip, { size: .8, eyes: 1 })}${bubble(134, 38, `${nine(0, 11, 32)}<path d="M-17 13 L17 -13" stroke="${ink}" stroke-width="5"/>`)}
       ${car(232, 146, you, { size: 1.3, tilt: 32, eyes: 1 })}<path d="M190 74 q14 6 18 22 M204 64 q18 8 24 26" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>` },
     { alt: 'Under the bed, a dusty blue car with one dim headlight looks out at you.', art: `<rect width="320" height="200" fill="#1a1830"/><rect width="320" height="54" fill="#41608f"/><rect y="50" width="320" height="16" fill="#5c3a20"/><rect y="160" width="320" height="40" fill="#5b4636"/><path d="M186 146 L320 96 V186 Z" fill="#fff6c8" opacity=".12"/>${car(120, 172, button, { size: 1.5, eyes: 1 })}<g fill="#b9b3c9"><circle cx="72" cy="168" r="9"/><circle cx="58" cy="174" r="6"/><circle cx="184" cy="176" r="7"/></g>${car(276, 178, you, { size: .95, way: -1, eyes: 1 })}` },
   ]
@@ -69,7 +70,7 @@ export function strip(id: StripId, you: string, photo = ''): Panel[] {
   ]
   if (id !== 'nursery/end') return moreStrips(id, you, photo)
   return [
-    { alt: 'Gold tyre tracks lead along the landing to the Bathroom. Steam rolls out from under the door.', art: `<rect width="320" height="200" fill="#33304a"/><path d="M0 200 L110 118 H320 V200 Z" fill="#7b5a43"/><rect x="176" y="14" width="86" height="122" fill="#7fc4c9" stroke="${ink}" stroke-width="3"/><circle cx="188" cy="80" r="4" fill="#fff"/><path d="M219 40 q16 20 0 32 q-16 -12 0 -32 z" fill="#fff"/><g fill="#fff" opacity=".75"><circle cx="190" cy="138" r="13"/><circle cx="214" cy="144" r="17"/><circle cx="244" cy="138" r="14"/><circle cx="268" cy="142" r="9"/></g>
+    { alt: 'Gold tyre tracks lead along the landing to the Bathroom. Water and steam come out from under the door.', art: `<rect width="320" height="200" fill="#33304a"/><path d="M0 200 L110 118 H320 V200 Z" fill="#7b5a43"/><rect x="176" y="14" width="86" height="122" fill="#7fc4c9" stroke="${ink}" stroke-width="3"/><circle cx="188" cy="80" r="4" fill="#fff"/><path d="M219 40 q16 20 0 32 q-16 -12 0 -32 z" fill="#fff"/><g fill="#fff" opacity=".75"><circle cx="190" cy="138" r="13"/><circle cx="214" cy="144" r="17"/><circle cx="244" cy="138" r="14"/><circle cx="268" cy="142" r="9"/></g>
       <path d="M22 200 Q130 172 190 150 M52 200 Q150 176 214 154" stroke="${gold}" stroke-width="6" stroke-dasharray="9 5" fill="none"/>${car(92, 166, you, { size: .95, eyes: 1 })}${car(44, 180, button, { size: .85 })}${car(8, 194, wobble, { size: .8 })}` },
   ]
 }

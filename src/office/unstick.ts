@@ -1,5 +1,5 @@
-// Puts a stuck car back on the road. The Garage Shed leaves that to the Recover button; this track has many more narrow gaps
-// between things, so a driver who keeps trying and gets nowhere is not left there.
+// Puts a stuck car back on the road: a driver who keeps trying and gets nowhere is not left there. In the Garage Shed only races have
+// it: solo drive and the campaign have a Recover button, and leave a person's car to that.
 import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import type { garageSession } from '../garage/garage-physics.ts'
@@ -33,5 +33,5 @@ export function officeUnstick(session: ReturnType<typeof garageSession>) {
     }
     return false
   }
-  return { step }
+  return { step, /** Counts from here again, as for a car that has only been standing. */ rest() { watches.forEach(restart) } }
 }

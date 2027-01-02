@@ -279,8 +279,11 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
     return true
   }
   const recent = (car: GarageCar, name: string, within: number) => now - (hits.get(car)?.get(name) ?? -99) < within
-  /** Where each car was a step ago on the duvet, and how fast it was rising. */
-  const was = new WeakMap<GarageCar, { z: number; climb: number }>()
+  /** Where each car was a step ago on the duvet, and how fast it was rising; and how many times it had been put back on the road by then. */
+  const was = new WeakMap<GarageCar, { z: number; climb: number; recoveries?: number }>()
+  const drivers = new WeakMap<GarageCar, { readonly recoveries: number }>()
+  /** Every driver is made known here, or a car that is put back higher up the duvet than it was would seem to have been thrown up there. */
+  const follow = ({ state }: { state: { car: GarageCar; readonly recoveries: number } }) => { drivers.set(state.car, state) }
 
   function stepDuvet(car: GarageCar) {
     const airborne = car.phase === 'jump' || car.phase === 'fall'
@@ -307,7 +310,7 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
       car.vx -= slopePull * gx * fixedStep
       car.vy -= slopePull * gy * fixedStep
     }
-    const before = was.get(car), climb = before ? (car.z - before.z) / fixedStep : 0
+    const { recoveries } = drivers.get(car) ?? {}, last = was.get(car), before = last?.recoveries === recoveries ? last : undefined, climb = before ? (car.z - before.z) / fixedStep : 0
     // Over a crest that falls away faster than a car can fall, it flies: off a knee, or off a ruck in the duvet.
     if (before && before.climb > leapLeast && before.climb - climb > gravity * fixedStep * 1.5 && ready(car, 'leap', .25)) {
       const speed = Math.hypot(car.vx, car.vy)
@@ -317,7 +320,7 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
       was.delete(car)
       return
     }
-    was.set(car, { z: car.z, climb })
+    was.set(car, { z: car.z, climb, recoveries })
   }
 
   function stepBall(cars: readonly GarageCar[], before: ReturnType<typeof hamsterAt>) {
@@ -531,7 +534,7 @@ export function bedroomHazards(spec: BedroomHazards, seed = 1, world?: GarageWor
     duvetFor = -1
     lies()
   }
-  return { clock, step, show, spec, rise, /** Is the sleeper up, or getting up? */ get risen() { return !!leaving }, get duvet() { return lies() }, lift: (x: number, y: number) => { lies(); return lift(x, y) } }
+  return { clock, step, follow, show, spec, rise, /** Is the sleeper up, or getting up? */ get risen() { return !!leaving }, get duvet() { return lies() }, lift: (x: number, y: number) => { lies(); return lift(x, y) } }
 }
 
 /** Is a car standing here out of reach of everything, whenever it comes? For where a round starts again. */

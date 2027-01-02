@@ -4,6 +4,7 @@ import { CULLFACE_NONE, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec
 import type { Application, Mesh, RenderComponent, Texture } from 'playcanvas'
 import { loadModel } from '../load-model.ts'
 import thingsUrl from '../assets/beach/beach-things.glb?url'
+import '../model-decoder.ts'
 import { beach } from './beach-course.ts'
 import { beachJelly } from './beach-jelly.ts'
 import { beachSpray } from './beach-spray.ts'

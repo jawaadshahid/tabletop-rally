@@ -1,5 +1,6 @@
 // The campaign's events, played on the phone itself: the race a room runs on the server (server/garage-race.ts) runs here, 120 steps
 // a second, with the campaign's rules over it. Each room has a race, a task and a boss. No drawing, so that a test can drive them.
+import { towClock } from './finish-place.ts'
 import { pave } from './paving.ts'
 import { aiDriver } from '../../server/ai-driver.ts'
 import { lightBooks } from '../garage/loose-books.ts'
@@ -60,7 +61,7 @@ import type { CourseId } from '../route.ts'
 export type BuiltRoom = CourseId
 /** The first two rooms are drawn from their own hazards. The others are drawn as a room online is, from what the race says of itself. */
 export type DirectRoom = 'bedroom' | 'nursery'
-type Collect = { what: string; clock: number; each?: number; count: number; stars: number[]; offs: number[]; /** Only the next two are lit. */ ordered?: boolean; /** One that is driven past is crossed off, and the list moves on. */ passes?: boolean; /** How far round the road each lies, 0 to 1, where they are not spread evenly. */ along?: readonly number[] }
+type Collect = { what: string; clock: number; each?: number; count: number; stars: number[]; /** How many earn a star after three losses in a row. */ eased: number; offs: number[]; /** Only the next two are lit. */ ordered?: boolean; /** One that is driven past is crossed off, and the list moves on. */ passes?: boolean; /** How far round the road each lies, 0 to 1, where they are not spread evenly. */ along?: readonly number[] }
 export const rules = {
   /** s before "go", and for somebody who is trying the same thing again straight away. */
   countdown: 3, again: 2,
@@ -85,13 +86,13 @@ export const rules = {
   /** Bubble trouble: s to pop them in, how many there are, and how many earn one, two and three stars. */
   /** A bubble on a road of the task's own holds the car that pops it, as the machine's do in the race but not for as long: for how many s, how fast it drifts on in units a second, how high, and how much of its speed the car has back when let go. */
   held: { for: .5, drifts: 190, high: 18, keeps: 1 },
-  bubbles: { what: 'bubble', clock: 73, count: 30, stars: [21, 25, 30], offs: [-40, 36, -32, 40, -36] } as Collect,
+  bubbles: { what: 'bubble', clock: 73, count: 30, stars: [21, 25, 30], eased: 16, offs: [-40, 36, -32, 40, -36] } as Collect,
   /** The paper round: the pieces of a photo of last summer (torn-photo.ts). They ride the paper to the shredder (paper-feed.ts), so `clock` is only the longest it can last. */
-  photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], offs: [] } as Collect,
+  photos: { what: 'piece', clock: 150, count: 8, stars: [4, 6, 8], eased: 3, offs: [] } as Collect,
   /** The shopping list: twelve things in the order of the list, each where the shop keeps it (layouts/supermarket.ts), and one clock for the lot. Only the next two can be had; one that is driven past is crossed off (shopping.ts). */
-  shopping: { what: 'item', clock: 58, each: 0, count: shoppingSpots.length, stars: [8, 11, 12], offs: shoppingSpots.map(spot => spot.off), along: shoppingSpots.map(spot => spot.along), ordered: true, passes: true } as Collect,
+  shopping: { what: 'item', clock: 58, each: 0, count: shoppingSpots.length, stars: [8, 11, 12], eased: 6, offs: shoppingSpots.map(spot => spot.off), along: shoppingSpots.map(spot => spot.along), ordered: true, passes: true } as Collect,
   /** Shells all the way round the beach, a couple of seconds for each. Where each lies is the trail's own business (layouts/beach.ts). */
-  shells: { what: 'shell', clock: 13, each: 2.1, count: 24, stars: [8, 16, 24], offs: [54, -54, 50, -52, 48, -50], ordered: true } as Collect,
+  shells: { what: 'shell', clock: 13, each: 2.1, count: 24, stars: [8, 16, 24], eased: 5, offs: [54, -54, 50, -52, 48, -50], ordered: true } as Collect,
   /** The baby on the first lap: this many hits by a toy or a hand and no more, or `eased` once it has won three times running. The rest of it is in baby-boss.ts. */
   baby: { grabs: 2, eased: 4 },
   /** The sleeping giant: they wake when the noise reaches 1. Driving into something at `loudest` units/s is worth all of it, and on the
@@ -128,14 +129,8 @@ const direct = {
     run(scene: Scene, seed: number, _hunted?: Coming, loose = false) {
       // With the snake out, its tank is empty.
       const { snake } = bedroom.hazards, spec = loose ? { ...bedroom.hazards, snake: { ...snake, path: snake.path.map(([x, y]) => [x + 1e5, y] as typeof snake.path[number]) } } : bedroom.hazards
-      const hazards = bedroomHazards(spec, seed, scene.world, scene.course), stood = new WeakMap<GarageCar, { x: number; y: number; z: number }>()
-      return { bedroom: hazards, nursery: undefined, step(cars: GarageCar[]) {
-        // A car that is put from one place on the duvet to a higher one has not been thrown up there, and is not to fly: for that one step it is in the air.
-        const moved = cars.filter(car => { const { x, y, z } = stood.get(car) ?? car; stood.set(car, { x: car.x, y: car.y, z: car.z }); return car.phase === 'surface' && Math.hypot(car.x - x, car.y - y, car.z - z) > 40 })
-        for (const car of moved) car.phase = 'fall'
-        hazards.step(cars)
-        for (const car of moved) if (car.phase === 'fall') car.phase = 'surface'
-      }, rescue: (session: Session) => bedroomRescue(session), riding: (_car: GarageCar): string | undefined => undefined }
+      const hazards = bedroomHazards(spec, seed, scene.world, scene.course)
+      return { bedroom: hazards, nursery: undefined, step: hazards.step, rescue(session: Session) { hazards.follow(session); return bedroomRescue(session) }, riding: (_car: GarageCar): string | undefined => undefined }
     },
   },
   nursery: {
@@ -155,7 +150,9 @@ const robotless = { ...shed, gym: shed.gym && { ...shed.gym, robot: { ...shed.gy
 /** The Study's cat during the paper round: on the floor in the middle of it with its yarn, looking up at whoever goes by in front of it. */
 const catSits = { x: -640, y: 318, z: 0, heading: -Math.PI / 2, lift: 0 }, none: Thing[] = []
 const collects: Partial<Record<BuiltRoom, Collect>> = { nursery: rules.bubbles, desk: rules.photos, supermarket: rules.shopping, beach: rules.shells }
-export const collecting = (room: BuiltRoom) => collects[room]
+/** How many earn a star after three losses in a row is each one's `eased`, and there is this much more time for them. */
+const longer = 1.2
+export const collecting = (room: BuiltRoom, help = false): Collect | undefined => { const spec = collects[room]; return spec && help ? { ...spec, stars: [spec.eased, ...spec.stars.slice(1)], clock: spec.clock * longer, each: spec.each && spec.each * longer } : spec }
 type Extras = NonNullable<Parameters<typeof trackRace>[1]>
 type Scene = Parameters<Extras>[0]
 type Session = Parameters<ReturnType<Extras>['driver']>[0]
@@ -168,8 +165,8 @@ export const onBed = (car: { x: number; y: number; z: number }) => car.z > bed.z
 /** `again` is for somebody who has just lost this and is straight back in: the countdown is shorter. */
 export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help: asked = false, ticket = false, again = false, from: carried }: { seed?: number; help?: boolean; ticket?: boolean; again?: boolean; from?: Result['from'] } = {}) {
   const drawn = room === 'bedroom' || room === 'nursery' ? room : undefined, boss = event !== 'boss' ? undefined : room === 'nursery' ? 'baby' : room === 'bedroom' ? 'sleeper' : 'room'
-  // Only the bosses have an easier way through, so only they cost a star for it.
-  const help = asked && event === 'boss'
+  // The tasks and bosses have an easier way through, which costs a star. A race gives a star for finishing it, so nobody is ever held up by one.
+  const help = asked && event !== 'race'
   let hazards: ReturnType<(typeof direct)[DirectRoom]['run']> | undefined, props: LooseProp[] = [], water: ReturnType<typeof bathroomHazards> | undefined, tot: BabyBoss | undefined, support: Scene['world']['support'] | undefined, rule: Rule | undefined
   /** The side of the crib the car gets to next, and in how long. */
   const coming: Coming = () => {
@@ -228,7 +225,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     }, sample => study.edges[sample])
     : routed && room === 'kitchen'
       // Not once the egg is on the floor or in the pan: then the car stands still, and that is looked at.
-      ? boardedKitchen(routed, session => aboard(session, { over: () => (rule?.egg?.().state ?? 'riding') !== 'riding' })) : routed && room === 'garden' ? boardedGarden(seed, routed, session => aboard(session, { chased: true, carried: true })) : boss && room === 'garden' ? boardedGarden(seed, garden, afloor(garden.edges, gardenUnstick, { chased: true })) : routed && room === 'supermarket' ? boardedSupermarket(seed, routed, session => aboard(session, { chased: !!boss })) : room === 'beach'
+      ? boardedKitchen(routed, session => aboard(session, { over: () => (rule?.egg?.().state ?? 'riding') !== 'riding' })) : routed && room === 'garden' ? boardedGarden(seed, routed, session => aboard(session, { chased: true, carried: true })) : boss && room === 'garden' ? boardedGarden(seed, garden, afloor(garden.edges, gardenUnstick, { chased: true }), towClock) : routed && room === 'supermarket' ? boardedSupermarket(seed, routed, session => aboard(session, { chased: !!boss })) : room === 'beach'
       // Its race is on the beach's own road, with others in it. Each car that comes off the ramp, the groyne or the rocks there is put back too.
       ? routed ? boardedBeach(seed, routed, session => aboard(session)) : boardedBeach(seed, beach, session => onBoards(session, { edges: beach.edges }))
     : room === 'garage' && routed && !boss ? trackRace({ ...routed.track, gym: robotless.gym }, () => ({
@@ -247,11 +244,15 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   if (event === 'race') { for (const { slot } of rivals) race.join(slot, undefined, slot - 1); race.join(0, undefined, 3) }
   // The paper round starts out on the paper, facing the way it comes from.
   else if (round) race.join(0, { ...paperStart(), nextGate: 0 }, 1)
-  else { const from = starts[`${room}/${event}`]; race.join(0, from === undefined ? undefined : race.restartNear(from, 1)) }
+  else {
+    const from = starts[`${room}/${event}`], { course } = race
+    // The finale goes on from the very spot where its first part ended (finish-place.ts), on the bees' stretch, where no round of the race starts again.
+    race.join(0, from === undefined ? undefined : room === 'garden' && boss ? { ...course.pose(from), nextGate: course.gates.filter(gate => course.ahead(gate.sample) < course.ahead(from)).length } : race.restartNear(from, 1))
+  }
   // The Garage alone leaves a jammed car to the Recover button, and a rival has nobody to press it. Lying for ever on the mower's handle, past
   // the jump, one sets the blade off again and again, and that throws whoever comes over the jump off it. So rivals are helped as in the other rooms.
   const helpers = new Map(room !== 'garage' ? [] : rivals.map(({ slot }) => { const { car, recover } = race.driver(slot); return [slot, officeUnstick({ state: { car }, course: race.course, recover } as Session)] }))
-  const me = race.driver(0), task = collects[room] ?? rules.bubbles, ordered = !!task.ordered, high = room === 'nursery' ? 45 : 80
+  const me = race.driver(0), task = collecting(room, help) ?? rules.bubbles, ordered = !!task.ordered, high = room === 'nursery' ? 45 : 80
   /** The pieces the car has, in the order it took them: the shredder takes the last one back with the car. */
   const has: number[] = []
   let warned = false

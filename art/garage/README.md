@@ -117,6 +117,12 @@ back, as above. `test/open-floor.test.mjs` checks every track.
 6.5 s off the road without getting any further round the lap; not in the air or on the built-in shortcut. Here only: also after 2 s on the
 pedals going nowhere. On the other tracks `src/office/unstick.ts` puts a jammed or shut-in car back by itself.
 
+**In a Garage race it does here too**, since nobody has a Recover button there (`server/garage-race.ts`): after 2.6 s of trying without
+moving, or 6 s shut in off the road. The garden hose past the mower is where it is needed most: a car that lands short goes through the side
+of it and lies inside. For a person only gas and boost count as trying, and 0.75 s off the pedals begins the count again, so nobody is moved
+who stands, brakes or backs up. No car is moved on the treadmill or in the shop vacuum's pull. The campaign's Garage events have a Recover
+button, and leave the player's car to it in the race on the room's own road.
+
 **The floor has no rails and no tape.** What keeps a driver on the road is solid: ladders, tyres, crates, cones, bundles
 of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`. Arrows of masking tape stand
 where the way on is not plain to see (`FLOOR_ARROWS`), and only guide. All the floor a car can reach is on the track. The bench

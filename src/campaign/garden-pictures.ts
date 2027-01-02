@@ -1,14 +1,12 @@
-// A few of the Garden's own pictures (its grass, soil, bark and stone) without the Garden: they are cut out of its room model, which the next
-// page wants as well, so nothing is downloaded twice and none of its shapes are unpacked.
+// A few of the Garden's own pictures (its grass, soil, bark and stone) without the Garden, out of the file that its pictures have to themselves. Phones
+// get the full ones here too: their smaller ones are for the race's camera, and this one is near the ground.
 import { ADDRESS_REPEAT, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, PIXELFORMAT_SRGBA8, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
-import roomUrl from '../assets/garden/garden-room.glb?url'
+import picturesUrl from '../assets/garden/garden-pictures.glb?url&no-inline'
 import { download } from '../download.ts'
-// Not for the pictures, but whatever names a packed model brings its decoder (test/packed-models.test.mjs).
-import '../model-decoder.ts'
 
 export async function gardenPictures<Name extends string>(app: AppBase, names: readonly Name[]) {
-  const file = await (await download(roomUrl)).arrayBuffer(), long = new DataView(file).getUint32(12, true)
+  const file = await (await download(picturesUrl)).arrayBuffer(), long = new DataView(file).getUint32(12, true)
   const model = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 20, long))) as { images: { name: string; mimeType: string; bufferView: number }[]; bufferViews: { byteOffset?: number; byteLength: number }[] }
   const pictures = await Promise.all(names.map(async name => {
     const image = model.images.find(each => each.name === name)

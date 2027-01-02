@@ -12,6 +12,9 @@ import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import envUrl from '../assets/kitchen/kitchen-env.webp?url&no-inline'
 import lightUrl from '../assets/kitchen/kitchen-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/kitchen/kitchen-shade.webp?url&no-inline'
+import phoneShadeUrl from '../assets/kitchen/kitchen-shade-phone.webp?url&no-inline'
+import picturesUrl from '../assets/kitchen/kitchen-pictures.glb?url&no-inline'
+import phonePicturesUrl from '../assets/kitchen/kitchen-pictures-phone.glb?url&no-inline'
 import roomUrl from '../assets/kitchen/kitchen-room.glb?url'
 import '../model-decoder.ts'
 import thingsUrl from '../assets/kitchen/kitchen-things.glb?url'
@@ -26,6 +29,7 @@ import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { garageCourse } from '../garage/garage-physics.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { changeShader } from '../garage/room-light.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import { roomLines, shadeLift } from '../games/room-look.ts'
@@ -61,7 +65,9 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   watchRenderer(app)
   app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
-  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Kitchen', roomUrl), loadModel(app, 'Kitchen things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  // Phones have smaller pictures (On a phone, in art/kitchen/README.md).
+  const phone = smallPictures(garageQuality()), pictureFile = loadModel(app, 'Kitchen pictures', phone ? phonePicturesUrl : picturesUrl)
+  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Kitchen', roomUrl, pictureFile), loadModel(app, 'Kitchen things', thingsUrl), plainPicture(lightUrl), plainPicture(phone ? phoneShadeUrl : shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -75,7 +81,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
     const node = new Entity(name, app)
     node.addComponent('light', { type: 'directional', color: new Color(1, .924, .811), intensity: 1.75, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
-      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
+      shadowResolution: phone ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
     node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(node)
     return node.light!
@@ -170,7 +176,7 @@ export async function kitchenRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         material.lightMap = lightmap
         material.lightMapUv = 1
         material.vertexColorGamma = true
-        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = phone ? 4 : 8
         changeShader(device, material, roomLines)
         material.setParameter('gamesShade', shadows)
         material.update()

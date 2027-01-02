@@ -22,7 +22,7 @@ export const bedroomRace = (seed = 1 + Math.floor(Math.random() * 1e9)) => track
       left = busy ? lingers : Math.max(0, left - fixedStep)
       if (left) hazards.step(cars)
     },
-    driver: session => bedroomRescue(session),
+    driver(session) { hazards.follow(session); return bedroomRescue(session) },
     clear(car) {
       const spot = course.locate(car.x, car.y, car.z)
       return spot.score < bedroom.edges[Math.floor(spot.sample)] - 12 && hazardFree(bedroom.hazards, car)

@@ -4,6 +4,7 @@ import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILT
 import type { AppBase, CameraComponent } from 'playcanvas'
 import { markBeat } from './rules.ts'
 import type { Mark, Thing, ThingKind } from './rules.ts'
+import { finishInGarden } from './finish-view.ts'
 import { lostNine } from './lost-nine.ts'
 import { roadView, timbers } from './road-view.ts'
 import { realMower } from './real-mower.ts'
@@ -210,8 +211,8 @@ export function thingView(app: AppBase, metres: number, room = '') {
     used.set(kind, i + 1)
     return pool[i] ??= build(kind)
   }
-  let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked: Promise<void> | undefined, mowing = false, nine: Awaited<ReturnType<typeof lostNine>> | undefined, called: Promise<void> | undefined, found = false
-  const fetchMower = () => asked ??= realMower(app, metres).then(made => { mower = made }), fetchNine = () => called ??= lostNine(app, metres).then(made => { nine = made })
+  let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked: Promise<void> | undefined, mowing = false, nine: Awaited<ReturnType<typeof lostNine>> | undefined, called: Promise<void> | undefined, found = false, lawn: Entity | undefined
+  const fetchMower = () => asked ??= realMower(app, metres).then(made => { mower = made }), fetchNine = () => called ??= lostNine(app, metres).then(made => { nine = made; lawn ??= finishInGarden(app, metres) })
   const deg = 180 / Math.PI
   const drawRoad = roadView(app, metres)
   // Water an event has spilt, drawn as the Bathroom draws its own puddles: made once for each place, and shown while it is there.
@@ -271,6 +272,8 @@ export function thingView(app: AppBase, metres: number, room = '') {
     }
     for (const [kind, pool] of pools) for (let i = used.get(kind) ?? 0; i < pool.length; i++) pool[i].enabled = false
     if (!found) nine?.place()
+    // The end of the lawn that the finale comes off lies over the Garden's gravel for as long as that is on.
+    if (lawn) lawn.enabled = found
     if (mower && !mowing) mower.place(0, 0, -5000, 0)
   }, { /** The finale's mower, and Nine: here before it starts. */ fetchFinale: () => Promise.all([fetchMower(), fetchNine()]).catch(error => { asked = called = undefined; throw error }) })
 }

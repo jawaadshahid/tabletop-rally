@@ -16,6 +16,7 @@ import type { SharedView } from '../track-camera.ts'
 import { driftEffects } from '../drift-effects.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { drawEverything } from '../garage/warm-up.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
 import { cameraPitch } from '../isometric.ts'
 import { beach } from './beach-course.ts'
@@ -53,7 +54,7 @@ export async function beachRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   app.scene.exposure = Number(new URLSearchParams(location.search).get('exposure')) || .62
   const sun = new Entity('Sun', app)
   sun.addComponent('light', { type: 'directional', color: sunColour, intensity: sunPower, mask: MASK_AFFECT_DYNAMIC, castShadows: true, shadowType: SHADOW_PCF3_32F,
-    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .05, normalOffsetBias: .01 })
+    shadowResolution: smallPictures(garageQuality()) ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .05, normalOffsetBias: .01 })
   sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
   app.root.addChild(sun)
 

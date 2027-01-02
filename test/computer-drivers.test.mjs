@@ -17,6 +17,7 @@ import { supermarketRace } from '../server/supermarket-race.ts'
 import { officeRace } from '../server/office-race.ts'
 import { track as shed } from '../src/garage/garage-course.ts'
 import { garageCar, garageWorld } from '../src/garage/garage-physics.ts'
+import { beltSpeed, vacuumAt, vacuumCycle } from '../src/garage/gym.ts'
 import { aiNames, pickAiNames } from '../server/ai-names.ts'
 import { addComputerDrivers, attachRooms, computerPaces, handleRoomAction, startRace, stepRoom } from '../server/rooms.ts'
 import { decodeSnapshot, idleControls, raceLaps } from '../src/room-protocol.ts'
@@ -298,18 +299,18 @@ test('computer drivers get different names, and none that a person in the room g
   assert.equal(all.size, aiNames.length, 'every name turns up')
 })
 
-/** A car driven by the computer for half a minute from inside the bump of the mower's folded handle, where a car that lands just short of
+/** A car driven by the computer brain for half a minute from inside the bump of the mower's folded handle, where a car that lands just short of
  *  clearing it can end up. `from` is where it set out from, for Recover to go back to. */
-function onTheHandle(computer) {
+function onTheHandle(computer, racing = true) {
   const race = garageRace(), driver = race.join(1), mind = aiDriver(race.course, 2, .87), { trigger } = shed.spinner, before = []
   const from = race.course.locate(-1000, trigger.y, 0).sample, pose = race.course.pose(from)
   Object.assign(driver.car, garageCar(garageWorld(shed), pose.x, pose.y, pose.heading, 0))
-  for (let step = 0; step < 30; step++) race.step([{ slot: 1, controls: { ...idleControls, gas: true }, computer }], true, true)
+  for (let step = 0; step < 30; step++) race.step([{ slot: 1, controls: { ...idleControls, gas: true }, computer }], true, racing)
   Object.assign(driver.car, garageCar(garageWorld(shed), 542, trigger.y, 0, 0), { z: 0 })
   let spins = 0, turning = false, putBack
   for (let step = 0; step < 30 * second; step++) {
     const { recovery, sample } = driver
-    race.step([{ slot: 1, controls: mind.drive(driver), computer }], true, true)
+    race.step([{ slot: 1, controls: mind.drive(driver), computer }], true, racing)
     const { x, y, z } = driver.car, turns = !!race.garageState().bladeSpeed
     if (turns && !turning) spins++
     turning = turns
@@ -318,12 +319,16 @@ function onTheHandle(computer) {
   return { spins, putBack, car: driver.car }
 }
 
-test('Garage Shed: a computer driver jammed on the mower’s handle is put back on the road before it, and no longer keeps the blade turning', () => {
-  // A person's car is left alone there, as ever: this is also what became of a computer driver's.
-  const person = onTheHandle(false)
-  assert.equal(person.putBack, undefined)
-  assert.ok(Math.hypot(person.car.x - 542, person.car.y - shed.spinner.trigger.y) < 60, 'still on the handle')
-  assert.ok(person.spins > 10, person.spins + ' turns of the blade in half a minute')
+test('Garage Shed: a car jammed on the mower’s handle is put back on the road before it, and no longer keeps the blade turning', () => {
+  // Where there is a Recover button, a person's car is left to it: this is what became of every car once.
+  const practice = onTheHandle(false, false)
+  assert.equal(practice.putBack, undefined)
+  assert.ok(Math.hypot(practice.car.x - 542, practice.car.y - shed.spinner.trigger.y) < 60, 'still on the handle')
+  assert.ok(practice.spins > 10, practice.spins + ' turns of the blade in half a minute')
+  // In a race it is put back, once it has been 2.6 s on the gas: what it backs up for does not count.
+  const person = onTheHandle(false).putBack
+  assert.ok(person.after > 2.6 && person.after < 6, `put back after ${person.after} s`)
+  assert.ok(person.to < person.from, `no further round the road: ${person.to} from ${person.from}`)
   const { putBack, spins } = onTheHandle(true)
   assert.ok(putBack.after < 3, `put back after ${putBack.after} s`)
   assert.ok(putBack.to < putBack.from, `no further round the road: ${putBack.to} from ${putBack.from}`)
@@ -331,10 +336,31 @@ test('Garage Shed: a computer driver jammed on the mower’s handle is put back 
   assert.ok(spins <= 4, spins + ' turns in all, with one more go at the jump')
 })
 
+test('Garage Shed: a car that backed into where it is jammed is not put back further on, where it was last on the road', () => {
+  const race = garageRace(), driver = race.join(0), world = garageWorld(shed), { course } = race, far = course.locate(-1000, shed.spinner.trigger.y, 0).sample
+  const at = course.pose(far), behind = course.pose(far - 12), wide = course.halfWidth * .95
+  Object.assign(driver.car, garageCar(world, at.x, at.y, at.heading, at.z))
+  for (let step = 0; step < 30; step++) race.step([{ slot: 0, controls: { ...idleControls, gas: true } }], true, true)
+  // At the edge of the road, where no place to go back to is noted, and held there as if it was jammed.
+  const jam = { x: behind.x - Math.sin(behind.heading) * wide, y: behind.y + Math.cos(behind.heading) * wide, heading: behind.heading, vx: 0, vy: 0 }
+  let from
+  for (let step = 0; step < 5 * second && !driver.recovery; step++) {
+    Object.assign(driver.car, jam)
+    from = driver.sample
+    race.step([{ slot: 0, controls: { ...idleControls, gas: true } }], true, true)
+  }
+  assert.ok(driver.recovery, 'it was put back')
+  const { x, y, z } = driver.car, to = course.locate(x, y, z).sample
+  assert.ok(from < far - 5 && to <= from + 1, `put at ${to} from ${from}, and it had been at ${far}`)
+})
+
 /** An automated race for the Garage Shed's three computer drivers, and a person's car that keeps to the grid. `helped` is as a room races them. */
 function garageRound(seed, helped, seconds) {
   const race = garageRace(), slots = [1, 2, 3], all = [0, ...slots]
-  for (const slot of all) race.join(slot)
+  for (const slot of all) {
+    const { unstick } = race.join(slot)
+    if (!helped) unstick.step = () => false
+  }
   const minds = new Map(slots.map(slot => [slot, aiDriver(race.course, seed + slot, computerPaces[3][slot - 1])])), places = []
   const spots = new Map()
   let longest = 0
@@ -362,18 +388,85 @@ test('automated races in the Garage Shed: a computer driver that used to be jamm
   assert.equal(plain.places.findIndex((value, i) => value !== same.places[i]), -1)
 })
 
-test('in a Garage Shed room only the computer driver is put back: a person’s jammed car is theirs', () => {
-  const made = room('garage', 'laps', 1)
+/** A person's car in a Garage Shed room's race, with a computer driver's: both are set down on the mower's handle. */
+function jammedInARoom(mode = 'laps') {
+  const made = room('garage', mode, 1)
   handleRoomAction(made, 0, 0, { action: 'start', revision: made.setup.revision })
   let tick = 0
-  while (made.phase !== 'racing') stepRoom(made, ++tick)
-  const person = made.desk.driver(0), computer = made.desk.driver(1), { trigger } = shed.spinner
-  for (const [driver, side] of [[person, -32], [computer, 32]]) Object.assign(driver.car, garageCar(garageWorld(shed), 542, trigger.y + side, 0, 0), { z: 0 })
-  for (const end = tick + 5 * second; tick < end;) {
-    Object.assign(made.players.get(0), { controls: { ...idleControls, gas: true }, inputExpires: tick + 2 })
-    stepRoom(made, ++tick)
+  const drive = (seconds, controls) => {
+    for (const end = tick + seconds * second; tick < end;) {
+      Object.assign(made.players.get(0), { controls: { ...idleControls, ...controls(tick) }, inputExpires: tick + 2 })
+      stepRoom(made, ++tick)
+    }
   }
-  assert.equal(computer.recovery, 1)
+  const person = made.desk.driver(0), computer = made.desk.driver(1), { trigger } = shed.spinner
+  const jam = () => { for (const [driver, side] of [[person, -32], [computer, 32]]) Object.assign(driver.car, garageCar(garageWorld(shed), 542, trigger.y + side, 0, 0), { z: 0 }) }
+  return { made, person, computer, drive, jam, start() { while (made.phase !== 'racing') drive(1 / second, () => ({ gas: true })) } }
+}
+
+test('in a Garage Shed race a person’s jammed car is put back like a computer driver’s, and not before the start', () => {
+  const { made, person, computer, drive, jam, start } = jammedInARoom()
+  // On the gas all through the countdown, nobody has been anywhere yet.
+  assert.equal(made.phase, 'countdown')
+  start()
   assert.equal(person.recovery, 0)
-  assert.ok(Math.abs(person.car.x - 542) < 60, 'still on the handle')
+  jam()
+  drive(2.5, () => ({ gas: true }))
+  assert.equal(person.recovery, 0, 'not at once')
+  drive(2.5, () => ({ gas: true }))
+  assert.equal(computer.recovery, 1)
+  assert.equal(person.recovery, 1)
+  const apart = Math.hypot(person.car.x - computer.car.x, person.car.y - computer.car.y)
+  assert.ok(apart > 40, `not on top of one another: ${apart}`)
+  assert.ok(person.sample < 90 && person.gate <= 1 && person.laps === 0, 'it has gained nothing')
+})
+
+test('in a Garage Shed race nobody is put back who stands still, brakes, backs up, or is out', () => {
+  const ways = {
+    parked: () => ({}), 'on the brake': () => ({ brake: true }), 'on both pedals': () => ({ gas: true, brake: true }),
+    'a touch of the brake now and then': tick => ({ brake: tick % 120 < 40 }),
+    // Less than 2.6 s of trying, and then a pause: again and again.
+    'having a go and thinking about it': tick => ({ gas: tick % 360 < 240 }),
+  }
+  for (const [name, controls] of Object.entries(ways)) {
+    const { person, drive, jam, start } = jammedInARoom()
+    start()
+    jam()
+    drive(20, controls)
+    assert.equal(person.recovery, 0, name)
+  }
+  // Out of the round in Elimination its car is not in the race any more, whatever its driver does.
+  const { made, person, drive, jam, start } = jammedInARoom('elimination')
+  start()
+  jam()
+  made.outOfRound = [0]
+  const { x, y } = person.car
+  drive(1, () => ({ gas: true }))
+  if (made.phase === 'racing') drive(5, () => ({ gas: true }))
+  assert.equal(person.recovery, 0)
+  assert.deepEqual([person.car.x, person.car.y], [x, y])
+})
+
+test('a person who keeps their place on the treadmill, or is in the pull of the shop vacuum, is not put back', () => {
+  const world = garageWorld(shed), { treadmill: belt, vacuum } = shed.gym, cos = Math.cos(belt.heading), sin = Math.sin(belt.heading), middle = belt.length / 2
+  const race = garageRace(), driver = race.join(0), { car } = driver, along = () => (car.x - belt.x) * cos + (car.y - belt.y) * sin
+  Object.assign(car, garageCar(world, belt.x + middle * cos, belt.y + middle * sin, belt.heading, belt.z * .5 + 3), { vx: beltSpeed * cos, vy: beltSpeed * sin })
+  for (let step = 0; step < 12 * second; step++) {
+    race.step([{ slot: 0, controls: { ...idleControls, gas: along() < middle } }], true, true)
+    assert.equal(driver.surface, 'treadmill')
+    assert.ok(Math.abs(along() - middle) < 34, 'it keeps its place')
+  }
+  assert.equal(driver.recovery, 0)
+  // Nose to the vacuum with a foot down: only once it has let go.
+  const pulled = garageRace(), held = pulled.join(0), [x, y] = vacuum.mouth
+  Object.assign(held.car, garageCar(world, x, y, 0, 0))
+  let pulls = 0
+  for (let step = 0; step < vacuumCycle * 2 * second; step++) {
+    const { recovery } = held, near = Math.hypot(held.car.x - x, held.car.y - y) < vacuum.reach && held.car.phase !== 'crashed'
+    pulled.step([{ slot: 0, controls: { ...idleControls, gas: true } }], true, true)
+    if (!near || !vacuumAt(pulled.garageState().gym).pull) continue
+    pulls++
+    assert.equal(held.recovery, recovery)
+  }
+  assert.ok(pulls > second, pulls + ' steps in its pull')
 })

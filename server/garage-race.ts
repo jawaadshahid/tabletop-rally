@@ -4,7 +4,9 @@ import { track as shed } from '../src/garage/garage-course.ts'
 import { leapGain, garageScene, garageSession, stepBlade, stepGym, stepWasher, stepLooseProps, garageCar, carBody, boxOverlap } from '../src/garage/garage-physics.ts'
 import type { GarageCar, GarageTrack } from '../src/garage/garage-physics.ts'
 import { inHarmsWay, vacuumAt } from '../src/garage/gym.ts'
+import { fixedStep } from '../src/driving.ts'
 import type { Controls } from '../src/driving.ts'
+import { idleControls } from '../src/room-protocol.ts'
 import type { DeskPropChange, GarageMotion } from '../src/room-protocol.ts'
 import { resolveCarContact } from './car-contact.ts'
 import { restartCar, type GridSite } from './laps.ts'
@@ -14,6 +16,7 @@ import { leapLength, powerUps } from '../src/power-ups.ts'
 
 type Scene = ReturnType<typeof garageScene>
 type Session = ReturnType<typeof garageSession>
+const pause = .75             // s off the pedals, after which a person's car is standing there, not trying to get away
 /** What a track adds to the Garage Shed's race: things of its own that move, and rules for each driver. */
 export type Extras = (scene: Scene) => {
   /** After every car has moved. The things stand still unless `busy`. */
@@ -41,9 +44,16 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
     const { state } = session
     state.nextGate = site.nextGate
     const own = extras?.driver(session), route = routeRecovery(session, widthAt)
-    // The other rooms' rules for each driver put a jammed car back. The Garage Shed has none: a person works the car loose, and a
-    // computer driver gets this.
-    const unstick = extras ? undefined : officeUnstick(session)
+    // The other rooms' rules for each driver put a jammed car back. The Garage Shed has none, so its cars get this.
+    const unstick = extras ? undefined : officeUnstick({ ...session, recover: putBack })
+    /** Back on the road where the car last was on it, or where it has got to, if it has backed away from there since: never further on,
+     *  give or take one point of the road, a little over half a car. */
+    function putBack() {
+      const { n } = course, was = state.sample
+      session.recover()
+      const on = ((state.sample - was) % n + n) % n
+      if (on > 1 && on < n / 2) session.recoverNear(was)
+    }
     const driver = {
       slot, car: state.car, tick: session.tick, recover: session.recover,
       get laps() { return state.laps },
@@ -56,6 +66,8 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       get recovery() { return state.recoveries },
       get missed() { return session.frame().missed },
       own, route, unstick,
+      /** s since a person had a pedal down. */
+      still: 0,
     }
     drivers.set(slot, driver)
     return driver
@@ -122,7 +134,8 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       }
       return start
     },
-    /** `computer` says that nobody is at the wheel: in the Garage Shed such a car is put back on the road when it is jammed. */
+    /** `computer` says that nobody is at the wheel. A car that is jammed in the Garage Shed is put back on the road, a person's only in a race:
+     *  anywhere else there is a Recover button. */
     step(inputs: Array<{ slot: number; controls: Controls; computer?: boolean }>, recoverFalls = true, racing = false) {
       const finishers: Array<{ slot: number; fraction: number }> = []
       world.hits.length = 0
@@ -156,7 +169,16 @@ export function trackRace(track: GarageTrack, more?: Extras, widthAt = (_sample:
       } else {
         for (const { slot, controls, computer } of inputs) {
           const driver = drivers.get(slot)!
-          if (computer && !held(driver)) driver.unstick!.step(controls)
+          const unstick = driver.unstick!, { gas, brake, boost } = controls
+          if (computer) {
+            if (!held(driver)) unstick.step(controls)
+          } else if (racing) {
+            // A person who brakes, backs up, stands on both pedals or lets go of them means to: only gas and boost count as trying, and a
+            // pause begins the count again.
+            driver.still = gas || brake || boost ? 0 : driver.still + fixedStep
+            if (driver.still > pause) unstick.rest()
+            else if (!held(driver)) unstick.step(brake ? idleControls : controls)
+          }
         }
       }
       // What the moving things did, to whichever car it was.

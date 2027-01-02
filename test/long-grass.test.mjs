@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { bold, pilot, steady } from '../src/campaign/long-grass-pilot.ts'
+import { along, apart, bend, bendFrom, drivesOut, finish, inGarden, nineAt, onLawn, rollsOut, towFrom } from '../src/campaign/finish-place.ts'
+import { campaignEvent } from '../src/campaign/events.ts'
+import { garageCourse } from '../src/garage/garage-physics.ts'
+import { garden } from '../src/garden/garden-course.ts'
 import { lawn, lawnNeeded, layOut, longGrass, place, runLength, running, stripes, turnLength, turnRadius, where } from '../src/campaign/long-grass.ts'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -345,4 +349,42 @@ test('the long grass is a test page that is built and served, and that no menu l
   assert.match(read('../long-grass.html'), /src\/campaign\/long-grass-page\.ts/)
   // The first chase still draws the same mower, now from the shared module.
   assert.match(read('../src/campaign/mower-chase-page.ts'), /from '\.\/rough-mower\.ts'/)
+})
+
+test('the finale’s two parts meet: the lawn’s far end is the bend of the Garden’s road where the towing starts', () => {
+  // The bend is a copy of the Garden's road, so that the first page need not work all of that out.
+  const course = garageCourse(garden.track)
+  assert.ok(Math.abs(course.length / course.n - apart) < .01)
+  for (const [i, [x, y, heading]] of bend.entries()) {
+    const at = course.pose(bendFrom + 3 * i)
+    assert.ok(Math.hypot(at.x - x, at.y - y) < 4, `${i}: (${x}, ${y}) against (${at.x}, ${at.y})`)
+    assert.ok(Math.abs(Math.atan2(Math.sin(at.heading - heading), Math.cos(at.heading - heading))) < .06, 'its way at ' + i)
+  }
+  // On the lawn it is the same bend turned half round, going on from the last stripe.
+  const end = place(runLength), start = onLawn(inGarden(0))
+  assert.ok(Math.hypot(end.x - start.x, end.y - start.y) < .5 && Math.cos(end.heading - start.heading) > .9999)
+  for (let d = 0; d < 800; d += 50) {
+    const a = onLawn(inGarden(d)), b = onLawn(inGarden(d + 50)), c = inGarden(d), e = inGarden(d + 50)
+    assert.ok(Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - e.x, c.y - e.y)) < 1e-6)
+  }
+
+  // Where the car pulls up is where the next page puts it down, with Nine behind it and the mower behind him.
+  const game = campaignEvent('garden', 'boss', { seed: 1 }), { car } = game.me, stops = inGarden(finish.car, drivesOut(finish.out, 0).side)
+  assert.ok(Math.hypot(car.x - stops.x, car.y - stops.y) < 5, `(${car.x}, ${car.y}) against (${stops.x}, ${stops.y})`)
+  assert.ok(Math.cos(car.heading - stops.heading) > .998)
+  game.step({ left: false, right: false, gas: false, brake: false })
+  const nine = game.rule.things().find(({ kind }) => kind === 'nine'), left = nineAt()
+  assert.ok(nine && Math.hypot(nine.x - left.x, nine.y - left.y) < 15, 'Nine is there from the first picture')
+  for (const gap of [45, 150, 430, 760]) assert.ok(Math.abs(finish.car - rollsOut(finish.leaves, gap) - finish.mower) < 1, 'the mower, from ' + gap + ' behind')
+  assert.equal(towFrom, bendFrom + finish.car / apart)
+
+  // Both only ever go forwards, and neither jumps.
+  for (const side of [-90, 0, 90]) for (const [name, at] of [['car', s => drivesOut(s, side).d], ['mower', s => rollsOut(s, 200)]]) for (let s = 0, was = at(0); s < finish.leaves; s += 1 / 60) {
+    const now = at(s)
+    assert.ok(now >= was - 1e-6 && now - was < 14, `${name} at ${s.toFixed(2)} s`)
+    was = now
+  }
+  assert.ok(Math.abs(drivesOut(0, 60).side - 60) < 1e-6 && Math.abs(drivesOut(0, 60).d) < 1e-6)
+  const before = along(runLength - 1, 40), after = along(runLength + 1, 40)
+  assert.ok(Math.hypot(before.x - after.x, before.y - after.y) < 3, 'no step where the stripe ends')
 })

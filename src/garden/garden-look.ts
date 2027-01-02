@@ -9,12 +9,17 @@ import type { Application, RenderComponent } from 'playcanvas'
 import grassData from '../assets/garden/garden-grass.json' with { type: 'json' }
 import lightUrl from '../assets/garden/garden-lightmap.webp?url&no-inline'
 import plantsUrl from '../assets/garden/garden-plants.glb?url'
+import phonePlantsUrl from '../assets/garden/garden-plants-phone.glb?url'
+import picturesUrl from '../assets/garden/garden-pictures.glb?url&no-inline'
+import phonePicturesUrl from '../assets/garden/garden-pictures-phone.glb?url&no-inline'
 import roomUrl from '../assets/garden/garden-room.glb?url'
 import '../model-decoder.ts'
 import shadeUrl from '../assets/garden/garden-shade.webp?url&no-inline'
+import phoneShadeUrl from '../assets/garden/garden-shade-phone.webp?url&no-inline'
 import { download } from '../download.ts'
 import { loadModel } from '../load-model.ts'
 import { deskCameraDistance } from '../track-camera.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { changeShader } from '../garage/room-light.ts'
 import { roomLines } from '../games/room-look.ts'
 import { garden } from './garden-course.ts'
@@ -57,7 +62,9 @@ const bladesThroughPaint = [
  *  and the place of the camera. */
 export async function gardenLook(app: Application, sun: Entity, seeThrough: (solid: StandardMaterial) => StandardMaterial) {
   const device = app.graphicsDevice
-  const [room, plants, lightPicture, shadePicture] = await Promise.all([loadModel(app, 'Garden', roomUrl), loadModel(app, 'Plants', plantsUrl), plainPicture(lightUrl), plainPicture(shadeUrl)])
+  // Phones have smaller pictures and plants (On a phone, in art/garden/README.md).
+  const phone = smallPictures(garageQuality()), pictureFile = loadModel(app, 'Garden pictures', phone ? phonePicturesUrl : picturesUrl)
+  const [room, plants, lightPicture, shadePicture] = await Promise.all([loadModel(app, 'Garden', roomUrl, pictureFile), loadModel(app, 'Plants', phone ? phonePlantsUrl : plantsUrl), plainPicture(lightUrl), plainPicture(phone ? phoneShadeUrl : shadeUrl)])
   const pictureOf = (name: string, picture: ImageBitmap, format: number) => {
     const texture = new Texture(device, { name, width: picture.width, height: picture.height, format, mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR,
       addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
@@ -72,7 +79,7 @@ export async function gardenLook(app: Application, sun: Entity, seeThrough: (sol
   sun.light!.layers = [...sun.light!.layers, shade.id]
   const sunHere = new Entity('Sun on the garden', app)
   sunHere.addComponent('light', { type: 'directional', color: sunColour, intensity: sunPower, mask: MASK_AFFECT_LIGHTMAPPED, castShadows: true, shadowType: SHADOW_PCF3_32F,
-    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: 0, normalOffsetBias: 0 })
+    shadowResolution: phone ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: 0, normalOffsetBias: 0 })
   sunHere.setRotation(sun.getRotation())
   sunHere.light!.shadowBounds = inView
   app.root.addChild(sunHere)
@@ -106,7 +113,7 @@ export async function gardenLook(app: Application, sun: Entity, seeThrough: (sol
         material.lightMapUv = 1
         material.vertexColorGamma = true
         material.useSkybox = false
-        for (const map of [material.diffuseMap, material.normalMap]) if (map) map.anisotropy = 8
+        for (const map of [material.diffuseMap, material.normalMap]) if (map) map.anisotropy = phone ? 4 : 8
         changeShader(device, material, roomLines)
         if (material.name === 'water') pond = gardenPond(device, material, instance.aabb)
         if (material.name === 'paint') changeShader(device, material, bladesThroughPaint)

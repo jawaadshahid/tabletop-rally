@@ -1,4 +1,4 @@
-// The photo of last summer's final that Ace has torn up: a frame of the flashback itself (last-straight.ts), of Nine shoving a small car clear
+// The photo of last summer's final that Ace has torn up: a frame of a longer cut of the flashback (last-straight.ts), of Nine shoving a small car clear
 // of the mower. It is in nine pieces. Eight are scattered round the Study, and nobody has the ninth, the corner that shows whom Nine saved.
 // The same shapes are drawn over the road (pickup-view.ts), beside the map, on the results and in the comic.
 export type Tear = readonly [number, number]

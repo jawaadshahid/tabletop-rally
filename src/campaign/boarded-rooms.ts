@@ -92,8 +92,10 @@ export const roaming = (room: CourseId, edges: readonly number[] | undefined, ow
   (session: Session) => onBoards(session, { edges, roams: true, own: own(session), aside: (car: GarageCar) => onCut(room, car), ...more })
 
 const dice = (seed: number) => { let r = seed; return () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296 }
-export const boardedGarden = (seed: number, { track, edges }: Laid, help: Help) => trackRace(track, ({ world, course }) => {
+/** `since` is how many seconds of the garden's clock have gone by as it starts. */
+export const boardedGarden = (seed: number, { track, edges }: Laid, help: Help, since = 0) => trackRace(track, ({ world, course }) => {
   const hazards = gardenHazards(garden.hazards, world, course, garden.edges, dice(seed >>> 0))
+  hazards.clock.time = since
   return { step: cars => hazards.step(cars), driver(session) { hazards.settle(); return help(session) }, moving: true,
     // Where a car may start, as on the server: the finale begins part of the way round.
     clear(car) { const spot = course.locate(car.x, car.y, car.z); return spot.score < garden.edges[Math.floor(spot.sample)] - 12 && hazardFree(garden.hazards, course, car) }, state: () => ({ garden: packGarden(hazards.clock) }) }
