@@ -20,9 +20,12 @@ import { snakeView } from './snake-view.ts'
 import envUrl from '../assets/bedroom/bedroom-env.webp?url&no-inline'
 import lightUrl from '../assets/bedroom/bedroom-lightmap.webp?url&no-inline'
 import roadLight from '../assets/bedroom/bedroom-light.json' with { type: 'json' }
+import picturesUrl from '../assets/bedroom/bedroom-pictures.glb?url&no-inline'
+import phonePicturesUrl from '../assets/bedroom/bedroom-pictures-phone.glb?url&no-inline'
 import roomUrl from '../assets/bedroom/bedroom-room.glb?url'
 import '../model-decoder.ts'
 import shadeUrl from '../assets/bedroom/bedroom-shade.webp?url&no-inline'
+import phoneShadeUrl from '../assets/bedroom/bedroom-shade-phone.webp?url&no-inline'
 import duvetUrl from '../assets/bedroom/bedroom-duvet.bin?url'
 import sleeperUrl from '../assets/bedroom/bedroom-sleeper.bin?url&no-inline'
 import hairUrl from '../assets/bedroom/bedroom-hair.webp?url&no-inline'
@@ -37,6 +40,7 @@ import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
 import { garageCourse } from '../garage/garage-physics.ts'
 import type { GarageCar, garageWorld, LooseProp } from '../garage/garage-physics.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { cameraPitch } from '../isometric.ts'
 import { bedroom, shownAs } from './bedroom-course.ts'
@@ -139,7 +143,9 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   watchRenderer(app)
   app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world, route = garageCourse(track)
-  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Bedroom', roomUrl), loadModel(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  // Phones have smaller pictures (On a phone, in art/bedroom/README.md).
+  const onPhone = smallPictures(garageQuality()), pictureFile = loadModel(app, 'Bedroom pictures', onPhone ? phonePicturesUrl : picturesUrl)
+  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Bedroom', roomUrl, pictureFile), loadModel(app, 'Things', thingsUrl), plainPicture(lightUrl), plainPicture(onPhone ? phoneShadeUrl : shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -153,7 +159,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
   const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
     const node = new Entity(name, app)
     node.addComponent('light', { type: 'directional', color: new Color(1, .936, .843), intensity: 1.75, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
-      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
+      shadowResolution: onPhone ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
     node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(node)
     return node.light!
@@ -269,7 +275,7 @@ export async function bedroomRenderer(canvas: HTMLCanvasElement, chosen: GarageC
         material.lightMap = lightmap
         material.lightMapUv = 1
         material.vertexColorGamma = true
-        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = onPhone ? 4 : 8
         changeShader(device, material, roomLines)
         material.setParameter('bedroomShade', shadows)
         material.update()

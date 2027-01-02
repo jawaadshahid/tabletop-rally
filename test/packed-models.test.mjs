@@ -94,6 +94,7 @@ const lighter = {
   living: [livingWidths, ['lightmap', 'shade']],
   garden: [gardenWidths, ['shade']],
   beach: [closeWidths, ['shade']],
+  bedroom: [closeWidths, ['shade']],
 }
 for (const [id, [widths, lights]] of Object.entries(lighter)) test(`the pictures of ${id} are in a file of their own, and a phone has every one of them as small as it needs`, async () => {
   await MeshoptDecoder.ready
@@ -133,6 +134,7 @@ for (const [id, [widths, lights]] of Object.entries(lighter)) test(`the pictures
 const inOrder = {
   garden: ['room', 'plants', 'things'],
   beach: ['room', 'plants', 'things'],
+  bedroom: ['room', 'things'],
 }
 test('the lighter rooms have their triangles in the order that packs best, and phones have plants made from the ones in use', () => {
   const from = name => readFileSync(new URL(name + '.glb', assets))
