@@ -58,10 +58,18 @@ production build.
   (`textures/Fredoka-SemiBold.ttf`, with its licence; overlapping strokes joined, or the letters tear), so that it is the same on every computer.
 - Rugs and drawings are flat and drive like the floor. Their patterns lie side by side, not on top of each other, or they would flicker.
 - `weld` keeps corners that are the same only once. The whole track must stay no bigger than Home Office's; a test checks.
+- After the art script, run the two scripts under [On a phone](#on-a-phone).
 - It takes its tools from Home Office without changing them: `making.py` and `build_office_art.py`.
 - `make_textures.py` paints the sheet, the quilted mat, the knitting and the felt. The print on the sheet is pale on purpose: the shapes
   that hang from the mobile must stand out from it.
 - `SUN_COLOUR` must match the sun in `src/nursery/nursery-render.ts`. The bubbles, the monitor's lights and the lullaby's button are drawn there.
+
+## On a phone
+
+After an art script, run `node scripts/compress-models.mjs` and `python3 art/phone_pictures.py nursery`. The second makes the smaller pictures and shadows
+that phones get, as in the [Garden](../garden/README.md#on-a-phone); `npm test` says if either was missed. The crayon drawings and book covers, `prints`, are
+the same on a phone as anywhere (`nurseryOnPhones` in `scripts/garage-models.mjs`): smaller, the thin gold frame round a cover turned white. The baby is as it was, on every screen: `nursery-baby.bin` is left
+out of this.
 
 ## Hazards
 

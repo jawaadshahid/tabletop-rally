@@ -1,8 +1,9 @@
 // What the Nursery looks like belongs to the layout it was built from.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { roomWeight } from './room-weight.mjs'
 import { nursery } from '../src/nursery/nursery-course.ts'
 
 const folder = new URL('../src/assets/nursery/', import.meta.url)
@@ -32,6 +33,6 @@ test('everything the game looks for by name has been modelled', () => {
 })
 
 test('the Nursery is no bigger to download than the home office', () => {
-  const size = name => { const at = new URL('../src/assets/' + name + '/', import.meta.url); return readdirSync(at).reduce((sum, file) => sum + statSync(new URL(file, at)).size, 0) }
-  assert.ok(size('nursery') <= size('office'), (size('nursery') / 1e6).toFixed(1) + ' MB')
+  const office = roomWeight('office')
+  for (const [who, weight] of Object.entries(roomWeight('nursery'))) assert.ok(weight <= office[who], `${weight.toFixed(1)} MB on ${who}`)
 })

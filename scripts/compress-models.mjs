@@ -14,13 +14,13 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import { assert, bytesIn, pad, parts, read, write } from './glb.mjs'
-import { bathroomWidths, closeWidths, gardenWidths, livingWidths, markOf, ordered, phonePlants, sections, sharePictures, takePictures } from './garage-models.mjs'
+import { bathroomWidths, closeWidths, gardenWidths, livingWidths, markOf, nurseryWidths, ordered, phonePlants, sections, sharePictures, takePictures } from './garage-models.mjs'
 
 const rooms = ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants', 'garden/garden-things',
-  'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room', 'living/living-things', 'supermarket/supermarket-room', 'supermarket/supermarket-things', 'beach/beach-room', 'beach/beach-plants', 'beach/beach-things', 'kitchen/kitchen-things', 'bathroom/bathroom-things', 'games/games-things'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
+  'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room', 'living/living-things', 'supermarket/supermarket-room', 'supermarket/supermarket-things', 'beach/beach-room', 'beach/beach-plants', 'beach/beach-things', 'kitchen/kitchen-things', 'bathroom/bathroom-things', 'games/games-things', 'nursery/nursery-things'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
 /** Rooms whose models are also put in the order that packs best. */
-const lighter = new Set(['garden', 'beach', 'bedroom', 'kitchen', 'bathroom', 'games', 'office'])
-const widthsOf = { living: livingWidths, garden: gardenWidths, bathroom: bathroomWidths }
+const lighter = new Set(['garden', 'beach', 'bedroom', 'kitchen', 'bathroom', 'games', 'office', 'nursery'])
+const widthsOf = { living: livingWidths, garden: gardenWidths, bathroom: bathroomWidths, nursery: nurseryWidths }
 const extension = 'EXT_meshopt_compression'
 const megabytes = bytes => (bytes / 1e6).toFixed(1) + ' MB'
 const pack = (source, { count, stride, mode }) => Buffer.from(MeshoptEncoder.encodeGltfBuffer(source, count, stride, mode))

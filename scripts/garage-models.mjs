@@ -279,6 +279,11 @@ export const gardenWidths = (widths, files) => ({ ...closeWidths(widths, files),
 const bathroomOnPhones = { terrazzo: 1024 }
 export const bathroomWidths = (widths, files) => ({ ...closeWidths(widths, files), ...bathroomOnPhones })
 
+/** The Nursery's crayon drawings and book covers keep all of their picture, 1024 dots. At the 768 that the rule gives, the thin gold frame round a
+ *  cover turned white on a phone. */
+const nurseryOnPhones = { prints: 1024 }
+export const nurseryWidths = (widths, files) => ({ ...closeWidths(widths, files), ...nurseryOnPhones })
+
 /** The part of a picture that a model uses, [left, top, width, height] in dots, for one that it uses less than a quarter of. Each side is
  *  a multiple of 64, so that its smaller copies come out as the whole picture's would, and there are 32 dots or more to spare. */
 export function partUsed(file, picture, width, height) {
