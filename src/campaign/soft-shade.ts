@@ -5,6 +5,13 @@
 import { Vec3 } from 'playcanvas'
 import type { AppBase, Entity, RenderComponent } from 'playcanvas'
 
+/** The rooms whose events' boards are shaded like this, and how: what shows of a board's colour where the sun does not reach it, and what the
+ *  sun adds to that, red, green and blue, so that a board is as its room's own floor is, in the shade and out of it. */
+export const roomShade: Partial<Record<string, { inShade: [number, number, number]; inSun: [number, number, number] }>> = {
+  kitchen: { inShade: [.66, .66, .61], inSun: [.85, .82, .81] },
+  nursery: { inShade: [.7, .72, .7], inSun: [.72, .72, .72] },
+}
+
 /** How wide the sun is, as an angle: SUN_WIDE in art/office/build_office_art.py. And how many places on it are looked for. */
 const wide = 2.4 * Math.PI / 180, rays = 24
 /** Looks at places over a disc, evenly. */

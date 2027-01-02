@@ -3,7 +3,7 @@
 import { sandRoad, strokesOf } from './sand-road.ts'
 import { rowView } from './row-view.ts'
 import { middles } from './rows.ts'
-import { sunPast } from './soft-shade.ts'
+import { roomShade, sunPast } from './soft-shade.ts'
 import { ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import type { Paving, Strip } from './paving.ts'
@@ -323,7 +323,7 @@ export function roadView(app: AppBase, metres: number) {
   function boards(paving: Paving, node: Entity) {
     const room = paving.room && deckLooks[paving.room] ? paving.room : 'plain', look = deckLooks[room]
     const add = (made: Mesh, material: StandardMaterial, cast: boolean, receive = true) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: cast, receiveShadows: receive }); node.addChild(part); return part.render!.meshInstances[0] }
-    if (room === 'kitchen') return shadedBoards(paving, look, add)
+    if (roomShade[room]) return shadedBoards(room, paving, look, add)
     for (const deck of paving.decks) {
       add(flat(deck, look.every), deckSkin(room), true)
       for (const line of [deck.a, deck.b]) add(skirt(line, deck.along, 5), plainSkin(look.side), false)
@@ -331,10 +331,9 @@ export function roadView(app: AppBase, metres: number) {
     for (const rail of paving.rails) add(kerb(rail), railSkin(room), true)
   }
   let sunReaching: ReturnType<typeof sunPast> | undefined
-  /** What shows of a board's colour where the sun does not reach it, and what the sun adds: as the Kitchen's own floor is, in its shade and out of it. */
-  const inShade = new Color(.66, .66, .61), inSun = new Color(.85, .82, .81)
-  /** The Kitchen's boards, lit as its floor is: the shade of the room is soft and worked out beforehand (soft-shade.ts), and only what moves casts a shadow on them as it is drawn. */
-  function shadedBoards(paving: Paving, look: (typeof deckLooks)[string], add: (made: Mesh, material: StandardMaterial, cast: boolean, receive?: boolean) => MeshInstance) {
+  /** The boards of a room that has them so (roomShade), lit as its floor is: the shade of the room is soft and worked out beforehand (soft-shade.ts), and only what moves casts a shadow on them as it is drawn. */
+  function shadedBoards(room: string, paving: Paving, look: (typeof deckLooks)[string], add: (made: Mesh, material: StandardMaterial, cast: boolean, receive?: boolean) => MeshInstance) {
+    const inShade = new Color(...roomShade[room]!.inShade), inSun = new Color(...roomShade[room]!.inSun)
     sunReaching ??= sunPast(app)
     const shaded = (name: string, made: Mesh, from: StandardMaterial, cast: boolean, receive: boolean) => {
       // A mesh that has been sent off without colours is never given any, so it is made again with them.
@@ -347,12 +346,12 @@ export function roadView(app: AppBase, metres: number) {
       }), cast, receive).mask = MASK_AFFECT_LIGHTMAPPED
     }
     for (const deck of paving.decks) {
-      shaded('deck', flat(finer(deck), look.every, 0, 10), deckSkin('kitchen'), false, true)
+      shaded('deck', flat(finer(deck), look.every, 0, 10), deckSkin(room), false, true)
       // Its own shadow is cast from its underside, or the top would be in it.
-      add(flat(deck, look.every, -5), deckSkin('kitchen'), true, false).mask = MASK_AFFECT_LIGHTMAPPED
+      add(flat(deck, look.every, -5), deckSkin(room), true, false).mask = MASK_AFFECT_LIGHTMAPPED
       for (const line of [deck.a, deck.b]) shaded('side', skirt(line, deck.along, 5), plainSkin(look.side), false, false)
     }
-    for (const rail of paving.rails) shaded('rail', kerb(rail), railSkin('kitchen'), true, false)
+    for (const rail of paving.rails) shaded('rail', kerb(rail), railSkin(room), true, false)
   }
 
   /** Unit positions to the scene's: along, up and across. */
