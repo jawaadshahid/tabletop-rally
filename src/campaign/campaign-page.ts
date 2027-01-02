@@ -178,8 +178,9 @@ function house() {
     <div class="hall-clock"><span><b>${hourText(hour)}</b><br><span class="soft">Saturday</span></span><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#fff8eb" stroke="#8a5a34" stroke-width="4"/><path d="M24 24V9" stroke="#14181f" stroke-width="2.500"/><path d="M24 24V13" stroke="#14181f" stroke-width="4" transform="rotate(${turn} 24 24)"/><circle cx="24" cy="24" r="2.500" fill="#c9302c"/><path d="M34 41l3 5" stroke="#c9302c" stroke-width="0"/></svg></div></div>
     <div><div class="roof"></div><div class="house">${rooms.map(tile).join('')}</div><h3>Trips out</h3><div class="house trips">${trips.map(tile).join('')}</div></div>
     <p class="soft">${open.has('supermarket') ? 'The shopping bag in the Kitchen is open.' : 'Beat the dinner rush in the Kitchen to find a way to the Supermarket.'} Holiday ticket: ${found} of ${rooms.length} pieces. There is one in every room of the house${open.has('beach') ? '.' : ', and the whole ticket opens the Beach once the story is over.'}</p>
-    <div class="row"><button type="button" class="plain" id="opening">Opening again</button><button type="button" class="plain" id="all">${allOpen ? 'Shut the doors again' : 'Testing: open every door'}</button></div><p class="soft">A rough test of the whole campaign.</p></div>`)
+    <div class="row"><button type="button" class="plain" id="opening">Opening again</button><button type="button" class="plain" id="menu">Main menu</button>${allOpen ? '<button type="button" class="plain" id="all">Shut the doors again</button>' : ''}</div></div>`)
   on('#opening', () => { location.href = './campaign.html?opening=1' })
+  on('#menu', () => { location.href = './' })
   on('#all', () => { allOpen = !allOpen; try { if (allOpen) localStorage.setItem(allKey, '1'); else localStorage.removeItem(allKey) } catch { /* Lasts until the page is left. */ } house() })
   for (const button of screen.querySelectorAll<HTMLElement>('[data-room]')) {
     const room = everywhere.find(({ id }) => id === button.dataset.room)!, picture = button.querySelector<HTMLElement>('.picture')!
@@ -319,7 +320,7 @@ function finishBuild<T extends object>(app: Parameters<typeof pickupView>[0], se
 }
 let built: ReturnType<typeof build> | undefined
 const stage = () => built ??= build().catch(error => { built = undefined; throw error })
-stage.failed = (error: unknown) => { console.error(error); show('<div class="column result"><h2>The room didn’t load</h2><p>Check your connection and try again.</p><button type="button" class="go" id="retry">Try again</button></div>'); on('#retry', card) }
+stage.failed = (error: unknown) => { console.error(error); show('<div class="column result"><h2>The room didn’t load</h2><p>Check your connection and try again.</p><button type="button" class="go" id="retry">Try again</button></div>'); on('#retry', () => { location.href = './campaign.html' + (here ? '?room=' + here : '') }) }
 
 // ---------------------------------------------------------------- playing an event
 const actions = new Map<string, DigitalControl>([['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'], ['ArrowUp', 'gas'], ['KeyW', 'gas'], ['ShiftLeft', 'boost'], ['ArrowDown', 'brake'], ['KeyS', 'brake']])
