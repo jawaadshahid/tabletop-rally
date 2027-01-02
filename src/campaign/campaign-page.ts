@@ -716,6 +716,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
     warmed.add(event)
     frame(last)
     drawThings([...game.laid(), ...game.rule?.things?.() ?? []], markTones.map(tone => ({ x: 0, y: 0, z: 0, radius: 1, tone })), 0)
+    if (room === 'beach' && event === 'boss') drawWater?.warm(me.car)
     if (room === 'kitchen' && event === 'boss') { drawCrockery?.warm(); if (mix.effects) breaking() }
     drawOnce(ready.hosted?.app ?? (ready as { app: Parameters<typeof drawOnce>[0] }).app)
     last = since = performance.now()
