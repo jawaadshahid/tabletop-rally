@@ -1,5 +1,6 @@
 // Draws the Kitchen's egg (egg.ts): a hen's egg on its side on the car's roof, turned on a wheel from its outline, with its speckles, and
-// its cracks as they come, painted in code; the two halves of its shell, and the yolk in its white, where it breaks or is fried.
+// its cracks as they come, painted in code; the two halves of its shell, and the yolk in its white, where it breaks. Fried, it is the
+// room's own egg (pan-egg.ts).
 import {
   ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, CULLFACE_NONE, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, Quat, StandardMaterial, Texture, Vec3, calculateNormals,
 } from 'playcanvas'
@@ -8,6 +9,7 @@ import type { GarageCar } from '../garage/garage-physics.ts'
 import { eggRadius, eggSize, roofs } from './egg-shape.ts'
 import { eggs } from './egg.ts'
 import type { EggNow } from './egg.ts'
+import { panEgg } from './pan-egg.ts'
 
 const { abs, cos, exp, floor, max, min, sin, PI } = Math
 const deg = 180 / PI, around = 40, half = eggSize.wide / 2
@@ -122,7 +124,7 @@ export function eggView(app: AppBase, metres: number, carries: string) {
     return material
   }
   const shells = [0, 1, 2].map(cracks => { const map = picture(paint(cracks)); return skin([.72, .72, .72], .5, .15, .92, { diffuseMap: map, emissiveMap: map }) })
-  const lining = skin([.54, .52, .47], .3, .05, 1.3), white = skin([.42, .42, .4], .88, .5, 1.9), clear = skin([.4, .39, .33], .9, .5, 1.3, { opacity: .42, blendType: BLEND_NORMAL, depthWrite: false }), crisp = skin([.72, .55, .33], .5, .1, .15), yolk = skin([.66, .45, .045], .9, .5, 1.25)
+  const lining = skin([.54, .52, .47], .3, .05, 1.3), white = skin([.42, .42, .4], .88, .5, 1.9), clear = skin([.4, .39, .33], .9, .5, 1.3, { opacity: .42, blendType: BLEND_NORMAL, depthWrite: false }), yolk = skin([.66, .45, .045], .9, .5, 1.25)
   const dark = skin([0, 0, 0], 0, 0, 0, { useLighting: false, opacityMap: picture(shade()), opacityMapChannel: 'a', opacity: .5, blendType: BLEND_NORMAL, depthWrite: false, cull: CULLFACE_NONE })
   function made(name: string, mesh: Mesh, material: StandardMaterial, on: Entity, shadows = false) {
     const node = new Entity(name, app)
@@ -133,7 +135,7 @@ export function eggView(app: AppBase, metres: number, carries: string) {
   const egg = made('Egg shell', meshOf(shell(-1, true)), shells[0], root, true), under = made('Egg shade', meshOf({ positions: [-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], uvs: [0, 0, 1, 0, 1, 1, 0, 1], order: [0, 2, 1, 0, 3, 2] }), dark, root)
   const spill = new Entity('Egg broken', app), halves = ([-1, 1] as const).map(from => { const node = made('Egg half', meshOf(shell(from, false)), shells[0], spill, true); made('Egg lining', meshOf(shell(from, false, true)), lining, node); return node })
   root.addChild(spill)
-  const pool = made('Egg clear', meshOf(puddle(33, .5, .3, 6)), clear, spill), body = made('Egg white', meshOf(puddle(23, 1.7, .22, 5)), white, spill), rim = made('Egg crisp', meshOf(puddle(23.9, 1.1, .22, 9)), crisp, spill), ball = made('Egg yolk', meshOf(puddle(8.6, 6.2, 0, 2)), yolk, spill)
+  const pool = made('Egg clear', meshOf(puddle(33, .5, .3, 6)), clear, spill), body = made('Egg white', meshOf(puddle(23, 1.7, .22, 5)), white, spill), ball = made('Egg yolk', meshOf(puddle(8.6, 6.2, 0, 2)), yolk, spill)
   /** Crumbs of shell, lying about in the white. */
   const crumbs = made('Egg crumbs', meshOf((() => {
     const positions: number[] = [], uvs: number[] = [], order: number[] = []
@@ -149,30 +151,33 @@ export function eggView(app: AppBase, metres: number, carries: string) {
     hold(egg, x, z + half, y)
     egg.setLocalRotation(yaw.setFromAxisAngle(Vec3.UP, -heading * deg).mul(tip.setFromAxisAngle(Vec3.BACK, over * deg)).mul(turn.setFromAxisAngle(Vec3.RIGHT, roll * deg)))
   }
-  /** Broken, `age` s ago: what was in it runs out, and the halves of the shell hop aside, rock and lie still. In the pan there is no shell. */
-  function broken({ x, y, z }: { x: number; y: number; z: number }, heading: number, age: number, fried: boolean) {
-    const size = fried ? .6 : 1, out = ease(age / .28), wobble = exp(-7 * age) * sin(age * 32)
+  /** Broken, `age` s ago: what was in it runs out, and the halves of the shell hop aside, rock and lie still. */
+  function broken({ x, y, z }: { x: number; y: number; z: number }, heading: number, age: number) {
+    const out = ease(age / .28), wobble = exp(-7 * age) * sin(age * 32)
     spill.enabled = true
     hold(spill, x, z + .7, y)
     spill.setLocalEulerAngles(0, -heading * deg, 0)
-    pool.enabled = crumbs.enabled = !fried
-    rim.enabled = fried
-    for (const node of [body, rim, crumbs]) node.setLocalScale(size * (.35 + .65 * out), size, size * (.35 + .65 * out))
+    for (const node of [body, crumbs]) node.setLocalScale(.35 + .65 * out, 1, .35 + .65 * out)
     const far = .3 + .7 * ease(age / .8)
     pool.setLocalScale(far, 1, far)
-    hold(ball, 2.5 * size, .9 * size, -2 * size)
-    ball.setLocalScale(size * (1 + .16 * wobble), size * (1 - .3 * wobble), size * (1 + .16 * wobble))
+    hold(ball, 2.5, .9, -2)
+    ball.setLocalScale(1 + .16 * wobble, 1 - .3 * wobble, 1 + .16 * wobble)
     for (const [i, node] of halves.entries()) {
-      node.enabled = !fried
       // One lands on its end like a cup, and the other on its side with its mouth half open.
       const way = i ? 1 : -1, t = min(1, age / .5), hop = 4 * 17 * t * (1 - t), rest = i ? 38 : 66, rock = 15 * exp(-2.6 * max(0, age - .5)) * sin(age * 13) * t
       hold(node, way * (4 + 20 * ease(age / .6)), half + 2.6 * sin(rest / deg) * t + hop, way * 13 * ease(age / .6))
       node.setLocalRotation(yaw.setFromAxisAngle(Vec3.UP, way * 35 * t).mul(tip.setFromAxisAngle(Vec3.BACK, -way * (rest * t + 200 * t * (1 - t)) + rock)))
     }
   }
-  let shown = -1, warm = 3
+  let shown = -1, warm = 3, fried: ReturnType<typeof panEgg> | undefined
   return (now: EggNow | undefined, pose: GarageCar, model: string) => {
     root.enabled = !!now
+    // The pan is empty until the egg gets there, and has its own again in the Kitchen's other events.
+    if (now) fried ??= panEgg(app, metres)
+    fried?.take(!!now)
+    const age = now?.state === 'served' ? now.after - eggs.flies : -1
+    if (age < 0) fried?.draw()
+    else fried!.draw(.35 + .65 * ease(age / .28), 1 - .3 * exp(-7 * age) * sin(age * 32))
     if (!now) { if (egg.parent !== root) egg.reparent(root); return }
     const { state, after, cracks, along, across, roll, rock, hop, path, pan } = now, [place, high] = roofs[model] ?? roofs.coupe, skinned = min(2, cracks)
     if (shown !== skinned) { shown = skinned; egg.render!.meshInstances[0].material = shells[skinned] }
@@ -188,7 +193,7 @@ export function eggView(app: AppBase, metres: number, carries: string) {
       hold(under, place + along - .8, high + .25, across)
       under.setLocalScale(eggSize.long * .46 * spread, 1, half * .92 * spread)
       // Everything that is seen when it breaks is drawn twice out of sight under the car, so that nothing has to be made ready just then.
-      if (warm > 0) { warm--; broken({ x: pose.x, y: pose.y, z: pose.z - 24 }, 0, 1, warm === 1) }
+      if (warm > 0) { warm--; broken({ x: pose.x, y: pose.y, z: pose.z - 24 }, 0, 1) }
       return
     }
     if (under.parent !== root) under.reparent(root)
@@ -207,12 +212,12 @@ export function eggView(app: AppBase, metres: number, carries: string) {
         const drop = at.z - end.z, spread = half * (1 + drop * .012)
         hold(under, at.x, end.z + .6, at.y)
         under.setLocalScale(spread, 1, spread)
-      } else { egg.enabled = false; broken(end, way, after - lands, false) }
+      } else { egg.enabled = false; broken(end, way, after - lands) }
       return
     }
-    // Over the burner's ring and into the pan, where it is fried beside the one that is in there.
-    const u = after / eggs.flies, top = pan.z + 22, from = pose.z + (pose.lift ?? 0) + high, far = Math.hypot(pose.x - pan.x, pose.y - pan.y) || 1, x = pan.x + 13 * (pose.x - pan.x) / far, y = pan.y + 13 * (pose.y - pan.y) / far
-    if (u < 1) loose(pose.x + (x - pose.x) * u, pose.y + (y - pose.y) * u, from + (top - from) * u + 70 * sin(PI * u), pose.heading, -u * 9, roll)
-    else { egg.enabled = false; broken({ x, y, z: top }, 1, after - eggs.flies, true) }
+    // Over the burner's ring and into the pan, where it cracks and runs out into the egg that is always fried there, and is the only one.
+    const u = after / eggs.flies, from = pose.z + (pose.lift ?? 0) + high
+    if (u < 1) loose(pose.x + (pan.x - pose.x) * u, pose.y + (pan.y - pose.y) * u, from + (fried!.bottom - from) * u + 70 * sin(PI * u), pose.heading, -u * 9, roll)
+    else egg.enabled = false
   }
 }

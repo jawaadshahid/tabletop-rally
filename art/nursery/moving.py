@@ -247,7 +247,7 @@ def small():
         m.rod("gloss", "#eeb93f", (0, 21.5 * u * math.cos(a), 21.5 * u * math.sin(a)), (0, 17.5 * u * math.cos(a), 17.5 * u * math.sin(a)), 1.3 * u, 6)
     m.rod("gloss", "#eeb93f", (0, 0, -24 * u), (0, 0, -34 * u), 3 * u, 12)
     m.rod("gloss", "#eeb93f", (0, 0, -32 * u), (38 * u, 0, -32 * u), 3 * u, 12)
-    for i, item in enumerate(data["track"].get("loose") or data["loose"]):
+    for i, item in enumerate(p for p in data["track"]["loose"] if p["name"].startswith("Letter block")):    # the books are the game's
         m, size = start(item["name"]), 2 * item["halfX"] * U
         paint = ("#d9705c", "#5b93b8", "#dba23a", "#6fa27c", "#c0668a", "#7d73b5")[i]
         letter = "KMBRSE"[i]

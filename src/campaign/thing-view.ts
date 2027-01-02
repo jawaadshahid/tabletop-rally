@@ -36,6 +36,10 @@ const models: Partial<Record<ThingKind, Part[]>> = {
     ...[1, -1].flatMap((z): Part[] => [{ shape: 'sphere', colour: 0x1b1f27, size: [4, 5, 4], at: [20, 38, z * 7.5] }, { shape: 'sphere', colour: 0xf5bd1f, size: [24, 14, 7], at: [-4, 17, z * 14] }])],
   rattle: [{ shape: 'cylinder', colour: 0xf4efe4, size: [7, 40, 7], at: [-14, 16, 0], turn: [0, 0, 90] }, { shape: 'sphere', colour: 0xe0567a, size: [30, 30, 30], at: [16, 16, 0] }, { shape: 'cylinder', colour: 0xf4efe4, size: [31, 5, 31], at: [16, 16, 0] }, { shape: 'torus', colour: 0x5fc3a4, size: [22, 24, 22], at: [-42, 16, 0], turn: [90, 0, 0] }],
   dummy: [{ shape: 'sphere', colour: 0x2f8be6, size: [9, 28, 40], at: [0, 14, 0] }, { shape: 'sphere', colour: 0xf4c89a, size: [20, 13, 13], at: [-10, 14, 0] }, { shape: 'sphere', colour: 0xffffff, size: [11, 14, 14], at: [4, 14, 0] }, { shape: 'torus', colour: 0xffffff, size: [24, 26, 24], at: [12, 6, 0], turn: [0, 0, 76] }],
+  boat: [{ shape: 'sphere', colour: 0xe8635a, size: [54, 24, 28], at: [0, 11, 0] }, { shape: 'box', colour: 0xf4efe4, size: [42, 4, 22], at: [0, 19, 0] }, { shape: 'box', colour: 0x5d95d3, size: [18, 14, 16], at: [-5, 27, 0] }, { shape: 'cylinder', colour: 0xf3c046, size: [9, 16, 9], at: [-7, 40, 0] }],
+  teddy: [{ shape: 'sphere', colour: 0xb07a45, size: [30, 24, 34], at: [-10, 12, 0] }, { shape: 'sphere', colour: 0xb07a45, size: [27, 25, 29], at: [14, 17, 0] }, { shape: 'sphere', colour: 0xe6c497, size: [13, 11, 13], at: [22, 25, 0] }, { shape: 'sphere', colour: 0x2b1c12, size: [5, 4, 6], at: [25, 31, 0] },
+    ...[1, -1].flatMap((z): Part[] => [{ shape: 'sphere', colour: 0xb07a45, size: [11, 11, 11], at: [3, 24, z * 14] }, { shape: 'sphere', colour: 0x1b1f27, size: [4, 4, 4], at: [16, 29, z * 7] }, { shape: 'sphere', colour: 0xa06c3a, size: [13, 12, 20], at: [-3, 12, z * 20] }, { shape: 'sphere', colour: 0xa06c3a, size: [20, 13, 13], at: [-28, 10, z * 11] }])],
+  stacker: [{ shape: 'cylinder', colour: 0xf4efe4, size: [44, 5, 44], at: [0, 3, 0] }, ...[[42, 0x5d95d3], [35, 0x5fb37c], [28, 0xf3c046], [21, 0xe8635a]].map(([wide, colour], i): Part => ({ shape: 'sphere', colour, size: [wide, 12, wide], at: [0, 10 + i * 9, 0] })), { shape: 'sphere', colour: 0xf4efe4, size: [11, 11, 11], at: [0, 46, 0] }],
   // Balls out of the pit, in its own colours.
   ...Object.fromEntries([0xe8635a, 0xf3c046, 0x5fb37c, 0x5d95d3].map((colour, i) => ['ball' + i, [{ shape: 'sphere', colour, size: [34, 34, 34] }]])),
   ticket: [{ shape: 'box', colour: 0xffd34d, size: [40, 26, 3], at: [0, 34, 0], flat: true }, { shape: 'box', colour: 0xffffff, size: [24, 4, 4], at: [0, 38, 0], flat: true }, { shape: 'box', colour: 0xffffff, size: [16, 4, 4], at: [-4, 30, 0], flat: true }],
@@ -67,7 +71,7 @@ const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], ho
 export const markTones = Object.keys(tones) as Mark['tone'][]
 
 /** The baby's own. */
-const toys = new Set(['block', 'duck', 'rattle', 'dummy', 'ball0', 'ball1', 'ball2', 'ball3'])
+const toys = new Set(['block', 'duck', 'rattle', 'boat', 'teddy', 'stacker', 'dummy', 'ball0', 'ball1', 'ball2', 'ball3'])
 
 /** `room` is whose room it is, for one whose boards are painted (road-view.ts). */
 export function thingView(app: AppBase, metres: number, room = '') {

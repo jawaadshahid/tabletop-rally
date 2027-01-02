@@ -4,6 +4,7 @@
 // ?room= and a track's ID opens on that room's card, and ?all=1 opens every door, and ?event=race, task or boss with it goes straight to one. ?demo=1 has the game drive it ?demo=careless has it driven without looking, and ?demo=onward has the finale driven without going back for Ace.
 // ?tv=invaders or racer goes straight to that one of the games on the Games Room's television.
 // With ?demo, ?skip=60 starts a minute in. ?fps=1 shows how many pictures a second this device draws, and ?fresh=1 forgets the stars on this device first.
+import { vacuumSound } from './vacuum-sound.ts'
 import { ballPaint } from './pool-boss.ts'
 import '../style.css'
 import '../garage/garage-ui.css'
@@ -278,7 +279,7 @@ async function build() {
     const drawEgg = here === 'kitchen' ? (await import('./egg-view.ts')).eggView(view.app, 1 / nursery.track.unitsPerMetre, 'Car 1') : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'beach' ? 'shell' : here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
+    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: here === 'beach' ? (await import('./seashells.ts')).seashells(view.app, 1 / nursery.track.unitsPerMetre) : pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
   }
   const quiet = campaignEvent(here!, 'task')
   // The renderer keeps hold of its world and hazards, so these stand for whichever try is on. `tell` gives them the hazards of a step
@@ -373,6 +374,10 @@ function blip(from: number, to: number, seconds: number, loud = 1) {
   tone.connect(level).connect(ears.destination)
   tone.start(now)
   tone.stop(now + seconds)
+}
+
+function vacuum(what: Parameters<typeof vacuumSound>[2]) {
+  if (mix.effects) vacuumSound(ears ??= new AudioContext(), mix.effects / 100, what)
 }
 
 /** The Garden's swarm: a buzz that is louder and higher the nearer it is, 0 to 1. It has to be asked for in every picture, and dies away by itself when it is not. */
@@ -631,7 +636,10 @@ async function play(event: EventId, again = false, from?: Result['from']) {
         blip(300, 90, .4)
         // Whatever gets the car is felt.
         if (!calm) shake = Math.max(shake, 7)
+        if (game.rule?.swallow) vacuum('suck')
       }
+      // The Garage's vacuum has swallowed the car, and is rid of it again.
+      if (moment === 'gulp' || moment === 'spit') { vacuum(moment); if (!calm) shake = Math.max(shake, moment === 'gulp' ? 9 : 4) }
       if (moment === 'good') { blip(520, 1040, .16); blip(780, 1560, .22) }
       // The games on the television: the lights, and a row of dominoes that climbs as it goes.
       if (moment === 'shot') blip(1500, 700, .05, .3)

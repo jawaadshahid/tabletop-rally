@@ -2,10 +2,9 @@
 // the towel, up the plank and down the groyne, through the sandcastle, along the water's edge and over the rocks. Both of these are laps of
 // the whole beach as well, out of the same pieces, taken the other way and joined up differently.
 //
-// The road is always there to see. On sand it is a causeway of packed sand a little higher than the beach, so that neither the ripples in
-// the sand nor the sea's sheet lies over it; where the sea reaches, it is duckboards; and on the race's own pieces (boards, towel, plank,
-// groyne, castle, slate, rocks) it is a line down each edge and arrows. Wherever it follows the race's road over sand it is as wide as that
-// road and more, so that the lines the race has drawn in the sand are under it, and it crosses them nowhere else but squarely.
+// The road is marked as the race's is: on sand with lines and arrows drawn in it, down to the water's edge, and on the race's own pieces
+// (boards, plank, groyne, slate, rocks) with chalk. The race's own marks are not there meanwhile (../sand-road.ts draws the one and hides
+// the other). A car drives on packed sand a little higher than the beach, so that the sand's ripples and the thin of a wave do not take it.
 import { beach } from '../../beach/beach-course.ts'
 import { garageWorld } from '../../garage/garage-physics.ts'
 import type { GarageCollider, GarageSurfaceGroup, GarageWorld } from '../../garage/garage-physics.ts'
@@ -26,7 +25,7 @@ const soft = new Set(['sand', 'damp', 'track', 'wrack'])
 const raised = 5
 /** Half the road where it is new, and how much wider than the race's road it is where it lies over that. */
 const narrow = 68, over = 10
-/** Further down the beach than this the sea comes and goes, and the road is boards. */
+/** Further down the beach than this the sea comes and goes, and there are no kerbs. */
 const wetFrom = beach.hazards.sea.high - 40
 const kerbHigh = 13, kerbThick = 5
 
@@ -83,8 +82,6 @@ function lay(turns: readonly Turn[], plan: Plan): Layout & { rocks: Rock[]; own:
   const least = wished.map((_, i) => Math.min(...[-3, -2, -1, 0, 1, 2, 3].map(k => wished[at(i + k)])))
   const half = least.map((_, i) => Math.round([-3, -2, -1, 0, 1, 2, 3].reduce((sum, k) => sum + least[at(i + k)], 0) / 7 * 10) / 10)
   const wet = points.map(([, y], i) => sandy[i] && y > wetFrom)
-  /** Under a board that stands over the race's road, the sand is boarded over as wide as that road, as it is either side of the board. */
-  const beneath = points.map(([x, y], i) => boarded[i] && boarded[i]!.board.over && race[i] !== undefined ? race[i]! + over : 0)
 
   // What a car drives on: firm all the way, where the dry sand beside it is soft and slows a car down.
   const surfaces: GarageSurfaceGroup[] = [seam]
@@ -108,14 +105,8 @@ function lay(turns: readonly Turn[], plan: Plan): Layout & { rocks: Rock[]; own:
     const a = points[i], b = points[at(i + 2)], long = Math.hypot(b[0] - a[0], b[1] - a[1]), heading = Math.atan2(b[1] - a[1], b[0] - a[0]), tilt = -Math.atan2(b[2] - a[2], long)
     const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = (a[2] + b[2]) / 2, wide = (half[i] + half[at(i + 2)]) / 2, all = [i, at(i + 1), at(i + 2)]
     const aside = (out: number, along = 0): [number, number] => [x - Math.sin(heading) * out + Math.cos(heading) * along, y + Math.cos(heading) * out + Math.sin(heading) * along]
-    if (all.every(k => sandy[k] || boarded[k] && beneath[k])) {
-      // Boards across the road with a gap between each and the next, on two bearers; or packed sand, darker than the beach.
-      const low = boarded[i] ? raised : z, lie = boarded[i] ? 0 : tilt, broad = boarded[i] ? beneath[i] : wide
-      if (wet[i] || boarded[i]) {
-        for (const along of [-.25, .25]) { const [bx, by] = aside(0, along * long); things.push({ kind: 'deck', x: bx, y: by, z: low - .4, heading, tilt: lie, size: [long / 2 - 5, broad * 2 + 10, 3] }) }
-        for (const side of [-1, 1]) { const [bx, by] = aside(broad * .62 * side); things.push({ kind: 'bearer', x: bx, y: by, z: low - 2.4, heading, tilt: lie, size: [long + 2, 12, 3] }) }
-      } else things.push({ kind: 'bedSand', x, y, z: z - 1.2 - (i % 4) * .1, heading, tilt, size: [long + 16, wide * 2 + 8, 3.4] })
-    }
+    // Packed sand. What is drawn of it is how smooth it is and the lines in it (../sand-road.ts).
+    if (all.every(k => sandy[k])) things.push({ kind: 'bedSand', x, y, z: z - 1.2 - (i % 4) * .1, heading, tilt, size: [long + 16, wide * 2 + 8, 3.4] })
     for (const side of [-1, 1] as const) {
       if (all.every(k => kerbed[k] === side)) {
         const [kx, ky] = aside((wide + kerbThick) * side)

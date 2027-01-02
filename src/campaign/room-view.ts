@@ -1,11 +1,12 @@
 // Draws the rooms from the Bathroom on. Each is drawn as it is online: from what its race says of itself, by the renderer that online rooms use.
 import { Application, INDEXFORMAT_UINT32, SEMANTIC_POSITION, SEMANTIC_TEXCOORD1, Vec3 } from 'playcanvas'
-import type { Entity, RenderComponent, StandardMaterial, Texture } from 'playcanvas'
+import type { Entity, MeshInstance, RenderComponent, StandardMaterial, Texture } from 'playcanvas'
 import type { roomModels } from '../driver-models.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { garageCars } from '../garage/cars.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
 import type { BuiltRoom, CampaignEvent, DirectRoom } from './events.ts'
+import { vacuumView } from './vacuum-view.ts'
 
 type RoomDraw = ReturnType<typeof roomModels>
 type Frame = Parameters<RoomDraw>[0]
@@ -102,8 +103,9 @@ async function bareTable(app: { root: { findComponents(kind: string): unknown[] 
 type Corners = { x: number; y: number; z: number }[]
 type Scene = { root: { findComponents(kind: string): unknown[]; findByName(name: string): unknown } }
 /** Takes something out of a room whose furniture is all one model, and puts it back: its triangles are found by where they stand, in metres
- *  in the scene's own axes, there and in what throws the room's shade, and drawn with no size. */
-export function partOfRoom(app: Scene, its: (corners: Corners) => boolean) {
+ *  in the scene's own axes, there and in what throws the room's shade, and drawn with no size. `piece` is told of each finish it is made of,
+ *  and which corners of that one's mesh make up its triangles. */
+export function partOfRoom(app: Scene, its: (corners: Corners) => boolean, piece?: (of: MeshInstance, corners: number[]) => void) {
   const spot = new Vec3(), swaps: ((shown: boolean) => void)[] = []
   for (const render of app.root.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) {
     const { mesh, node } = instance
@@ -116,6 +118,7 @@ export function partOfRoom(app: Scene, its: (corners: Corners) => boolean) {
       const found: number[] = []
       for (let k = 0; k < order.length; k += 3) if (its([corner(order[k]), corner(order[k + 1]), corner(order[k + 2])])) found.push(k)
       if (!found.length) continue
+      piece?.(instance, found.flatMap(k => order.slice(k, k + 3)))
       const buffer = mesh.indexBuffer[0]
       swaps.push(shown => {
         const kept = buffer.lock(), Whole = buffer.getFormat() === INDEXFORMAT_UINT32 ? Uint32Array : Uint16Array, into = ArrayBuffer.isView(kept) ? new Whole(kept.buffer as ArrayBuffer, kept.byteOffset, order.length) : new Whole(kept)
@@ -149,8 +152,8 @@ export function showBubbleMachine(app: Scene, box: Bounds, shown: boolean) {
   machines.get(app)!(shown)
 }
 
-/** What each room's model marks its race's road with: tape, paint, lines drawn in the sand. */
-const roadMarks: Partial<Record<string, string[]>> = { beach: ['drawn', 'chalk'], garden: ['paint', 'chalk'], garage: ['Masking tape'] }
+/** What each room's model marks its race's road with: tape, paint. The Beach's marks are in with its sand and shells (sand-road.ts). */
+const roadMarks: Partial<Record<string, string[]>> = { beach: [], garden: ['paint', 'chalk'], garage: ['Masking tape'] }
 /** The tape and arrows on a room's floor mark the road of its race. An event on a road of its own (layouts.ts) is drawn without them. */
 export function showRaceRoad(app: { root: { findComponents(kind: string): unknown[] } }, room: string, shown: boolean) {
   const marks = roadMarks[room] ?? ['tape']
@@ -179,9 +182,11 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
   const create = await renderers[room]()
   canvas.id ||= 'campaign-room'
   const draw = await create(canvas, colours), app = Application.getApplication(canvas.id)!
-  const lean = leaning(), turn = room === 'living' ? turning(app) : undefined
+  const lean = leaning(), turn = room === 'living' ? turning(app) : undefined, swallows = room === 'garage' ? vacuumView(app) : undefined
   // The Kitchen's race has a shortcut, which its other two events are shown without.
   let shortcut: ((shown: boolean) => void) | undefined
+  /** What marks the Beach's race in its sand, which its other two events are shown without. */
+  let marks: ((shown: boolean) => void) | undefined
   let round = 0, state: CampaignEvent['run']['state'], props: Frame['desk'] extends infer D ? D extends { props: infer P } ? P : never : never
   /** Everything as it was one step ago. */
   function note(game: CampaignEvent) {
@@ -199,6 +204,7 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
     /** Whatever has to be ready before `begin`, while the loading screen is still up. */
     async prepare(event: CampaignEvent['event']) {
       if (room === 'kitchen' && event !== 'race') shortcut ??= await (await import('./no-shortcut.ts')).shortcutView(app)
+      if (room === 'beach' && event !== 'race') marks ??= (await import('./sand-road.ts')).raceMarks(app)
     },
     begin(game: CampaignEvent) {
       round++
@@ -208,17 +214,19 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
       showRaceRoad(app, room, !game.own && !bare)
       if (room === 'games') void bareTable(app, bare)
       shortcut?.(!game.own)
+      marks?.(!game.own)
     },
     /** `part` is how far this picture is from the last step but one to the last. `jolt` is how far the picture is knocked aside this
      *  instant, in units, when something has hit the car. */
     draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }, still?: { x: number; y: number; z: number; boundary?: { width: number; angle?: number } }, jolt = 0) {
       turn?.(still?.boundary?.angle)
+      swallows?.(game.rule?.swallow?.())
       const me = poses[0]!, [x, y] = lean(me, threat, delta)
       // The picture follows this instead of the car itself.
       poses = [...poses, { ...me, x: me.x + x + jolt, y: me.y + y + jolt }]
       const cars = poses.map(car => car && { ...car })
       const desk = { models: models.map((index, slot) => [slot, index]), garage: state, nextGarage: game.run.state, props, nextProps: game.race.propChanges(), progress: part, round,
-        cars: poses.map((car, i) => car && { ...car, recovery: i && i < 4 ? 0 : recovery }) }
+        cars: poses.map((car, i) => car && { ...car, recovery: i && i < 4 ? 0 : recovery - (game.rule?.spat?.() ?? 0) }) }
       draw({ cars, desk, camera: still } as unknown as Frame, 4, delta)
     },
   }

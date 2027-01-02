@@ -103,7 +103,9 @@ function shedRound(): Layout {
   const { surfaces, rails, more } = boardwalk(road(corners), boards.half)
   // Kerbs where there is room to run wide and nothing of the shed's to stop it: each is a stretch of floor, and the side of the road it is on.
   const points = road(corners), kerb = (i: number, side: -1 | 1) => { const [x, y, z] = points[i]; return z === 0 && kerbs.some(([x0, y0, x1, y1, on]) => on === side && x > x0 && x < x1 && y > y0 && y < y1) }
-  return floorRoute(track, corners, { half, from, more, colliders: rails, surfaces, look: { bed: 'bed', arrows: true, kerb } })
+  const layout = floorRoute(track, corners, { half, from, more, colliders: rails, surfaces, look: { bed: 'bed', arrows: true, kerb } })
+  // In the race no car is put back on the vacuum's round of the gym floor. Here it is not on that round, and this road goes all along it.
+  return { ...layout, track: { ...layout.track, noRecover: layout.track.noRecover?.filter(({ name }) => name !== 'NoRecover.Robot') } }
 }
 
 // ---------------------------------------------------------------- the gym circuit

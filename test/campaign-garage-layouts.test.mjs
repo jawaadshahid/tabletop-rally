@@ -1,12 +1,15 @@
 // The Garage's task and its boss, each on its own road (src/campaign/layouts/garage.ts), driven by a computer driver. Nobody plays it here.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { chaseTuning } from '../src/campaign/chase.ts'
 import { campaignEvent } from '../src/campaign/events.ts'
 import { circuit, garageLayouts } from '../src/campaign/layouts/garage.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
+import { swallowing } from '../src/campaign/swallow.ts'
 import { heaves, rolls, swings, workout } from '../src/campaign/workout.ts'
 import { maxRoadSpeed } from '../src/driving.ts'
 import { track } from '../src/garage/garage-course.ts'
+import { garageSession } from '../src/garage/garage-physics.ts'
 import { aiDriver } from '../server/ai-driver.ts'
 import { trackRace } from '../server/garage-race.ts'
 import { cameraPitch, groundScale } from '../src/isometric.ts'
@@ -339,6 +342,9 @@ test('a car that comes off the boards of the circuit, by a kettlebell or otherwi
   }
 })
 
+const idle = { left: false, right: false, gas: false, brake: false }
+/** units between the front of the vacuum and a car that is put down before it. */
+const clearOf = chaseTuning.bite + swallowing.ahead
 /** Drives the vacuum's road as far as this point of it, and there knocks the car off: over the rail, or on to the floor beside it. With no side, it drives on. */
 function knockedOff(spot, side, thrown, pace = 1) {
   const game = campaignEvent('garage', 'boss', { seed: 3 }), drive = campaignPilot(game, { pace }), { me } = game, { car } = me, { x, y, z, heading } = game.race.course.pose(spot), { n } = game.race.course
@@ -362,14 +368,15 @@ test('a car that comes off the boards of the vacuum’s road is back on them at 
     const on = () => { const [x, y, z] = points[Math.round(me.sample) % points.length]; return car.phase === 'surface' && Math.abs(car.z - z) < 12 && Math.hypot(car.x - x, car.y - y) < 80 && Math.abs(me.sample - spot) < 40 }
     do { game.step(drive()); waited += 1 / 120; off ||= car.phase === 'surface' && !on() } while (waited < 5 && !(on() && (me.recovery || !off && waited > .6)))
     assert.ok(waited < 2.5, `${name}: ${waited.toFixed(1)} s, at ${car.x.toFixed(0)}, ${car.y.toFixed(0)}, ${car.z.toFixed(0)}`)
-    // Back where it was, or a little before that, with the vacuum behind it. A car is 38 long, and the vacuum's nose is 22 before its front.
-    if (me.recovery) { assert.ok(me.sample < spot + 2, `${name}: put on from ${spot} to ${me.sample}`); assert.ok(gapBehind(game) > 70, `${name}: ${gapBehind(game).toFixed(0)} behind it`) }
-    // It can get away from there, and has not gained on the vacuum by it.
+    // Back where it was, or a little before that, with the vacuum as far behind it as after a bite. A car is 38 long, and the vacuum's nose is 22 before its front.
+    // One that the vacuum had while it was down there has been put a little on from where that was.
+    if (me.recovery) { assert.ok(me.sample < spot + (game.run.moments.includes('spit') ? 5 : 2), `${name}: put on from ${spot} to ${me.sample}`); assert.ok(gapBehind(game) > clearOf - 4, `${name}: ${gapBehind(game).toFixed(0)} behind it`) }
+    // It can get away from there, and has not gained on the vacuum by it: no more than about its own length, which that is soon to have back.
     for (let k = 0; k < 4 * 120; k++) game.step(drive())
     while (never.game.run.time < game.run.time) never.game.step(never.drive())
     const bites = game.run.moments.filter(name => name === 'grab').length
     assert.ok(bites <= 1, `${name}: ${bites} bites`)
-    if (!bites) assert.ok(gapBehind(game) < gapBehind(never.game) + 20, `${name}: ${gapBehind(game).toFixed(0)} behind it, and ${gapBehind(never.game).toFixed(0)} if it had stayed on`)
+    if (!bites) assert.ok(gapBehind(game) < gapBehind(never.game) + 40, `${name}: ${gapBehind(game).toFixed(0)} behind it, and ${gapBehind(never.game).toFixed(0)} if it had stayed on`)
   }
   // Nobody shakes off a vacuum that is close behind by going over the side: it has them while they are down there.
   const { game, drive } = knockedOff(865, 1, true, .7)
@@ -378,9 +385,91 @@ test('a car that comes off the boards of the vacuum’s road is back on them at 
   assert.equal(game.run.moments.filter(name => name === 'grab').length, 1)
 })
 
+/** Drives as far as this point of the road and stops there, until the vacuum has it. */
+function caughtAt(spot) {
+  const { game } = knockedOff(spot, 0)
+  for (let k = 0; !game.run.moments.includes('grab'); k++) { assert.ok(k < 20 * 120); game.step(idle) }
+  game.run.moments.length = 0
+  return game
+}
+
+test('a car that the vacuum catches goes in under it, whatever is pressed, and comes out an inch or two in front of where it was caught', () => {
+  const { points } = garageLayouts.boss(1).track, { radius, height } = track.gym.robot, mash = { left: true, right: false, gas: true, brake: false, boost: true, steering: -1 }
+  // On the gym floor, in the lane, on each of the boards over the ladders, by the washer, in the slalom, and up on the bridge home.
+  for (const spot of [20, 60, 97, 140, 240, 366, 400, 455, 620, 860, 880]) {
+    const game = caughtAt(spot), { me, rule, race } = game, { car } = me, at = me.sample, was = gapBehind(game), stood = rule.threat(), heard = []
+    let least = 1, t = 0
+    while (rule.swallow()) {
+      const before = { x: car.x, y: car.y }
+      game.step(mash)
+      t += 1 / 120
+      heard.push(...game.run.moments.splice(0))
+      const now = rule.swallow(), robot = game.run.state.rogue
+      least = Math.min(least, now?.car ?? 1)
+      assert.ok(Math.hypot(car.x - before.x, car.y - before.y) < 16, `${spot}: it is drawn in and pushed out, not moved`)
+      // Under its edge, never up through its lid.
+      if (Math.hypot(car.x - robot.x, car.y - robot.y) < radius) assert.ok(car.z < robot.z + height - 14, `${spot}: ${(car.z - robot.z).toFixed(0)} up`)
+      assert.deepEqual(rule.threat(), stood, `${spot}: the vacuum stays where it caught it`)
+    }
+    assert.ok(least < .02, 'nothing of it is to be seen')
+    assert.deepEqual(heard, ['gulp', 'spit'])
+    assert.ok(Math.abs(t - swallowing.sucks - swallowing.chokes - swallowing.spits) < .05, t.toFixed(2))
+    // On its wheels in the middle of the road, the way it goes, and free to drive.
+    const on = race.course.locate(car.x, car.y, car.z), ahead = (on.sample - at) * race.course.length / race.course.n, pose = race.course.pose(on.sample)
+    assert.ok(ahead > swallowing.ahead - 6 && ahead < swallowing.ahead + 14, `${points[spot]}: ${ahead.toFixed(0)} ahead of where it was caught`)
+    assert.ok(Math.abs(gapBehind(game) - was - ahead) < 10)
+    assert.ok(Math.abs(on.dz) < 4 && Math.hypot(car.x - pose.x, car.y - pose.y) < 12 && Math.cos(car.heading - pose.heading) > .97 && car.phase === 'surface')
+  }
+})
+
+test('the vacuum waits for as long as it takes the car to get the start that it had to begin with, and not for ever', () => {
+  const { headStart, stands } = chaseTuning
+  // Not by the washer, whose jet may soak it as it stands there.
+  for (const spot of [60, 320, 620]) for (const pace of [1, .6]) {
+    const game = caughtAt(spot), drive = campaignPilot(game, { pace }), { rule } = game, stood = rule.threat()
+    while (rule.swallow()) game.step(drive())
+    const ring = () => rule.marks().find(({ tone }) => tone === 'reach')?.radius
+    let waited = 0, was = ring()
+    while (ring()) {
+      assert.deepEqual(rule.threat(), stood)
+      assert.ok(ring() <= was + .01, 'its ring only ever closes')
+      was = ring()
+      game.step(drive())
+      waited += 1 / 120
+    }
+    assert.ok(gapBehind(game) >= headStart - 12 && waited < stands - .5, `${spot}, pace ${pace}: ${gapBehind(game).toFixed(0)} ahead after ${waited.toFixed(1)} s`)
+    for (let k = 0; k < 120; k++) game.step(drive())
+    assert.notDeepEqual(rule.threat(), stood, 'then it comes')
+    assert.ok(!game.run.moments.includes('close'), 'and that was no near miss')
+  }
+  // Somebody who only sits there.
+  const game = caughtAt(60), { rule } = game, stood = rule.threat()
+  while (rule.swallow()) game.step(idle)
+  for (let k = 0; k < (stands - .05) * 120; k++) { game.step(idle); assert.deepEqual(rule.threat(), stood) }
+  game.run.moments.length = 0
+  for (let k = 0; k < 120; k++) game.step(idle)
+  assert.ok(game.run.moments.includes('grab'))
+})
+
+test('the last bite is the end of it: the car goes in and does not come out', () => {
+  const game = campaignEvent('garage', 'boss', { seed: 1 }), heard = [], { car } = game.me
+  for (let k = 0; k < 60 * 120 && game.run.phase !== 'done'; k++) { game.step(idle); heard.push(...game.run.moments.splice(0).filter(name => ['grab', 'gulp', 'spit'].includes(name))) }
+  assert.deepEqual(heard, [...Array(3).fill(['grab', 'gulp', 'spit']).flat(), 'grab', 'gulp'])
+  assert.deepEqual([game.run.phase, game.run.result.stars], ['done', 0])
+  const robot = game.run.state.rogue
+  assert.ok(game.rule.swallow().car < .02 && Math.hypot(car.x - robot.x, car.y - robot.y) < 20)
+})
+
+test('there is somewhere to come out all the way round: no more than a car’s length or two further on', () => {
+  const session = garageSession(garageLayouts.boss(1).track), { n, length } = session.course
+  for (let i = 0, none = 0; i < n * 2; i++) { none = session.recoverNear(i % n, 1) ? 0 : none + 1; assert.ok(none * length / n < 100, `${i % n}`) }
+})
+
 test('a car may wait beside the vacuum’s road on the floor for as long as it likes, as at the washer’s pedal', () => {
   const game = campaignEvent('garage', 'boss', { seed: 1 }), drive = campaignPilot(game), { car } = game.me, { trigger } = track.washer
   while (Math.hypot(car.x - trigger.x, car.y - trigger.y) > 40) game.step(drive())
-  for (let k = 0; k < 8 * 120; k++) game.step({ left: false, right: false, gas: false, brake: false })
-  assert.equal(game.me.recovery, 0)
+  let out = 0
+  for (let k = 0; k < 8 * 120; k++) { game.step(idle); out += game.run.moments.splice(0).filter(name => name === 'spit').length }
+  // Only the vacuum moves it, if that has it in the meantime.
+  assert.equal(game.me.recovery, out)
 })

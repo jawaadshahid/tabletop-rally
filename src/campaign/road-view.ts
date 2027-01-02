@@ -1,8 +1,10 @@
 // Draws an event's own road (paving.ts) in one piece: a bed with the grain of a road and a worn line down its middle, a painted line
 // down an edge, kerbs in red and white with a sloped face, arrowheads painted on it and a chequered line where the car starts.
+import { sandRoad, strokesOf } from './sand-road.ts'
 import { rowView } from './row-view.ts'
 import { middles } from './rows.ts'
-import { ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
+import { sunPast } from './soft-shade.ts'
+import { ADDRESS_CLAMP_TO_EDGE, ADDRESS_REPEAT, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, MASK_AFFECT_LIGHTMAPPED, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
 import type { AppBase } from 'playcanvas'
 import type { Paving, Strip } from './paving.ts'
 
@@ -128,10 +130,51 @@ export function roadView(app: AppBase, metres: number) {
     garage: { tape: ['#e6d6a6', '#e6d6a6'], wide: 7, arrow: ['#e6d6a6', '#e6d6a6'] },
     // art/garden: pitch paint on the grass and chalk on the patio, white; stones, flower pots and bits of wood.
     garden: { tape: ['#fbfaf2', '#fbfaf2'], wide: 8.5, arrow: ['#fbfaf2', '#fbfaf2'], drawn: true },
-    // art/beach: a line drawn in the sand with a stick, and chalk on the boards; pebbles and driftwood.
-    beach: { tape: ['#7b6240', '#f4efe2'], wide: 8, arrow: ['#7b6240', '#f4efe2'], drawn: true },
+  }
+  /** Chalk: worn thin and through in places, where the grain of what it is on is low. It lies in whatever shade falls there. */
+  const chalkSkin = () => skin('chalk', material => {
+    const texture = picture(app, 'Chalk', 256, 32, true, pen => {
+      const fade = pen.createLinearGradient(0, 0, 0, 32)
+      for (const [at, a] of [[0, 0], [.16, .8], [.5, .95], [.84, .8], [1, 0]]) fade.addColorStop(at, `rgba(255,255,255,${a})`)
+      pen.fillStyle = fade
+      pen.fillRect(0, 0, 256, 32)
+      pen.globalCompositeOperation = 'destination-out'
+      for (let i = 0; i < 420; i++) { pen.globalAlpha = .25 + .6 * chance(i); pen.fillRect(chance(i + .1) * 256, chance(i + .2) * 32, 1 + 5 * chance(i + .3), 1 + 1.6 * chance(i + .4)) }
+    })
+    Object.assign(material, { diffuse: new Color(.86, .82, .73), opacityMap: texture, opacityMapChannel: 'a', blendType: BLEND_NORMAL, depthWrite: false, gloss: .1, specular: new Color(0, 0, 0) })
+  })
+  let inSand: ReturnType<typeof sandRoad> | undefined
+  let strokes: { of: string; its: ReturnType<typeof strokesOf> } | undefined
+  /** Each try at an event lays its road out again, always the same, so it is worked out once. */
+  const strokesFor = (paving: Paving) => { const of = JSON.stringify(paving.starts) + paving.arrows.length; return (strokes?.of === of ? strokes : strokes = { of, its: strokesOf(paving) }).its }
+  /** The Beach's: what is on boards and rock is made here, and what is in the sand when the road is shown. */
+  function buildScored(paving: Paving) {
+    const node = new Entity('Road', app)
+    boards(paving, node)
+    const { chalk, starts } = strokesFor(paving), lit = (made: Mesh, material: StandardMaterial) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: false, receiveShadows: true }); node.addChild(part) }
+    const spots: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+    for (const [k, { line, half }] of chalk.entries()) {
+      let far = k * 61
+      line.forEach((at, i) => {
+        const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / long * half, ny = (b[0] - a[0]) / long * half
+        if (i) far += Math.hypot(at[0] - line[i - 1][0], at[1] - line[i - 1][1])
+        for (const side of [1, -1]) { put(spots, [at[0] + nx * side, at[1] + ny * side, at[2] + .5 + (k % 3) * .1]); normals.push(0, 1, 0); uvs.push(far / 150, side > 0 ? 0 : 1) }
+        if (i) { const n = spots.length / 3 - 2; indices.push(n - 2, n, n - 1, n - 1, n, n + 1, n - 2, n - 1, n, n - 1, n + 1, n) }
+      })
+    }
+    if (indices.length) lit(mesh(spots, normals, uvs, indices), chalkSkin())
+    // On the duckboards the start is chequers, as the race's is.
+    for (const { x, y, z, heading, wide } of starts) lit(decal(x, y, z + .3, heading + Math.PI / 2, 0, wide, 51), startSkin())
+    return finish(paving, node)
   }
   let layRows: ReturnType<typeof rowView> | undefined
+  /** Where a car cannot cross: things of that room's in a row, as along the race's road (rows.ts). */
+  function finish(paving: Paving, node: Entity) {
+    layRows ??= rowView(app, metres, paving.room!)
+    layRows(node, paving.kerbs.map(({ a, b }) => ({ face: a, back: b })), middles(paving.lines))
+    root.addChild(node)
+    return node
+  }
   function buildTaped(paving: Paving, look: (typeof looks)[string]) {
     const node = new Entity('Road', app)
     const add = (made: Mesh, material: StandardMaterial) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: false, receiveShadows: false }); node.addChild(part) }
@@ -166,11 +209,7 @@ export function roadView(app: AppBase, metres: number) {
     }
     for (const { x, y, z, heading, climb, wide } of paving.arrows) add(decal(x, y, z + .3, heading, climb, wide * 1.05, wide * .95), tapeArrowSkin(look.arrow[Number(z > 6)]))
     for (const { x, y, z, heading, wide } of paving.starts) add(decal(x, y, z + .3, heading + Math.PI / 2, 0, wide, 9), (look.drawn ? strokeSkin : tapeSkin)(look.arrow[0]))
-    // Where a car cannot cross: things of that room's in a row, as along the race's road (rows.ts).
-    layRows ??= rowView(app, metres, paving.room!)
-    layRows(node, paving.kerbs.map(({ a, b }) => ({ face: a, back: b })), middles(paving.lines))
-    root.addChild(node)
-    return node
+    return finish(paving, node)
   }
 
   // ---------------------------------------------------------------- boards over something, and their rails
@@ -283,33 +322,67 @@ export function roadView(app: AppBase, metres: number) {
   /** The boards and rails of a road, in a room's own make if it has one. */
   function boards(paving: Paving, node: Entity) {
     const room = paving.room && deckLooks[paving.room] ? paving.room : 'plain', look = deckLooks[room]
-    const add = (made: Mesh, material: StandardMaterial, cast: boolean) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: cast, receiveShadows: true }); node.addChild(part) }
+    const add = (made: Mesh, material: StandardMaterial, cast: boolean, receive = true) => { const part = new Entity('Road part', app); part.addComponent('render', { meshInstances: [new MeshInstance(made, material)], castShadows: cast, receiveShadows: receive }); node.addChild(part); return part.render!.meshInstances[0] }
+    if (room === 'kitchen') return shadedBoards(paving, look, add)
     for (const deck of paving.decks) {
       add(flat(deck, look.every), deckSkin(room), true)
       for (const line of [deck.a, deck.b]) add(skirt(line, deck.along, 5), plainSkin(look.side), false)
     }
     for (const rail of paving.rails) add(kerb(rail), railSkin(room), true)
   }
+  let sunReaching: ReturnType<typeof sunPast> | undefined
+  /** What shows of a board's colour where the sun does not reach it, and what the sun adds: as the Kitchen's own floor is, in its shade and out of it. */
+  const inShade = new Color(.66, .66, .61), inSun = new Color(.85, .82, .81)
+  /** The Kitchen's boards, lit as its floor is: the shade of the room is soft and worked out beforehand (soft-shade.ts), and only what moves casts a shadow on them as it is drawn. */
+  function shadedBoards(paving: Paving, look: (typeof deckLooks)[string], add: (made: Mesh, material: StandardMaterial, cast: boolean, receive?: boolean) => MeshInstance) {
+    sunReaching ??= sunPast(app)
+    const shaded = (name: string, made: Mesh, from: StandardMaterial, cast: boolean, receive: boolean) => {
+      // A mesh that has been sent off without colours is never given any, so it is made again with them.
+      const [spots, normals, uvs, indices]: number[][] = [[], [], [], []]
+      made.getPositions(spots); made.getNormals(normals); made.getUvs(0, uvs); made.getIndices(indices)
+      made.destroy()
+      add(mesh(spots, normals, uvs, indices, sunReaching!(spots).flatMap(sun => { const c = Math.round(sun * 255); return [c, c, c, 255] })), skin('shaded ' + name, material => {
+        const { r, g, b } = from.diffuseMap ? Color.WHITE : from.diffuse, tint = (by: Color) => new Color(by.r * r, by.g * g, by.b * b)
+        Object.assign(material, { diffuseMap: from.diffuseMap, emissiveMap: from.diffuseMap, diffuse: tint(inSun), emissive: tint(inShade), diffuseVertexColor: true, gloss: from.gloss })
+      }), cast, receive).mask = MASK_AFFECT_LIGHTMAPPED
+    }
+    for (const deck of paving.decks) {
+      shaded('deck', flat(finer(deck), look.every, 0, 10), deckSkin('kitchen'), false, true)
+      // Its own shadow is cast from its underside, or the top would be in it.
+      add(flat(deck, look.every, -5), deckSkin('kitchen'), true, false).mask = MASK_AFFECT_LIGHTMAPPED
+      for (const line of [deck.a, deck.b]) shaded('side', skirt(line, deck.along, 5), plainSkin(look.side), false, false)
+    }
+    for (const rail of paving.rails) shaded('rail', kerb(rail), railSkin('kitchen'), true, false)
+  }
 
   /** Unit positions to the scene's: along, up and across. */
   const put = (spots: number[], [x, y, z]: number[]) => spots.push(x * metres, z * metres, y * metres)
-  function mesh(spots: number[], normals: number[], uvs: number[], indices: number[]) {
+  function mesh(spots: number[], normals: number[], uvs: number[], indices: number[], colours?: number[]) {
     const made = new Mesh(app.graphicsDevice)
     made.setPositions(spots)
     made.setNormals(normals)
     made.setUvs(0, uvs)
+    if (colours) made.setColors32(colours)
     made.setIndices(indices)
     made.update()
     return made
   }
-  /** A flat strip between its two edges; the picture goes once along every `every` units. */
-  function flat({ a, b, along }: Strip, every: number, up = 0) {
-    const spots: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+  /** The same strip, with a point halfway between each and the next. */
+  function finer({ a, b, along }: Strip): Strip {
+    const halves = <T,>(all: readonly T[], half: (p: T, q: T) => T) => all.flatMap((p, i) => i ? [half(all[i - 1], p), p] : [p]), middle = (p: Strip['a'][number], q: Strip['a'][number]) => p.map((v, k) => (v + q[k]) / 2) as typeof p
+    return { a: halves(a, middle), b: halves(b, middle), along: halves(along, (p, q) => (p + q) / 2) }
+  }
+  /** A flat strip between its two edges, in so many pieces `across`; the picture goes once along every `every` units. */
+  function flat({ a, b, along }: Strip, every: number, up = 0, across = 1) {
+    const spots: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = [], row = across + 1
     a.forEach((left, i) => {
-      put(spots, [left[0], left[1], left[2] + up]); put(spots, [b[i][0], b[i][1], b[i][2] + up])
-      normals.push(0, 1, 0, 0, 1, 0)
-      uvs.push(along[i] / every, 0, along[i] / every, 1)
-      if (i) { const k = i * 2; indices.push(k - 2, k, k - 1, k - 1, k, k + 1, k - 2, k - 1, k, k - 1, k + 1, k) }
+      for (let j = 0; j < row; j++) {
+        const t = j / across
+        put(spots, [left[0] + (b[i][0] - left[0]) * t, left[1] + (b[i][1] - left[1]) * t, left[2] + (b[i][2] - left[2]) * t + up])
+        normals.push(0, 1, 0)
+        uvs.push(along[i] / every, t)
+        if (i && j) { const k = i * row + j - 1; indices.push(k - row, k, k - row + 1, k - row + 1, k, k + 1, k - row, k - row + 1, k, k - row + 1, k + 1, k) }
+      }
     })
     return mesh(spots, normals, uvs, indices)
   }
@@ -332,6 +405,7 @@ export function roadView(app: AppBase, metres: number) {
     return mesh(spots, [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2])
   }
   function build(paving: Paving) {
+    if (paving.room === 'beach') return buildScored(paving)
     if (paving.room && looks[paving.room]) return buildTaped(paving, looks[paving.room])
     const node = new Entity('Road', app)
     const add = (made: Mesh, material: StandardMaterial, shadows: boolean, cast = false) => {
@@ -354,6 +428,9 @@ export function roadView(app: AppBase, metres: number) {
     if (paving === shown) return
     if (shown) made.get(shown)!.enabled = false
     shown = paving
+    const scored = paving?.room === 'beach' ? paving : undefined
+    if (scored) inSand ??= sandRoad(app)
+    inSand?.(scored, scored && strokesFor(scored).sand)
     if (paving) (made.get(paving) ?? made.set(paving, build(paving)).get(paving)!).enabled = true
   }
 }

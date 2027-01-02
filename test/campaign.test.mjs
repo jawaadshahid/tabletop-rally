@@ -289,13 +289,13 @@ test('the side of the crib swings open about its foot: it starts at the hit, goe
   assert.ok(upper.z + cribGate.top - fold < 163.5 && lower.z < 163.5)
 })
 
-test('the ball pit: one touch ends it, there is no way out while the baby is awake, and only the fourth or fifth thing dug up is the pacifier', () => {
+test('the ball pit: one touch ends it, there is no way out while the baby is awake, and the pacifier is one of the last two of the second lot of rings', () => {
   // Standing still is no way to hide, and moves no balls.
   const { game } = upTo('pit')
   for (let k = 0; k < 120 * 25 && game.run.phase !== 'done'; k++) game.step(idle)
   assert.deepEqual([game.run.result.stars, game.tot.stage], [0, 'caught'])
   // Straight for the way out: it is held in, and so is a car that has been put down outside.
-  const { game: shut } = upTo('pit'), { car } = shut.me, { exit, buried } = babyRules, out = shut.race.course.pose(exit)
+  const { game: shut } = upTo('pit'), { car } = shut.me, { exit, buried: lots } = babyRules, out = shut.race.course.pose(exit)
   let furthest = -Infinity
   for (let k = 0; k < 120 * 3 && shut.tot.stage === 'pit'; k++) {
     if (!(k % 60)) Object.assign(car, { x: out.x - Math.cos(out.heading) * 70, y: out.y - Math.sin(out.heading) * 70, heading: out.heading, vx: 500 * Math.cos(out.heading), vy: 500 * Math.sin(out.heading) })
@@ -304,10 +304,20 @@ test('the ball pit: one touch ends it, there is no way out while the baby is awa
   }
   assert.ok(furthest < -20, 'got to ' + furthest.toFixed(0))
   for (const seed of [1, 2]) {
-    const { game: dig, drive } = upTo('pit', seed), found = []
-    while (dig.tot.stage === 'pit') { dig.step(drive()); if (dig.run.said) { found.push(dig.run.said.text); dig.run.said = undefined } }
+    const { game: dig, drive } = upTo('pit', seed), [first, second] = lots, shown = () => dig.tot.marks().filter(({ tone }) => tone === 'dig').map(({ x, y }) => x + ',' + y), toys = new Set()
+    let found = 0, pacifier
+    while (dig.tot.stage === 'pit') { 
+      dig.step(drive())
+      if (dig.run.moments.splice(0).includes('take')) { found++; if (/^Give/.test(dig.tot.hud())) pacifier = found }
+      for (const { kind } of dig.tot.things()) if (!/block|ball|dummy/.test(kind)) toys.add(kind)
+      const rings = shown()
+      if (found < first.length) assert.ok(rings.every(ring => first.some(spot => spot.join() === ring)), 'no more rings until the first lot is done')
+      else assert.ok(rings.every(ring => second.some(spot => spot.join() === ring)))
+      if (/^Find/.test(dig.tot.hud())) assert.ok(dig.tot.hud().includes(`${found} dug up`))
+    }
     assert.equal(dig.tot.stage, 'asleep')
-    assert.equal(found.findIndex(text => /pacifier! Take/.test(text)) - found.findIndex(text => /rattle/.test(text)), 3 + seed % 2, found.join(' / '))
+    assert.equal(pacifier, first.length + second.length - seed % 2)
+    assert.ok(toys.size >= 5, [...toys].join())
     assert.ok(dig.tot.baby().dummy)
     // A driver who has the pacifier and then just waits is not caught: the baby takes the pacifier when it gets there.
     const { game: wait, drive: digging } = upTo('pit', seed)
@@ -316,19 +326,26 @@ test('the ball pit: one touch ends it, there is no way out while the baby is awa
     assert.equal(wait.tot.stage, 'asleep')
   }
   const { pit } = nursery.hazards
-  for (const [x, y] of buried) assert.ok(Math.hypot(x - pit.x, y - pit.y) < pit.radius - babyRules.digs, x + ',' + y)
+  const all = lots.flat(), baby = upTo('pit').game.tot.baby().place
+  for (const [x, y] of all) {
+    assert.ok(Math.hypot(x - pit.x, y - pit.y) < pit.radius - babyRules.digs - 25, x + ',' + y + ' is at the wall')
+    assert.ok(Math.hypot(x - baby.x, y - baby.y) > 130, x + ',' + y + ' is under the baby')
+    for (const [u, v] of all) assert.ok(u === x && v === y || Math.hypot(x - u, y - v) > 2.14 * babyRules.digs, 'no two touch')
+  }
 })
 
 test('the ball pit: any of the car over any of a ring has up what is there, the first time, whatever way it crosses and however fast', () => {
   const { digs, buried, seen } = babyRules, { pit } = nursery.hazards, still = { napping: () => false, lull: () => undefined, sides: [{ side: 'front', sample: 100 }], strikes: () => 0, allowed: 3, strike() {}, moment() {}, say() {} }
   // The bubble task's race moves the car through the balls; the boss's rules are begun again for each crossing.
   let game, used = 0, crossed = 0, grazed = 0, missed = 0
-  for (const [x, y] of buried) for (const way of [.2, 1.7, 3.3, 5]) for (const off of [-76, -66, -45, -20, 0, 20, 45, 66, 76]) for (const [speed, boost] of [[170, false], [400, false], [650, true]]) {
+  for (const [x, y] of buried.flat()) for (const way of [.2, 1.7, 3.3, 5]) for (const off of [-76, -66, -45, -20, 0, 20, 45, 66, 76]) for (const [speed, boost] of [[170, false], [400, false], [650, true]]) {
     if (!(used++ % 40)) { game = campaignEvent('nursery', 'task'); while (game.run.phase === 'countdown') game.step(idle) }
     const { course } = game.race, { car } = game.me, me = { car, laps: 1, sample: 0, recovery: 0 }, tot = babyBoss({ race: { course, driver: () => me }, seed: 1, ease: false, ...still }), cos = Math.cos(way), sin = Math.sin(way)
     Object.assign(car, course.pose(seen + 1), { vx: 0, vy: 0, vz: 0, turn: 0, phase: 'surface' })
     for (const sample of [0, seen + 1]) { me.sample = sample; tot.step([]); for (let k = 0; k < 80; k++) tot.film(); tot.skip() }
     assert.equal(tot.stage, 'pit')
+    // For one of the second lot the first is driven over, and the rings that then come have to be down.
+    if (!buried[0].some(([u, v]) => u === x && v === y)) { for (const [x, y] of buried[0]) { Object.assign(car, { x, y }); tot.step([]) } Object.assign(car, { x: pit.x + 200, y: pit.y - 200 }); for (let k = 0; k < 120 * 1.3; k++) tot.step([]) }
     Object.assign(car, { x: x - cos * 125 - sin * off, y: y - sin * 125 + cos * off, heading: way, vx: speed * cos, vy: speed * sin })
     if (Math.hypot(car.x - pit.x, car.y - pit.y) > pit.radius - 40) continue
     const there = () => tot.marks().some(mark => mark.tone === 'dig' && mark.x === x && mark.y === y)
@@ -343,7 +360,7 @@ test('the ball pit: any of the car over any of a ring has up what is there, the 
     }
     if (on) { crossed++; if (Math.abs(off) > digs) grazed++; if (!up) missed++ }
   }
-  assert.ok(crossed > 250 && grazed > 10, crossed + ' crossings, ' + grazed + ' of them only grazing it')
+  assert.ok(crossed > 400 && grazed > 15, crossed + ' crossings, ' + grazed + ' of them only grazing it')
   assert.equal(missed, 0)
 })
 

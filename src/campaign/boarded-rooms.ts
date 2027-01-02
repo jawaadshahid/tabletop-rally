@@ -1,7 +1,8 @@
-// The Kitchen's and the Supermarket's races on an event's own road: as their servers run them (server/kitchen-race.ts, supermarket-race.ts),
+// The Kitchen's, the Supermarket's and the Beach's races on an event's own road: as their servers run them (server/kitchen-race.ts, supermarket-race.ts),
 // with everything in the room moving, but for who helps a car that is off the road. That is the campaign's own business (on-boards.ts).
 import { trackRace } from '../../server/garage-race.ts'
 import type { Extras, Laid } from '../../server/garage-race.ts'
+import { fixedStep } from '../driving.ts'
 import { beach } from '../beach/beach-course.ts'
 import { packBeach } from '../beach/beach-motion.ts'
 import { beachHazards } from '../beach/hazards.ts'
@@ -29,6 +30,8 @@ export const boardedSupermarket = (seed: number, { track, edges }: Laid, help: H
 export const boardedBeach = (seed: number, { track, edges }: Laid, help: Help) => trackRace(track, ({ world }) => {
   let r = seed * 7919 + 13
   const hazards = beachHazards(beach.hazards, world, () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296), shove = lightBooks(beach.track, world)
-  return { step(cars) { shove(cars); hazards.step(cars) }, driver(session) { hazards.settle(); return help(session) }, clear: () => true, moving: true,
+  // As on its server, the sea, the crab and the rest wait for the start, and run on a little after the end.
+  let left = 0
+  return { step(cars, busy) { shove(cars); left = busy ? 4 : Math.max(0, left - fixedStep); if (left) hazards.step(cars) }, driver(session) { hazards.settle(); return help(session) }, clear: () => true, moving: true,
     state: drivers => ({ beach: packBeach({ ...hazards.clock, held: [...drivers].reduce((bits, [slot, { car }]) => car.caught ? bits | 1 << slot : bits, 0) }) }) }
 }, sample => edges[sample])

@@ -52,6 +52,8 @@ production build.
 - Faces the camera can never see, inside or behind other things, are left out (`find_unseen` marks them, `leave_out` drops them after the bake). It makes room for more to look at. After a
   change to the camera's angle, build again.
 - Two faces in one plane flicker as the camera moves. Where two pieces meet, make one a millimetre or so prouder than the other.
+- Where the road goes on over a joint, as from a ramp to a brick deck, both edges are square and meet exactly (`joints` in `furniture.py`). A rounded edge or a lap
+  of a few millimetres there bakes as a dark line across the road.
 - `make_prints.py` draws the crayon drawings and the book covers on one sheet, `textures/prints.png`. Lettering is modelled, in Fredoka
   (`textures/Fredoka-SemiBold.ttf`, with its licence; overlapping strokes joined, or the letters tear), so that it is the same on every computer.
 - Rugs and drawings are flat and drive like the floor. Their patterns lie side by side, not on top of each other, or they would flicker.

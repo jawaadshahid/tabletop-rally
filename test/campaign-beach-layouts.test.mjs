@@ -36,7 +36,7 @@ test('the Beach’s task and boss each have a road of their own, all the way rou
     assert.ok(Math.min(...edges) >= 60, `${event}: ${Math.min(...edges)} at its narrowest`)
     assert.equal(track.gates.length, 0)
     // A bed under it wherever it is on the sand, edges, and arrows the way it goes.
-    for (const kind of ['bedSand', 'deck', 'lane', 'grid']) assert.ok(things.some(thing => thing.kind === kind), `${event}: no ${kind}`)
+    for (const kind of ['bedSand', 'lane', 'grid']) assert.ok(things.some(thing => thing.kind === kind), `${event}: no ${kind}`)
     assert.ok(things.filter(thing => thing.kind === 'grid').length >= track.points.length / 10, `${event}: arrows`)
     assert.equal(campaignEvent('beach', event, { seed: 1 }).own, true)
     assert.equal(campaignEvent('beach', event, { seed: 1 }).race.course.n, track.points.length)
