@@ -52,7 +52,7 @@ export const markBeat = .07
  *  runs out, and `reach` a faint red one round something that is not to be come near. */
 export type Mark = Spot & { /** Drawn this much higher, over what would hide it, and brought in line with the camera so that it is still seen round the spot it is for. */ over?: number; /** How it lies where the road climbs, in radians, and which way that is. */ climb?: number; heading?: number; radius: number
   /** How many times longer than it is wide, the way it is headed: 1 is round. */ long?: number; tone: 'warn' | 'hot' | 'safe' | 'blue' | 'dig' | 'pounce' | 'ghost' | 'pot' | 'park' | 'count' | 'reach' }
-export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'clod' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'ball0' | 'ball1' | 'ball2' | 'ball3' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
+export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'clod' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'boat' | 'teddy' | 'stacker' | 'dummy' | 'ball0' | 'ball1' | 'ball2' | 'ball3' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
   | 'note0' | 'note1' | 'note2' | 'note3' | 'note4' | 'landing' | 'landingOn' | 'string'
   /** A room laid out again for one event (layouts.ts): what its road is made of, and its fences. */
   | 'paper' | 'print' | 'plank' | 'ruler' | 'pencil' | 'spill'
