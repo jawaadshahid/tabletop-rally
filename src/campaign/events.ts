@@ -37,6 +37,7 @@ import { bubbleDrift, carriedAlong } from './layouts/nursery.ts'
 import { awakeBaby } from './awake-baby.ts'
 import { babyBoss, goneFromCrib } from './baby-boss.ts'
 import type { BabyBoss } from './baby-boss.ts'
+import { boardedBeach, boardedKitchen, boardedSupermarket } from './boarded-rooms.ts'
 import { helpedStars, hidesTicket } from './house.ts'
 import type { EventId } from './house.ts'
 import type { GarageWorld } from '../garage/garage-physics.ts'
@@ -179,18 +180,21 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   const route = study || event === 'race' ? undefined : roomLayouts[room]?.[event]?.(seed), paved = route && pave(route.track, route.things, room)
   // What stands in the rows beside it is as solid as it is drawn (rows.ts).
   const routed = route && paved && { ...route, track: { ...route.track, colliders: solidRows(route.track.colliders, paved.paving) } }, layout: Layout | undefined = study ?? routed
+  /** Puts a car that has come off the raised parts of an event's own road back on them (on-boards.ts). */
+  let boards: ReturnType<typeof onBoards> | undefined
+  const aboard = (session: Session, how: Parameters<typeof onBoards>[1] = {}) => boards = onBoards(session, { edges: routed!.edges, ...how })
   const race = drawn ? trackRace(routed?.track ?? direct[drawn].track, scene => {
     props = scene.props
     const run = hazards = direct[drawn].run(scene, seed, boss === 'baby' ? () => coming() : undefined, room === 'bedroom' && event === 'task', () => !!tot?.escaped)
     support = scene.world.support
-    return { step: cars => run.step(cars), driver: run.rescue, clear: () => true, moving: true, state: () => ({}) }
+    return { step: cars => run.step(cars), driver: routed && room === 'nursery' && !boss ? session => aboard(session) : run.rescue, clear: () => true, moving: true, state: () => ({}) }
   }, sample => (routed?.edges ?? direct[drawn].edges)[sample])
     : room === 'bathroom' ? trackRace(routed?.track ?? bathroom.track, scene => {
       const run = water = bathroomHazards(bathroom.hazards, scene.world)
       support = scene.world.support
       return { step: cars => run.step(cars, scene.props), clear: () => true, moving: true, state: () => ({ bathroom: packBathroom(run) }),
         // The race leaves crashed cars out of what the hazards are given.
-        driver(session) { const unstick = officeUnstick(session), { car } = session.state; return { step(controls) { if (car.phase === 'crashed') run.gone(car); unstick.step(controls) } } } }
+        driver(session) { const unstick = boss && routed ? aboard(session, { chased: true }) : officeUnstick(session), { car } = session.state; return { step(controls) { if (car.phase === 'crashed') run.gone(car); unstick.step(controls) } } } }
     }, sample => (routed?.edges ?? bathroom.edges)[sample])
     : study ? trackRace(study.track, scene => {
       // The Study routed out again for its task and for its boss (layouts.ts). In the cat's arena nothing else in the room moves.
@@ -206,13 +210,15 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
           } }
         } }
     }, sample => study.edges[sample])
-    : routed && room === 'kitchen' ? kitchenRace(routed) : routed && room === 'garden' ? gardenRace(routed, seed) : routed && room === 'supermarket' ? supermarketRace(seed, routed) : routed && room === 'beach' ? beachRace(seed, routed)
+    : routed && room === 'kitchen'
+      // Not once the egg is on the floor or in the pan: then the car stands still, and that is looked at.
+      ? boardedKitchen(routed, session => aboard(session, { over: () => (rule?.egg?.().state ?? 'riding') !== 'riding' })) : routed && room === 'garden' ? gardenRace(routed, seed) : routed && room === 'supermarket' ? boardedSupermarket(seed, routed, session => aboard(session, { chased: !!boss })) : routed && room === 'beach' ? event === 'task' ? boardedBeach(seed, routed, session => aboard(session)) : beachRace(seed, routed)
     : room === 'garage' && routed && !boss ? trackRace({ ...routed.track, gym: robotless.gym }, () => ({
       // Knocked off the boards of the gym circuit, a car is put back on them (on-boards.ts).
       step() {}, clear: () => true, moving: true, state: () => ({}), driver: session => onBoards(session, { clear: circuit.beam.bells.map(([x, y]) => ({ x, y, z: circuit.beam.high })) }),
     }), sample => routed.edges[sample])
     // So is one that comes off the boards of the vacuum's road. What the vacuum makes of that is in rules.ts.
-    : room === 'garage' && boss ? trackRace(routed ? { ...routed.track, gym: robotless.gym } : robotless, () => ({ step() {}, clear: () => true, moving: true, state: () => ({}), driver: session => onBoards(session, { chased: true }) }), routed && (sample => routed.edges[sample])) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true, noBooks) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
+    : room === 'garage' && boss ? trackRace(routed ? { ...routed.track, gym: robotless.gym } : robotless, () => ({ step() {}, clear: () => true, moving: true, state: () => ({}), driver: session => onBoards(session, { chased: true, waits: true }) }), routed && (sample => routed.edges[sample])) : air ? gamesRace(seed, air) : room === 'living' && event === 'task' ? livingRace(seed, true, noBooks) : pads ? livingRace(seed, false, padSurfaces(pads), world => { triangles = world.triangles }) : hosted[room as Exclude<BuiltRoom, DirectRoom>](seed)
   const { n, finishSample } = race.course
   const sides = room !== 'nursery' ? [] : [...new Set(nursery.hazards.baby.spots.map(spot => spot.side))].map(side => {
     const here = nursery.hazards.baby.spots.filter(spot => spot.side === side), { grab } = here[Math.floor(here.length / 2)]
@@ -224,6 +230,9 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   // The paper round starts out on the paper, facing the way it comes from.
   else if (round) race.join(0, { ...paperStart(), nextGate: 0 }, 1)
   else { const from = starts[`${room}/${event}`]; race.join(0, from === undefined ? undefined : race.restartNear(from, 1)) }
+  // The Garage alone leaves a jammed car to the Recover button, and a rival has nobody to press it. Lying for ever on the mower's handle, past
+  // the jump, one sets the blade off again and again, and that throws whoever comes over the jump off it. So rivals are helped as in the other rooms.
+  const helpers = new Map(room !== 'garage' ? [] : rivals.map(({ slot }) => { const { car, recover } = race.driver(slot); return [slot, officeUnstick({ state: { car }, course: race.course, recover } as Session)] }))
   const me = race.driver(0), task = collects[room] ?? rules.bubbles, ordered = !!task.ordered, high = room === 'nursery' ? 45 : 80
   /** The pieces the car has, in the order it took them: the shredder takes the last one back with the car. */
   const has: number[] = []
@@ -379,9 +388,12 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     }
     run.time += fixedStep
     const racing = rivals.filter(rival => !rival.home), cars = [0, ...racing.map(({ slot }) => slot)].map(slot => race.driver(slot).car)
-    race.step([{ slot: 0, controls: rule?.before?.(controls) ?? controls }, ...racing.map(({ slot, mind }) => ({ slot, controls: mind.drive(race.driver(slot), cars.filter(car => car !== race.driver(slot).car)) }))], true, true)
+    const theirs = racing.map(({ slot, mind }) => ({ slot, controls: mind.drive(race.driver(slot), cars.filter(car => car !== race.driver(slot).car)) }))
+    race.step([{ slot: 0, controls: rule?.before?.(controls) ?? controls }, ...theirs], true, true)
+    for (const { slot, controls } of theirs) helpers.get(slot)?.step(controls)
     for (const rival of racing) if (race.driver(rival.slot).laps >= rules.laps && me.laps < rules.laps) rival.home = run.time
-    const { sample } = me, moved = wrap(sample - before, n)
+    // Lying under the road that it has come off, it is as far on as it was up there, whatever other stretch of it is down here.
+    const sample = boards?.fell ?? me.sample, moved = wrap(sample - before, n)
     came += moved > n / 2 ? moved - n : moved
     before = sample
     if (me.laps > laps) { laps = me.laps; run.moments.push('lap') }
