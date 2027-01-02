@@ -44,11 +44,13 @@ import { closeCall, justMissed, lastMoment, narrowEscapes } from './near-miss.ts
 type Race = ReturnType<typeof trackRace>
 export type Hit = readonly [slot: number, material: string, speed: number, ...rest: unknown[]]
 export type Spot = { x: number; y: number; z: number }
+/** How much wider than it is a ring that beats gets, and how much narrower. */
+export const markBeat = .07
 /** A ring or disc on the road. `safe` ones are places to stand. `park` is a green ring to stop in, `count` a red one that closes as time
  *  runs out, and `reach` a faint red one round something that is not to be come near. */
-export type Mark = Spot & { /** How it lies where the road climbs, in radians, and which way that is. */ climb?: number; heading?: number; radius: number
+export type Mark = Spot & { /** Drawn this much higher, over what would hide it, and brought in line with the camera so that it is still seen round the spot it is for. */ over?: number; /** How it lies where the road climbs, in radians, and which way that is. */ climb?: number; heading?: number; radius: number
   /** How many times longer than it is wide, the way it is headed: 1 is round. */ long?: number; tone: 'warn' | 'hot' | 'safe' | 'blue' | 'dig' | 'pounce' | 'ghost' | 'pot' | 'park' | 'count' | 'reach' }
-export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'clod' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
+export type ThingKind = 'nine' | 'rope' | 'pointer' | 'trolley' | 'bee' | 'mower' | 'tin' | 'clod' | 'photo' | 'ticket' | 'car' | 'block' | 'duck' | 'rattle' | 'dummy' | 'ball0' | 'ball1' | 'ball2' | 'ball3' | 'board' | 'ourGoal' | 'theirGoal' | 'line' | 'aimLine' | 'shotLine' | 'potLine' | 'missLine'
   | 'note0' | 'note1' | 'note2' | 'note3' | 'note4' | 'landing' | 'landingOn' | 'string'
   /** A room laid out again for one event (layouts.ts): what its road is made of, and its fences. */
   | 'paper' | 'print' | 'plank' | 'ruler' | 'pencil' | 'spill'
@@ -190,23 +192,36 @@ function dress(skin: Exclude<Skin, 'wave'>, { place }: Table, front: number, tim
 type ChaseSpec = { skin: Skin; quick: number; units: number; soaks: number; tuning?: Partial<ChaseTuning>; caught: string; won: string; clean: string; lost: string; unit: string; throws?: number
   /** Whatever else there is to it. `at` is how far along the car is. */
   also?: (table: Table, chase: ReturnType<typeof chaser>, /** Something of its own has hit the car: that costs a life, as being caught does. */ hit: () => void) => { step(at: number): void; things?(): Thing[]; marks?(): Mark[]; off?(sample: number): number } }
+/** While a car that has come off the boards lies on the floor, what is after it comes on as ever, and can have it there. But it is not put
+ *  back on them (on-boards.ts) under its nose: then it gets the moment that a car gets after a crash, and no more than that. Call it every
+ *  step: it says whether the car is not to be had just now. */
+function puttingBack({ race, along }: Table, hunt: ReturnType<typeof chaser>) {
+  const me = race.driver(0)
+  let times = me.recovery
+  return () => {
+    if (times === me.recovery) return me.car.phase === 'crashed'
+    times = me.recovery
+    hunt.putBack(along())
+    return true
+  }
+}
 /** Gets to the end of a stretch of road with something behind it. */
 function chased(table: Table, spec: ChaseSpec): Rule {
   const { race, ease } = table, me = race.driver(0), hunt = chaser(spec.quick, { ease, tuning: spec.tuning }), { chase } = hunt, life = lives(ease, spec.soaks), more = spec.also?.(table, hunt, () => { life.lost++; table.moment('grab') })
-  const escaped = narrowEscapes(spec.tuning?.bite ?? chaseTuning.bite)
+  const escaped = narrowEscapes(spec.tuning?.bite ?? chaseTuning.bite), safe = puttingBack(table, hunt)
   let ended = -1
   return {
     step() {
       const at = table.along()
       if (ended >= 0) { ended += fixedStep; return }
       if (at >= spec.units) { ended = 0; chase.stopped = true; table.moment('good'); return }
-      const caught = hunt.step(at, me.car.phase === 'crashed')
+      const helpless = safe(), caught = hunt.step(at, helpless)
       if (caught) {
         life.lost++
         table.moment('grab')
         sweep(table, spec.throws ?? 460)
       }
-      if (escaped(chase.gap, caught || me.car.phase === 'crashed', fixedStep)) closeCall(me.car, table.moment)
+      if (escaped(chase.gap, caught || helpless, fixedStep)) closeCall(me.car, table.moment)
       more?.step(at)
     },
     outcome: () => life.over() ? { stars: 0, line: spec.lost } : ended > 1.1 ? { stars: life.stars(), line: life.lost ? `${spec.won} ${count(life.lost, spec.unit)}.` : spec.clean } : undefined,
@@ -542,16 +557,13 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
 /** It follows the car round. Hit the washer's pedal with the vacuum close behind, and it drives into the jet. `laps` is how many times round
  *  there is to do it in, and need not be whole. `tuning` is how it chases (chase.ts). */
 function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { quick: number; soakings: number; laps: number; soaks: number; tuning: Partial<ChaseTuning> }): Rule {
-  const { race } = table, me = race.driver(0), hunt = chaser(quick, { ease: table.ease, tuning }), { chase } = hunt, life = lives(table.ease, soaks), { jet, trigger } = shed.washer!, escaped = narrowEscapes(tuning.bite ?? chaseTuning.bite)
-  let wet = 0, last = -9, over = 0, putBack = me.recovery
+  const { race } = table, me = race.driver(0), hunt = chaser(quick, { ease: table.ease, tuning }), { chase } = hunt, life = lives(table.ease, soaks), { jet, trigger } = shed.washer!, escaped = narrowEscapes(tuning.bite ?? chaseTuning.bite), safe = puttingBack(table, hunt)
+  let wet = 0, last = -9, over = 0
   return {
     step() {
       last += fixedStep
       if (wet >= soakings) { over += fixedStep; chase.stopped = true; return }
-      // While a car that has come off the boards lies on the floor the vacuum comes on as ever, and can have it there. But it is not put back
-      // on them (on-boards.ts) under the vacuum's nose: then it gets the moment that a car gets after a crash, and no more than that.
-      const helpless = me.car.phase === 'crashed' || putBack !== me.recovery
-      if (putBack !== me.recovery) { putBack = me.recovery; chase.front = Math.min(chase.front, table.along() - 90) }
+      const helpless = safe()
       const caught = hunt.step(table.along(), helpless)
       if (caught) { life.lost++; sweep(table, 440); table.moment('grab') }
       if (escaped(chase.gap, caught || helpless, fixedStep)) closeCall(me.car, table.moment)

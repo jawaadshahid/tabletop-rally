@@ -9,9 +9,32 @@ export const sharpness = [1.5, 1.2, 1]
 export const filmSharpness = 2
 /** Slower than this many ms a picture, on average over `over` of them, and it is made lighter. The first `settling` ms do not count. */
 export const tooSlow = 23, over = 80, settling = 1200
+/** The same for a phone that is saving its battery: an iPhone's Low Power Mode shows a page 30 pictures a second however little is drawn, so a
+ *  lighter one would be no quicker, only worse to look at. */
+export const tooSlowSaving = 45
+
+/** `gaps`: the ms between pictures while there was nothing to draw. Hardly any shorter than 30 a second, and the phone is holding the page to that. */
+export const saving = (gaps: number[]) => gaps.length >= 20 && [...gaps].sort((a, b) => a - b)[gaps.length >> 2] > 28
+const gaps: number[] = []
+let looking = 0
+/** Times the next second or two of the page standing still: a menu, a comic, a result. */
+function look() {
+  if (typeof requestAnimationFrame === 'undefined') return
+  const mine = ++looking
+  let before = 0, left = 60
+  requestAnimationFrame(function next(now) {
+    if (mine !== looking) return
+    // What is not a picture missed while the room is being made.
+    if (before && now - before < 100) { gaps.push(now - before); left-- }
+    if (gaps.length > 60) gaps.shift()
+    before = now
+    if (left) requestAnimationFrame(next)
+  })
+}
+look()
 
 /** Says when to go down a step. Give it how long each picture took. Holds and pauses (over 250 ms) are left out. */
-export function pace(from = 0) {
+export function pace(from = 0, limit = () => tooSlow) {
   let level = from, waited = 0, count = 0, sum = 0
   return {
     get level() { return level },
@@ -20,7 +43,7 @@ export function pace(from = 0) {
       if ((waited += ms) < settling) return false
       sum += ms
       if (++count < over) return false
-      const slow = sum / count > tooSlow
+      const slow = sum / count > limit()
       count = sum = 0
       if (!slow || level >= sharpness.length - 1) return false
       level++
@@ -36,16 +59,28 @@ const session = { get(key: string) { try { return sessionStorage.getItem(key) } 
 /** Keeps the canvas at the size this device can manage, where the track's own renderer sizes it for a full one. Call it just before every picture
  *  and never after: a canvas that changes its size is wiped, and whatever was drawn on it is shown black. */
 export function pictureCare(canvas: HTMLCanvasElement, device: { resizeCanvas(width: number, height: number): void }) {
-  const kept = pace(Math.min(sharpness.length - 1, Number(session.get(lightKey)) || 0))
+  const kept = pace(Math.min(sharpness.length - 1, Number(session.get(lightKey)) || 0), () => saving(gaps) ? tooSlowSaving : tooSlow)
+  const resize = device.resizeCanvas.bind(device)
+  let filming = false
+  const fit = () => {
+    const ratio = Math.min(devicePixelRatio || 1, filming && !kept.level ? filmSharpness : sharpness[kept.level]), w = Math.ceil(canvas.clientWidth * ratio), h = Math.ceil(canvas.clientHeight * ratio)
+    if (w && h && (canvas.width !== w || canvas.height !== h)) resize(w, h)
+  }
+  // The track's own renderer asks for a full one when the page changes its shape. It gets this one, so that it is not made twice.
+  device.resizeCanvas = fit
   return (ms: number, film = false) => {
     if (kept.tick(ms)) session.set(lightKey, String(kept.level))
-    const ratio = Math.min(devicePixelRatio || 1, film && !kept.level ? filmSharpness : sharpness[kept.level]), w = Math.ceil(canvas.clientWidth * ratio), h = Math.ceil(canvas.clientHeight * ratio)
-    if (w && h && (canvas.width !== w || canvas.height !== h)) device.resizeCanvas(w, h)
+    filming = film
+    fit()
   }
 }
 
 /** What is being played, kept for as long as it is. If the page starts and finds it, a race was cut off. */
-export const nowPlaying = (what?: string) => session.set(playingKey, what)
+export function nowPlaying(what?: string) {
+  session.set(playingKey, what)
+  if (what) looking++
+  else look()
+}
 export function cutOff() {
   const what = session.get(playingKey)
   nowPlaying()

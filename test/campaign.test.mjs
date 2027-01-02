@@ -7,9 +7,9 @@ import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
-import { babyRules } from '../src/campaign/baby-boss.ts'
+import { babyBoss, babyRules, overRing } from '../src/campaign/baby-boss.ts'
 import { cribGate, gateAt } from '../src/nursery/crib-gate.ts'
-import { pace, sharpness } from '../src/campaign/care.ts'
+import { pace, saving, sharpness, tooSlowSaving } from '../src/campaign/care.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
 import { covered, giantRules, leavingAt } from '../src/campaign/giant.ts'
 import { bedroom } from '../src/bedroom/bedroom-course.ts'
@@ -289,7 +289,7 @@ test('the side of the crib swings open about its foot: it starts at the hit, goe
   assert.ok(upper.z + cribGate.top - fold < 163.5 && lower.z < 163.5)
 })
 
-test('the ball pit: one touch ends it, there is no way out while the baby is awake, and only the third or fourth thing dug up is the pacifier', () => {
+test('the ball pit: one touch ends it, there is no way out while the baby is awake, and only the fourth or fifth thing dug up is the pacifier', () => {
   // Standing still is no way to hide, and moves no balls.
   const { game } = upTo('pit')
   for (let k = 0; k < 120 * 25 && game.run.phase !== 'done'; k++) game.step(idle)
@@ -307,7 +307,7 @@ test('the ball pit: one touch ends it, there is no way out while the baby is awa
     const { game: dig, drive } = upTo('pit', seed), found = []
     while (dig.tot.stage === 'pit') { dig.step(drive()); if (dig.run.said) { found.push(dig.run.said.text); dig.run.said = undefined } }
     assert.equal(dig.tot.stage, 'asleep')
-    assert.equal(found.findIndex(text => /pacifier! Take/.test(text)) - found.findIndex(text => /rattle/.test(text)), 2 + seed % 2, found.join(' / '))
+    assert.equal(found.findIndex(text => /pacifier! Take/.test(text)) - found.findIndex(text => /rattle/.test(text)), 3 + seed % 2, found.join(' / '))
     assert.ok(dig.tot.baby().dummy)
     // A driver who has the pacifier and then just waits is not caught: the baby takes the pacifier when it gets there.
     const { game: wait, drive: digging } = upTo('pit', seed)
@@ -317,6 +317,34 @@ test('the ball pit: one touch ends it, there is no way out while the baby is awa
   }
   const { pit } = nursery.hazards
   for (const [x, y] of buried) assert.ok(Math.hypot(x - pit.x, y - pit.y) < pit.radius - babyRules.digs, x + ',' + y)
+})
+
+test('the ball pit: any of the car over any of a ring has up what is there, the first time, whatever way it crosses and however fast', () => {
+  const { digs, buried, seen } = babyRules, { pit } = nursery.hazards, still = { napping: () => false, lull: () => undefined, sides: [{ side: 'front', sample: 100 }], strikes: () => 0, allowed: 3, strike() {}, moment() {}, say() {} }
+  // The bubble task's race moves the car through the balls; the boss's rules are begun again for each crossing.
+  let game, used = 0, crossed = 0, grazed = 0, missed = 0
+  for (const [x, y] of buried) for (const way of [.2, 1.7, 3.3, 5]) for (const off of [-76, -66, -45, -20, 0, 20, 45, 66, 76]) for (const [speed, boost] of [[170, false], [400, false], [650, true]]) {
+    if (!(used++ % 40)) { game = campaignEvent('nursery', 'task'); while (game.run.phase === 'countdown') game.step(idle) }
+    const { course } = game.race, { car } = game.me, me = { car, laps: 1, sample: 0, recovery: 0 }, tot = babyBoss({ race: { course, driver: () => me }, seed: 1, ease: false, ...still }), cos = Math.cos(way), sin = Math.sin(way)
+    Object.assign(car, course.pose(seen + 1), { vx: 0, vy: 0, vz: 0, turn: 0, phase: 'surface' })
+    for (const sample of [0, seen + 1]) { me.sample = sample; tot.step([]); for (let k = 0; k < 80; k++) tot.film(); tot.skip() }
+    assert.equal(tot.stage, 'pit')
+    Object.assign(car, { x: x - cos * 125 - sin * off, y: y - sin * 125 + cos * off, heading: way, vx: speed * cos, vy: speed * sin })
+    if (Math.hypot(car.x - pit.x, car.y - pit.y) > pit.radius - 40) continue
+    const there = () => tot.marks().some(mark => mark.tone === 'dig' && mark.x === x && mark.y === y)
+    let on = false, up = false
+    for (let k = 0; k < 150 && !on && (car.x - x) * cos + (car.y - y) * sin < 110; k++) {
+      game.step({ ...idle, gas: true, boost })
+      tot.step([])
+      if (!up && !there()) { up = true; assert.ok(overRing(car, { x, y }), 'not before the car is at it'); assert.ok(tot.marks().some(mark => mark.tone === 'ghost' && mark.x === x) && tot.things().some(({ kind }) => kind === 'rattle'), 'and it shows') }
+      // Worked out another way than the rules do: spots all over the car, against the ring as it is drawn.
+      const c = Math.cos(car.heading), s = Math.sin(car.heading)
+      for (let u = -19; u <= 19; u += 1.9) for (let v = -10; v <= 10; v += 2) if (Math.hypot(car.x + u * c - v * s - x, car.y + u * s + v * c - y) < digs) on = true
+    }
+    if (on) { crossed++; if (Math.abs(off) > digs) grazed++; if (!up) missed++ }
+  }
+  assert.ok(crossed > 250 && grazed > 10, crossed + ' crossings, ' + grazed + ' of them only grazing it')
+  assert.equal(missed, 0)
 })
 
 test('the baby goes where the car is going, shows its hand before it can grab, and a lullaby puts it to bed', () => {
@@ -1028,6 +1056,21 @@ test('a picture drawn too slowly gets lighter a step at a time, and a pause or o
   assert.equal(run(slow, 33, 100), 1)
   assert.equal(run(slow, 33, 3000), 1, 'and no further than the lightest')
   assert.equal(slow.level, sharpness.length - 1)
+})
+
+test('a phone saving its battery is not taken for a slow one', () => {
+  const many = (...ms) => Array.from({ length: 60 }, (_, i) => ms[i % ms.length])
+  // Low Power Mode as a real iPhone showed it: 33 ms, with one picture in eight early and the next as late.
+  assert.equal(saving(many(33, 33, 33, 17, 50, 33, 33, 33)), true)
+  assert.equal(saving(many(16.7)), false)
+  assert.equal(saving(many(8.3)), false)
+  assert.equal(saving(many(16.7, 33, 50)), false, 'a phone that is only busy')
+  assert.equal(saving([33, 33, 33]), false, 'too few to say')
+  const held = pace(0, () => tooSlowSaving)
+  for (let i = 0; i < 3000; i++) held.tick(33.3)
+  assert.equal(held.level, 0, 'thirty a second is all it is allowed')
+  for (let i = 0; i < 300; i++) held.tick(50)
+  assert.ok(held.level > 0, 'slower than that is slow')
 })
 
 test('the campaign steers as the game does: the stick, or the bar for whoever chose it', () => {

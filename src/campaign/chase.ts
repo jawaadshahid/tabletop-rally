@@ -18,6 +18,9 @@ export const chaseTuning = {
   falls: 560,
   /** units: it comes no nearer than this to a car that has crashed, or in the first `mercy` s after one is back on the road. */
   waits: 230, mercy: 1.2,
+  /** A car that came off the boards and is put back on them (on-boards.ts) has it at least this far behind, units. If it has had the car down
+   *  there already, no more than `lately` s ago, the car gets `dusted` s more than that mercy to be off: one fall is not to cost two lives. */
+  behind: 90, lately: 1.5, dusted: 1,
   /** What its speed is multiplied by for somebody who has lost three times running. */
   eased: .9,
 }
@@ -26,11 +29,12 @@ export const chaseTuning = {
 export function chaser(quick: number, { ease = false, tuning = {} as Partial<ChaseTuning> } = {}) {
   const rules = { ...chaseTuning, ...tuning }, rate = quick * (ease ? rules.eased : 1)
   const chase = { front: -rules.headStart, speed: 0, gap: rules.headStart, time: 0, stopped: false }
-  let since = rules.mercy
+  let since = rules.mercy, had = Infinity
   /** `at` is how far along the car is, and `helpless` whether it has crashed. Says when it has caught the car. */
   function step(at: number, helpless: boolean) {
     chase.time += fixedStep
-    since = helpless ? 0 : since + fixedStep
+    had += fixedStep
+    since = helpless ? Math.min(0, since) : since + fixedStep
     if (!chase.stopped && chase.time >= rules.wake) {
       const wanted = Math.max(rules.slowest * rate, Math.min(rules.fastest * rate, rules.cruise * rate + rules.pull * (at - chase.front - rules.keep)))
       chase.speed += Math.max(-rules.surge * fixedStep, Math.min(rules.surge * fixedStep, wanted - chase.speed))
@@ -41,6 +45,7 @@ export function chaser(quick: number, { ease = false, tuning = {} as Partial<Cha
     chase.gap = at - chase.front
     if (chase.stopped || chase.gap > rules.bite || since < rules.mercy) return false
     fallBack(rules.falls)
+    had = 0
     return true
   }
   function fallBack(units: number) {
@@ -48,5 +53,10 @@ export function chaser(quick: number, { ease = false, tuning = {} as Partial<Cha
     chase.front -= units
     chase.speed = Math.min(chase.speed, rules.slowest * rate)
   }
-  return { chase, step, fallBack }
+  /** The car has just been put back on the road, `at` along it. */
+  function putBack(at: number) {
+    chase.front = Math.min(chase.front, at - rules.behind)
+    if (had < rules.lately) since = -rules.dusted
+  }
+  return { chase, step, fallBack, putBack }
 }

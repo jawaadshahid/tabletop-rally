@@ -1,7 +1,8 @@
 // Draws what the campaign's rules put on the road (rules.ts): rings and cushions, and the trolley, the puck's goals and the rest. All of it
 // is out of plain boxes, balls and discs, to find out what is fun before anything is modelled.
 import { ADDRESS_CLAMP_TO_EDGE, BLEND_NORMAL, Color, Entity, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR, Mesh, MeshInstance, PIXELFORMAT_SRGBA8, StandardMaterial, Texture, TorusGeometry, CylinderGeometry } from 'playcanvas'
-import type { AppBase } from 'playcanvas'
+import type { AppBase, CameraComponent } from 'playcanvas'
+import { markBeat } from './rules.ts'
 import type { Mark, Thing, ThingKind } from './rules.ts'
 import { lostNine } from './lost-nine.ts'
 import { roadView, timbers } from './road-view.ts'
@@ -35,6 +36,8 @@ const models: Partial<Record<ThingKind, Part[]>> = {
     ...[1, -1].flatMap((z): Part[] => [{ shape: 'sphere', colour: 0x1b1f27, size: [4, 5, 4], at: [20, 38, z * 7.5] }, { shape: 'sphere', colour: 0xf5bd1f, size: [24, 14, 7], at: [-4, 17, z * 14] }])],
   rattle: [{ shape: 'cylinder', colour: 0xf4efe4, size: [7, 40, 7], at: [-14, 16, 0], turn: [0, 0, 90] }, { shape: 'sphere', colour: 0xe0567a, size: [30, 30, 30], at: [16, 16, 0] }, { shape: 'cylinder', colour: 0xf4efe4, size: [31, 5, 31], at: [16, 16, 0] }, { shape: 'torus', colour: 0x5fc3a4, size: [22, 24, 22], at: [-42, 16, 0], turn: [90, 0, 0] }],
   dummy: [{ shape: 'sphere', colour: 0x2f8be6, size: [9, 28, 40], at: [0, 14, 0] }, { shape: 'sphere', colour: 0xf4c89a, size: [20, 13, 13], at: [-10, 14, 0] }, { shape: 'sphere', colour: 0xffffff, size: [11, 14, 14], at: [4, 14, 0] }, { shape: 'torus', colour: 0xffffff, size: [24, 26, 24], at: [12, 6, 0], turn: [0, 0, 76] }],
+  // Balls out of the pit, in its own colours.
+  ...Object.fromEntries([0xe8635a, 0xf3c046, 0x5fb37c, 0x5d95d3].map((colour, i) => ['ball' + i, [{ shape: 'sphere', colour, size: [34, 34, 34] }]])),
   ticket: [{ shape: 'box', colour: 0xffd34d, size: [40, 26, 3], at: [0, 34, 0], flat: true }, { shape: 'box', colour: 0xffffff, size: [24, 4, 4], at: [0, 38, 0], flat: true }, { shape: 'box', colour: 0xffffff, size: [16, 4, 4], at: [-4, 30, 0], flat: true }],
   // The tune: its five notes, where they land on the piano, and the strings.
   note0: [{ shape: 'box', colour: 0xff4d5e, size: [1, 1, 1], opacity: .96, flat: true }], note1: [{ shape: 'box', colour: 0xff9a2e, size: [1, 1, 1], opacity: .96, flat: true }], note2: [{ shape: 'box', colour: 0xffdf3d, size: [1, 1, 1], opacity: .96, flat: true }], note3: [{ shape: 'box', colour: 0x35d07f, size: [1, 1, 1], opacity: .96, flat: true }], note4: [{ shape: 'box', colour: 0x3aa0ff, size: [1, 1, 1], opacity: .96, flat: true }],
@@ -64,7 +67,7 @@ const tones: Record<Mark['tone'], [number, number]> = { warn: [0xffc83d, .5], ho
 export const markTones = Object.keys(tones) as Mark['tone'][]
 
 /** The baby's own. */
-const toys = new Set(['block', 'duck', 'rattle', 'dummy'])
+const toys = new Set(['block', 'duck', 'rattle', 'dummy', 'ball0', 'ball1', 'ball2', 'ball3'])
 
 /** `room` is whose room it is, for one whose boards are painted (road-view.ts). */
 export function thingView(app: AppBase, metres: number, room = '') {
@@ -113,7 +116,7 @@ export function thingView(app: AppBase, metres: number, room = '') {
     }
     return skins.get('wood/' + look)!
   }
-  let hoop: Mesh | undefined, disc: Mesh | undefined
+  let hoop: Mesh | undefined, disc: Mesh | undefined, camera: Entity | undefined
   const root = new Entity('Campaign things', app), pools = new Map<string, Entity[]>()
   app.root.addChild(root)
   function part(on: Entity, { shape, colour, size, at = [0, 0, 0], turn = [0, 0, 0], opacity, flat }: Part, shadows = false, lit = 0, grain = '') {
@@ -204,12 +207,14 @@ export function thingView(app: AppBase, metres: number, room = '') {
       if (size) { const k = models[kind]!.length > 1 ? 1 : metres; node.setLocalScale(size[0] * k, size[2] * k, size[1] * k) }
       else node.setLocalScale(1, 1, 1)
     }
-    for (const { x, y, z, radius, tone, climb = 0, heading = 0, long = 1 } of marks) {
-      const node = take('mark:' + tone), beat = tone === 'warn' || tone === 'hot' || tone === 'dig' ? 1 + .07 * Math.sin(seconds * 11) : 1
+    for (const { x, y, z, radius, tone, climb = 0, heading = 0, long = 1, over = 0 } of marks) {
+      const node = take('mark:' + tone), beat = tone === 'warn' || tone === 'hot' || tone === 'dig' ? 1 + markBeat * Math.sin(seconds * 11) : 1
+      // Up the line from the spot to the camera, and that much smaller, it covers the same of the picture as it would lying there.
+      const eye = over ? (camera ??= (app.root.findComponents('camera') as CameraComponent[])[0]?.entity)?.getPosition() : undefined, up = eye ? over / (eye.y / metres - z) : 0
       node.enabled = true
-      node.setLocalPosition(x * metres, z * metres, y * metres)
+      node.setLocalPosition(x * metres + (eye ? (eye.x - x * metres) * up : 0), (z + over) * metres, y * metres + (eye ? (eye.z - y * metres) * up : 0))
       node.setLocalEulerAngles(0, -heading * deg, climb * deg)
-      node.setLocalScale(radius * beat * long, 1, radius * beat)
+      node.setLocalScale(radius * beat * long * (1 - up), 1, radius * beat * (1 - up))
     }
     for (const [kind, pool] of pools) for (let i = used.get(kind) ?? 0; i < pool.length; i++) pool[i].enabled = false
     if (!found) nine?.place()

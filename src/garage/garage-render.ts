@@ -45,6 +45,7 @@ import { castShadow, contactShadow, looseOutline } from './contact-shadow.ts'
 import { floorLook } from './floor-look.ts'
 import { brightness, groundLight, sunLines, sunReaching } from './ground-light.ts'
 import { frameWatch } from './frame-watch.ts'
+import { saving } from '../idle-pace.ts'
 import { paintTracks } from './paint-tracks.ts'
 import { gymCycle, robotAt, vacuumAt } from './gym.ts'
 import type { RogueRobot } from './gym.ts'
@@ -482,7 +483,7 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
       canvas.dataset.quality = next
     }
     setPicture(quality)
-    const watch = quality === 'phone' ? frameWatch() : undefined
+    const watch = quality === 'phone' ? frameWatch(saving) : undefined
     // A hidden page draws nothing, so the first frame after it says so.
     let returned = false
     if (watch) document.addEventListener('visibilitychange', () => { returned = true })

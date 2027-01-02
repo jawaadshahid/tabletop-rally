@@ -1,0 +1,135 @@
+// The campaign's events on raised roads of their own: a car that comes off one is put back on it (src/campaign/on-boards.ts), and a fall neither
+// pays nor costs more than it should under that event's rules. Driven by a computer driver. The Garage's are in campaign-garage-layouts.test.mjs.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { beachRace } from '../server/beach-race.ts'
+import { kitchenRace } from '../server/kitchen-race.ts'
+import { supermarketRace } from '../server/supermarket-race.ts'
+import { eggs } from '../src/campaign/egg.ts'
+import { campaignEvent } from '../src/campaign/events.ts'
+import { campaignPilot } from '../src/campaign/pilot.ts'
+import { roomLayouts } from '../src/campaign/room-layouts.ts'
+
+const still = { left: false, right: false, gas: false, brake: false }
+/** Drives as far as this point of the event's road, and there takes the car off it: thrown over the side, or set down on the floor beside it. With no side it drives on. */
+function knockedOff(room, event, spot, side, thrown, pace = 1) {
+  const game = campaignEvent(room, event, { seed: 3 }), drive = campaignPilot(game, { pace }), { me } = game, { car } = me, { course } = game.race, { n } = course, { x, y, z, heading } = course.pose(spot)
+  while (!(game.run.phase === 'running' && (me.sample - spot + n) % n < 8 && car.phase === 'surface' && Math.abs(car.z - z) < 14)) { assert.ok(game.run.phase !== 'done', `${room} ${event}: never came to ${spot}`); game.step(drive()) }
+  const out = side * (thrown ? 40 : 95)
+  if (side) Object.assign(car, { x: x - Math.sin(heading) * out, y: y + Math.cos(heading) * out, heading, vx: 0, vy: 0, vz: 0, ...(thrown ? { z: z + 20, vx: -Math.sin(heading) * side * 260, vy: Math.cos(heading) * side * 260, vz: 60, phase: 'jump', peak: z + 20, airborneFor: 0 } : { z: 0, phase: 'surface', peak: 0 }) })
+  game.run.moments.length = 0
+  return { game, drive, hits: () => game.run.moments.filter(name => name === 'grab').length }
+}
+const turned = angle => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)))
+
+/** Where each road is raised. On the Supermarket's moving things (the freezers' lids, the belt) no car is put down, in the race either: there it is put back before them. */
+const raised = {
+  'bathroom boss': [40, 190, 318, 426], 'supermarket boss': [431, 455, 503], 'supermarket task': [330, 365, 535], 'kitchen task': [434, 594, 642],
+  'kitchen boss': [72, 264, 392], 'nursery task': [380, 450, 660], 'beach task': [90, 260, 420],
+}
+for (const [which, spots] of Object.entries(raised)) test(`${which}: a car that comes off the raised road is back on it at once, the right way round`, () => {
+  const [room, event] = which.split(' ')
+  let falls = 0
+  for (const spot of spots) for (const side of [-1, 1]) for (const thrown of [false, true]) {
+    const { game, drive, hits } = knockedOff(room, event, spot, side, thrown), { me } = game, { car } = me, { course } = game.race, { n } = course, name = `${spot}, side ${side}, ${thrown ? 'thrown' : 'below'}`, times = me.recovery
+    assert.ok(course.pose(spot).z > 5, `${which}: ${spot} is not raised`)
+    let waited = 0
+    // It may land on the road, or on what that is laid on, and drive on.
+    while (me.recovery === times && waited < 4 && !(waited > 1.5 && car.phase === 'surface' && Math.abs(car.z - course.pose(me.sample).z) < 12)) { game.step(drive()); waited += 1 / 120 }
+    if (me.recovery === times) { assert.ok(waited < 4, `${name}: left at ${car.x.toFixed(0)}, ${car.y.toFixed(0)}, ${car.z.toFixed(0)}`); continue }
+    falls++
+    const here = course.pose(me.sample), ahead = (me.sample - spot + n * 1.5) % n - n / 2
+    assert.ok(waited < 3.5, `${name}: ${waited.toFixed(1)} s`)
+    assert.ok(Math.hypot(car.x - here.x, car.y - here.y, car.z - here.z) < 20 && turned(car.heading - here.heading) < .05, `${name}: not on the road, facing along it`)
+    assert.ok(ahead < 9 && ahead > -60, `${name}: put on ${ahead.toFixed(0)} points from there`)
+    // Nothing is there to hit it, whatever its driver does.
+    const had = hits()
+    for (let k = 0; k < 120; k++) game.step(still)
+    assert.ok(car.phase !== 'crashed' && hits() === had, `${name}: put down in harm's way`)
+    assert.ok(hits() <= 1, `${name}: ${hits()} hits for one fall`)
+  }
+  assert.ok(falls >= spots.length, `only ${falls} falls`)
+})
+
+/** The same races as their servers run them. What a race says of itself is what the room is drawn from. */
+const servers = {
+  'supermarket boss': laid => supermarketRace(3, laid), 'supermarket task': laid => supermarketRace(3, laid),
+  'kitchen task': laid => kitchenRace(laid),
+  'kitchen boss': laid => kitchenRace(laid),
+  'beach task': laid => beachRace(3, laid),
+}
+test('a room whose car is helped back is drawn from the same things as on its server', () => {
+  for (const [which, server] of Object.entries(servers)) {
+    const [room, event] = which.split(' '), race = server(roomLayouts[room][event](3))
+    race.join(0)
+    assert.deepEqual(Object.keys(campaignEvent(room, event, { seed: 3 }).race.garageState()).sort(), Object.keys(race.garageState()).sort(), which)
+  }
+})
+
+for (const [room, spots] of [['bathroom', [40, 190, 318, 426]], ['supermarket', [431, 443, 455]]]) test(`${room} boss: what comes after the car has it while it is down, and is not where it is put back`, () => {
+  let had = 0
+  for (const spot of spots) for (const thrown of [false, true]) for (const pace of [1, .7]) {
+    const { game, drive, hits } = knockedOff(room, 'boss', spot, 1, thrown, pace), { me, rule } = game, never = knockedOff(room, 'boss', spot, 0, false, pace), times = me.recovery, name = `${spot}, ${thrown ? 'thrown' : 'below'}, pace ${pace}`
+    const gap = ({ race, rule, me }) => { const { n, length } = race.course, at = rule.threat(); return ((me.sample - race.course.locate(at.x, at.y, at.z).sample + n * 1.5) % n - n / 2) * length / n }
+    const done = rule.done()
+    for (let k = 0; k < 4 * 120; k++) {
+      game.step(drive())
+      // Lying under the road: there is another stretch of it down there, that may be further on.
+      if (me.own.fell !== undefined) assert.ok(rule.done() < done + .05, `${name}: further on for having fallen`)
+      if (me.recovery === times + 1) { assert.ok(gap(game) > 70, `${name}: ${gap(game).toFixed(0)} behind it`); break }
+    }
+    const before = hits()
+    had += before
+    // Two seconds to be off, and no farther from it than if it had stayed on.
+    for (let k = 0; k < 240; k++) game.step(drive())
+    assert.equal(hits(), before, `${name}: caught again as it was put back`)
+    while (never.game.run.phase !== 'done' && never.game.run.time < game.run.time) never.game.step(never.drive())
+    if (me.recovery > times && !hits()) assert.ok(rule.done() < never.game.rule.done(), `${name}: further on than if it had stayed on`)
+  }
+  // Going over the side shakes nothing off: a slow driver, with it close behind, may well be had down there.
+  assert.ok(had > 0)
+})
+
+test('special delivery: a fall costs the egg one crack at the most, and no time is given back', () => {
+  const { game, drive, hits } = knockedOff('kitchen', 'task', 434, 1, true), clock = game.rule.clock()
+  let waited = 0
+  while (!game.me.recovery && waited < 4) { game.step(drive()); waited += 1 / 120 }
+  assert.equal(game.me.recovery, 1)
+  for (let k = 0; k < 120; k++) { game.step(drive()); waited += 1 / 120 }
+  // Thrown from as high as that it lands hard enough to crack.
+  assert.equal(hits(), 1)
+  assert.ok(Math.abs(clock - game.rule.clock() - waited) < .02)
+  assert.ok(eggs.clock - game.rule.clock() > waited)
+})
+
+test('special delivery: once the egg is on the floor the car stays by it', () => {
+  const { game } = knockedOff('kitchen', 'task', 594, 0), { car } = game.me
+  // Three cracks, and then down off the board.
+  for (let k = 0; k < 3; k++) { for (let i = 0; i < 1.1 * 120; i++) game.step(still); game.rule.step([[0, 'wood', 900]]) }
+  assert.equal(game.rule.egg().state, 'broken')
+  const { x, y, heading } = game.race.course.pose(594)
+  Object.assign(car, { x: x - Math.sin(heading) * 95, y: y + Math.cos(heading) * 95, z: 0, vx: 0, vy: 0, vz: 0, phase: 'surface', peak: 0 })
+  while (game.run.phase !== 'done') game.step(still)
+  assert.equal(game.me.recovery, 0)
+  assert.equal(game.run.result.stars, 0)
+})
+
+test('the shopping list: a fall takes nothing back, and crosses nothing off', () => {
+  for (const spot of [330, 535]) for (const side of [-1, 1]) {
+    const { game, drive } = knockedOff('supermarket', 'task', spot, side, false), { taken } = game.run, has = game.pickups.map(pickup => pickup.taken), clock = game.run.clock
+    assert.ok(taken > 0)
+    let waited = 0
+    while (!game.me.recovery && waited < 4) { game.step(drive()); waited += 1 / 120 }
+    assert.equal(game.me.recovery, 1)
+    assert.equal(game.run.moments.filter(name => name === 'dud').length, 0)
+    has.forEach((had, i) => assert.ok(!had || game.pickups[i].taken))
+    assert.ok(game.run.clock < clock - waited + .02)
+  }
+})
+
+test('the Garage’s race: a rival jammed on the mower’s handle is put back, and does not keep the blade going for everybody else', () => {
+  const game = campaignEvent('garage', 'race', { seed: 8 }), drive = campaignPilot(game)
+  while (game.run.phase !== 'done' && game.run.time < 240) game.step(drive())
+  assert.equal(game.run.phase, 'done')
+  assert.ok(game.me.recovery < 3, `put back ${game.me.recovery} times`)
+})

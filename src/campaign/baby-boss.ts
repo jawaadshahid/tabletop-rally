@@ -4,12 +4,13 @@
 // `baby` say what there is to see.
 import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
-import { carHalfLength } from '../car-bounds.ts'
+import { carHalfLength, carHalfWidth } from '../car-bounds.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
 import { smooth, turnBy } from '../nursery/baby.ts'
 import type { BabyAct, BabyLife, BabyPlace, BabySpec, Over } from '../nursery/baby.ts'
 import { nursery } from '../nursery/nursery-course.ts'
 import type { trackRace } from '../../server/garage-race.ts'
+import { markBeat } from './rules.ts'
 import type { Mark, Outcome, Rule, Spot, Thing } from './rules.ts'
 import { closeCall, justMissed } from './near-miss.ts'
 
@@ -26,8 +27,8 @@ export const babyRules = {
   chase: { speed: 172, eased: 138, drowsy: .8, turn: 1.5, hands: 62, grabs: 56, body: 44, room: 415, waits: 2.8, /** It starts at this much of its speed, and gains this much a second up to `most`. */ from: .5, gains: .026, most: 1.2 },
   /** s a toy that is not the dummy keeps it busy. */
   plays: 2.6,
-  /** Where things are buried, how near a car has to be to dig, and the s of driving about there that it takes to get one up. */
-  buried: [[1905, 330], [1290, 520], [1760, 95], [1610, 800], [1500, 330], [1960, 640]] as [number, number][], digs: 54, takes: .75,
+  /** Where things are buried, and how big the ring round each is: any of the car over any of it has up what is there, at once. */
+  buried: [[1905, 330], [1290, 520], [1760, 95], [1610, 800], [1500, 330], [1960, 640]] as [number, number][], digs: 54,
   /** How near the baby the dummy can be thrown from, how nearly the car has to face it, and s it flies. */
   toss: { near: 255, wide: 1, flies: .45 },
   /** The baby's way out of its crib, feet first as babies go: s into the scene that it turns round at the edge, s in that it starts to back over, s that takes, and how far its feet tip down, rad. */
@@ -37,6 +38,11 @@ export const babyRules = {
   scenes: { freeing: 13.6, trapped: 6.4, caught: 1.6 },
 }
 type Race = ReturnType<typeof trackRace>
+/** Is any of the car over any of the ring here, as wide as that is ever drawn? */
+export function overRing(car: BabyPlace, { x, y }: { x: number; y: number }) {
+  const cos = Math.cos(car.heading), sin = Math.sin(car.heading), dx = x - car.x, dy = y - car.y
+  return Math.hypot(Math.max(0, Math.abs(dx * cos + dy * sin) - carHalfLength), Math.max(0, Math.abs(dy * cos - dx * sin) - carHalfWidth)) < babyRules.digs * (1 + markBeat)
+}
 export type Shot = { from: [number, number, number]; at: [number, number, number]; fov: number }
 /** The baby out of its crib, for the picture: `lift` is how far off the floor it is, `dummy` whether that is in its mouth. */
 export type LooseBaby = { spec: BabySpec; life: BabyLife; time: number; lift: number; dummy: boolean; place: BabyPlace; /** In a scene it is never drawn thin to show a car behind it. */ solid?: boolean }
@@ -168,10 +174,12 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
   const [entry, exit] = gates
   // Far enough in from the blocks across the way out for its legs to be clear of them when it is on its hands and knees.
   const guard: BabyPlace = { x: exit.x + (pit.x - exit.x) * .5, y: exit.y + (pit.y - exit.y) * .5, heading: Math.atan2(entry.y - exit.y, entry.x - exit.x) }
-  // The dummy is the third or the fourth thing found, wherever a driver looks first.
-  const holds = babyRules.buried.map(([x, y]) => ({ x, y, dug: -1, moved: 0, what: undefined as 'dummy' | 'rattle' | 'duck' | undefined }))
-  const lucky = 3 + seed % 2
-  let found = 0, has = false, flew = -1, crawl: ReturnType<typeof wander> | undefined, busy: { x: number; y: number; until: number } | undefined, holdOff = 0, smashed = -1, bumped = 0, recovered = me.recovery, warned = 0
+  // The dummy is the fourth or the fifth thing found, wherever a driver looks first.
+  const holds = babyRules.buried.map(([x, y]) => ({ x, y, /** Where what was in it lies. */ toy: { x, y }, dug: -1, what: undefined as 'dummy' | 'rattle' | 'duck' | undefined }))
+  const lucky = 4 + seed % 2
+  /** s that what is found is up in the air, and how near a car's middle it can lie after that. */
+  const pops = .6, shoved = 40
+  let found = 0, has = false, flew = -1, crawl: ReturnType<typeof wander> | undefined, busy: { toy: { x: number; y: number }; until: number } | undefined, holdOff = 0, smashed = -1, bumped = 0, recovered = me.recovery, warned = 0
   let baby: ReturnType<typeof doings> | undefined, lift = 0, sucking = false
   const where = (): BabyPlace => crawl?.now() ?? guard
 
@@ -229,22 +237,27 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       to('asleep')
       return
     }
-    // Standing still digs nothing up: the balls have to be moved.
-    const hole = has ? undefined : holds.find(({ x, y, dug }) => dug < 0 && Math.hypot(car.x - x, car.y - y) < babyRules.digs)
-    if (hole) hole.moved += fixedStep * Math.min(1, Math.hypot(car.vx, car.vy) / 120)
-    if (hole && hole.moved >= babyRules.takes) {
+    const hole = has ? undefined : holds.find(hole => hole.dug < 0 && overRing(car, hole))
+    if (hole) {
       hole.dug = clock
       hole.what = ++found === lucky ? 'dummy' : found % 2 ? 'rattle' : 'duck'
       moment('take')
-      if (hole.what === 'dummy') { has = true; say('The pacifier! Take it to the baby.', 4) }
-      else { busy = { x: hole.x, y: hole.y, until: Infinity }; say(hole.what === 'rattle' ? 'Only a rattle. It’ll keep the baby busy for a bit!' : 'A rubber duck. The baby wants that, too!', 2.6) }
+      if (hole.what === 'dummy') { has = true; moment('good'); say('The pacifier! Take it to the baby.', 4) }
+      else { busy = { toy: hole.toy, until: Infinity }; say(hole.what === 'rattle' ? 'Only a rattle. It’ll keep the baby busy for a bit!' : 'A rubber duck. The baby wants that, too!', 2.6) }
+    }
+    // What has come down again is light, and a car shoves it along.
+    for (const { toy, dug, what } of holds) {
+      const dx = toy.x - car.x, dy = toy.y - car.y, d = Math.hypot(dx, dy) || 1
+      if (dug < 0 || what === 'dummy' || clock - dug < pops || d >= shoved) continue
+      const x = car.x + dx / d * shoved, y = car.y + dy / d * shoved
+      if (Math.hypot(x - pit.x, y - pit.y) < chase.room) Object.assign(toy, { x, y })
     }
     const away = Math.hypot(car.x - place.x, car.y - place.y), facing = Math.abs(turnBy(car.heading, Math.atan2(place.y - car.y, place.x - car.x)))
     if (has && away < toss.near && facing < toss.wide) { flew = clock; moment('good'); return }
     // After the car, unless there is something better to play with.
-    if (busy && busy.until === Infinity && Math.hypot(place.x + Math.cos(place.heading) * chase.hands - busy.x, place.y + Math.sin(place.heading) * chase.hands - busy.y) < 60) { busy.until = clock + babyRules.plays; moment('giggle') }
+    if (busy && busy.until === Infinity && Math.hypot(place.x + Math.cos(place.heading) * chase.hands - busy.toy.x, place.y + Math.sin(place.heading) * chase.hands - busy.toy.y) < 60) { busy.until = clock + babyRules.plays; moment('giggle') }
     if (busy && clock > busy.until) busy = undefined
-    const playing = busy && busy.until !== Infinity, after = busy ?? car
+    const playing = busy && busy.until !== Infinity, after = busy?.toy ?? car
     const speed = clock < holdOff || playing ? 0 : (ease ? chase.eased : chase.speed) * (drowsy ? chase.drowsy : 1) * Math.min(chase.most, chase.from + t * chase.gains)
     crawl!.step(after, speed, chase.turn, chase.room)
     const now = where(), hands = { x: now.x + Math.cos(now.heading) * chase.hands, y: now.y + Math.sin(now.heading) * chase.hands }
@@ -333,7 +346,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       recovered = me.recovery
       const heard = lull()
       drowsy = heard !== undefined && heard < 30
-      say(drowsy ? 'It heard that lullaby: it’s drowsy. Dig at the rings!' : 'Dig at the rings. Don’t let it touch you!', 4)
+      say(drowsy ? 'It heard that lullaby: it’s drowsy. Drive over the rings!' : 'Drive over the rings. Don’t let it touch you!', 4)
       to('pit')
     }
   }
@@ -374,11 +387,16 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     if (stage === 'trapped' || stage === 'pit' || stage === 'caught' || stage === 'asleep' || stage === 'out') {
       const falls = (from: number) => stage !== 'trapped' ? 0 : 700 * (1 - Math.min(1, Math.max(0, t - from) / .35) ** 2)
       if (stage !== 'trapped' || t > 3.6) list.push(...wall(entry, falls(3.6)), ...wall(exit, falls(3.75), smashed))
-      for (const { x, y, dug, what } of holds) {
+      for (const { x, y, toy, dug, what } of holds) {
         if (dug < 0 || !what) continue
         const s = clock - dug
-        // Up out of the balls; the dummy then rides on the roof, and the others are left for the baby.
-        if (what !== 'dummy') { if (s < .6 || busy?.x === x) list.push({ kind: what, x, y, z: 12 + 90 * Math.sin(Math.PI * Math.min(1, s / .6)), heading: Math.min(s, .6) * 9 }) }
+        // The balls over it fly, all ways, and are gone among the others as they come down.
+        for (let i = 0; i < 10; i++) {
+          const a = i * 2.4, out = 14 + s * (70 + 23 * (i % 4)), high = 17 + s * (230 + 47 * (i % 3)) - 480 * s * s
+          if (s < .8 && high > -17) list.push({ kind: `ball${i % 4 as 0 | 1 | 2 | 3}`, x: x + Math.cos(a) * out, y: y + Math.sin(a) * out, z: high, heading: a })
+        }
+        // Up out of them; the dummy then rides on the roof, and the others are left for the baby. They stay, to show where a car has been.
+        if (what !== 'dummy') { list.push({ kind: what, ...toy, z: 12 + 90 * Math.sin(Math.PI * Math.min(1, s / pops)), heading: Math.min(s, pops) * 9 }) }
         else if (has) {
           const { x: cx, y: cy, z: cz, heading } = me.car, roof = cz + 34, k = smooth(s / .5), place = where(), f = flew < 0 ? 0 : Math.min(1, (clock - flew) / toss.flies), from = { x: mix(x, cx, k), y: mix(y, cy, k), z: mix(10, roof, k) + 60 * Math.sin(Math.PI * k) }
           const face = { x: place.x + Math.cos(place.heading) * 85, y: place.y + Math.sin(place.heading) * 85, z: 150 }
@@ -390,7 +408,12 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
   }
   function marks(): Mark[] {
     const rings: Mark[] = flying.filter(toy => clock < toy.lands).map(({ x, y, z, lands }) => ({ x, y, z, radius: toys.radius, tone: lands - clock < .4 ? 'hot' as const : 'warn' as const }))
-    if (stage === 'pit' && !has) rings.push(...holds.filter(({ dug }) => dug < 0).map(({ x, y, moved }) => ({ x, y, z: 36, radius: babyRules.digs * (1 - .6 * moved / babyRules.takes), tone: 'dig' as const })))
+    // On top of the balls, but seen round where a car has to be. One that has been driven over flies apart: green for the dummy, white for the rest.
+    if (stage === 'pit') for (const { x, y, dug, what } of holds) {
+      const s = clock - dug, ring = { x, y, z: 8, over: 31 }
+      if (dug < 0) { if (!has) rings.push({ ...ring, radius: babyRules.digs, tone: 'dig' }) }
+      else if (s < .4) rings.push({ ...ring, radius: babyRules.digs * (1 + smooth(s / .4)), tone: what === 'dummy' ? 'park' : 'ghost' })
+    }
     return rings
   }
 

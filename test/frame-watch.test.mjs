@@ -6,8 +6,8 @@ import { frameWatch } from '../src/garage/frame-watch.ts'
  * The changes of picture asked for in a minute, or longer. `frame` gives each frame's time from its number, the seconds so far
  * and the picture. `hidden` tells which of those times the page was hidden for.
  */
-function drive(frame, { seconds = 60, hidden = () => false } = {}) {
-  const watch = frameWatch(), changes = []
+function drive(frame, { seconds = 60, hidden = () => false, saving = false } = {}) {
+  const watch = frameWatch(() => saving), changes = []
   let now = 1000, picture = 'sharper', returned = false
   for (let i = 0; now < 1000 + seconds * 1000; i++) {
     const change = watch(now, returned), at = (now - 1000) / 1000
@@ -86,4 +86,9 @@ test('Low Power Mode is tried once in ten minutes, and nothing makes the picture
     assert.ok(trials.length <= 5, `${trials.length} trials`)
     trials.forEach((at, i) => i && assert.ok(at - trials[i - 1] >= 20, `${at - trials[i - 1]} s apart`))
   }
+})
+
+test('a phone known to be saving its battery keeps the sharp picture at 30 frames a second, and still gets the lighter one when slower', () => {
+  assert.deepEqual(drive(() => 33.3, { saving: true, seconds: 600 }), [])
+  assert.deepEqual(names(drive((i, at, picture) => picture === 'lighter' ? 33.3 : 66.7, { saving: true })), ['lighter'])
 })
