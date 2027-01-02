@@ -108,7 +108,8 @@ The grandfather clock's pendulum only swings and ticks.
 
 ## On a phone
 
-A phone draws the room with less in its graphics memory, and nothing on its screen shows the difference. It goes by the Garage Shed's rule
+A phone draws the room with half as much in its graphics memory: 159 MB of pictures instead of 333. At a phone's size the two look the same. Enlarged, the floor's
+grain is a little softer. It goes by the Garage Shed's rule
 (`src/garage/quality.ts`): a touch screen less than 600 points across its shorter side. Tablets and computers have everything in full. To see it on a computer,
 use the browser's phone view; `?quality=high` gives the full pictures there, to compare.
 
@@ -116,4 +117,6 @@ use the browser's phone view; `?quality=high` gives the full pictures there, to 
 - The pictures of the materials are in `living-pictures-phone.glb`, which `phone_pictures.py` makes from `living-pictures.glb`. Each is halved for as long as it keeps
   800 dots to a metre, which is the Garage Shed's rule. The floor keeps 1536 dots of 2048, its relief, the walnut and the toboggan's planks 1024, and the book covers 1536:
   `livingOnPhones` in `scripts/garage-models.mjs`. At 1024 the floor's grain goes soft, and the rug goes soft at anything less than all it has, so look at both after a change.
+- The baked light is `living-lightmap-phone.webp` and `living-shade-phone.webp`, 2048 dots across instead of 3072 and 4096, from the same script. Run it after every bake.
+  The light is averaged as light, not as it is stored, or dark corners would spread. The light at 1536 was further off in every still compared, most of all on the hearth.
 - The room uses a small corner of `print`, so that is all of it a phone gets, at full size. Its material in the phone's file says where the corner was.

@@ -106,6 +106,10 @@ test('the Living Room\'s pictures are in a file of their own, and a phone has ev
     if (part) cut.set(index, [part, widthOf(from), heightOf(from)])
     assert.deepEqual([widthOf(small), heightOf(small)], part ? part.slice(2) : [extras.phone, Math.round(heightOf(from) * extras.phone / widthOf(from))], image.name + make)
   })
+  for (const baked of ['living-lightmap', 'living-shade']) {
+    assert.equal(phone.gltf.asset.extras[baked], mark(living(baked + '.webp')), baked + ' has changed' + make)
+    assert.equal(widthOf(living(baked + '-phone.webp')), 2048)
+  }
   // What was cut out of a picture is found again by where its own material says it was.
   assert.ok(cut.size)
   for (const { pbrMetallicRoughness: { baseColorTexture: map } } of phone.gltf.materials) {

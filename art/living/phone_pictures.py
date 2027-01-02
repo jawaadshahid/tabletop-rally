@@ -1,7 +1,11 @@
 """Makes the Living Room's pictures for phones: python3 art/living/phone_pictures.py writes into src/assets/living/.
 
-Run it after scripts/compress-models.mjs has written living-pictures.glb. That file says how wide each picture is to be on a phone, and which
-part of it the room uses, if that is all a phone needs. The rest are copied as they are, into living-pictures-phone.glb."""
+Run it after scripts/compress-models.mjs has written living-pictures.glb, and after every bake of the light.
+
+living-pictures-phone.glb   the room's materials. living-pictures.glb says how wide each is to be on a phone, and which part of it the
+                            room uses, if that is all a phone needs. The rest are copied as they are.
+living-lightmap-phone.webp  the baked light
+living-shade-phone.webp     where the sun arrives"""
 import hashlib
 import io
 import json
@@ -13,17 +17,24 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "src", "assets", "living")
+LIGHT = 2048        # dots across: 3072 on larger screens
+SHADE = 2048        # 4096 on larger screens
+LEVELS, TOP = 40, 10        # lightLevels and lightTop in src/garage/room-light.ts, which say how the light is stored
 
 
 def resized(rgb, wide, high, kind):
-    """A picture with its dots drawn together as what they stand for: light for a colour, direction for a relief."""
+    """A picture with its dots drawn together as what they stand for: light, for a colour or the baked light, or direction, for a relief."""
     a = rgb.astype(np.float32) / 255
     if kind == "colour":
         a = np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
+    if kind == "light":
+        a = np.exp2(a * np.log2(1 + LEVELS * TOP)) - 1
     a = np.stack([np.asarray(Image.fromarray(a[:, :, k].astype(np.float32)).resize((wide, high), Image.Resampling.LANCZOS)) for k in range(3)], -1).astype(np.float64)
     if kind == "colour":
         a = np.maximum(a, 0)
         a = np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055)
+    if kind == "light":
+        a = np.log2(np.maximum(a, 0) + 1) / np.log2(1 + LEVELS * TOP)
     if kind == "relief":
         way = a * 2 - 1
         a = way / np.maximum(np.linalg.norm(way, axis=2, keepdims=True), 1e-6) / 2 + .5
@@ -50,6 +61,19 @@ def mark(data):
 def load(name):
     with open(os.path.join(OUT, name), "rb") as f:
         return f.read()
+
+
+def baked():
+    """The two baked pictures, smaller. Gives back what each was made from."""
+    marks = {}
+    for name, wide, kind, quality in [("living-lightmap", LIGHT, "light", 92), ("living-shade", SHADE, "surface", 90)]:
+        full = load(name + ".webp")
+        small = webp(resized(dots(full), wide, wide, kind), quality=quality)
+        with open(os.path.join(OUT, name + "-phone.webp"), "wb") as f:
+            f.write(small)
+        marks[name] = mark(full)
+        print(f"{name}: to {wide}, {len(full) // 1000} to {len(small) // 1000} kB")
+    return marks
 
 
 def main():
@@ -87,6 +111,7 @@ def main():
         views.append({"buffer": 0, "byteOffset": len(out), "byteLength": len(picture)})
         out += picture + b"\0" * (-len(picture) % 4)
     doc["bufferViews"], doc["buffers"] = views, [{"byteLength": len(out)}]
+    doc["asset"]["extras"] = baked()
     text = json.dumps(doc, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
     path = os.path.join(OUT, "living-pictures-phone.glb")

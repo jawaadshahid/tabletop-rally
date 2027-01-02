@@ -13,6 +13,8 @@ import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import envUrl from '../assets/living/living-env.webp?url&no-inline'
 import lightUrl from '../assets/living/living-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/living/living-shade.webp?url&no-inline'
+import phoneLightUrl from '../assets/living/living-lightmap-phone.webp?url&no-inline'
+import phoneShadeUrl from '../assets/living/living-shade-phone.webp?url&no-inline'
 import roomUrl from '../assets/living/living-room.glb?url'
 import picturesUrl from '../assets/living/living-pictures.glb?url&no-inline'
 import phonePicturesUrl from '../assets/living/living-pictures-phone.glb?url&no-inline'
@@ -86,10 +88,10 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   watchRenderer(app)
   app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
-  // Phones have smaller pictures, as in the Garage Shed. Nothing on a phone's screen shows the difference (art/living/README.md).
+  // Phones have smaller pictures, as in the Garage Shed (On a phone, in art/living/README.md).
   const phone = smallPictures(garageQuality())
   const pictureFile = loadModel<Lent>(app, 'Living Room pictures', phone ? phonePicturesUrl : picturesUrl)
-  const [pictures, room, things, lightPicture, shadePicture, envPicture] = await Promise.all([pictureFile, loadModel(app, 'Living Room', roomUrl, pictureFile), loadModel(app, 'Living Room things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  const [pictures, room, things, lightPicture, shadePicture, envPicture] = await Promise.all([pictureFile, loadModel(app, 'Living Room', roomUrl, pictureFile), loadModel(app, 'Living Room things', thingsUrl), plainPicture(phone ? phoneLightUrl : lightUrl), plainPicture(phone ? phoneShadeUrl : shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
