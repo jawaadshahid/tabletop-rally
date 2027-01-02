@@ -843,9 +843,8 @@ const cut = cutOff()
 if (cut) interrupted(cut)
 else if (first && everywhere.some(({ id }) => id === first) || straight) {
   here = everywhere.find(({ id }) => id === first)?.id ?? 'bedroom'
-  // The finale's run comes back to here for the tow, so this is where the strip 'garden/found' ("There you are." "Hold on, Nine.") is to go,
-  // between the two: when the join between them is settled, `comic('garden/found', () => void play('boss'))` for the Garden's boss. It is
-  // told for now only by "Story again".
+  // The finale's run comes back to here for the tow. Finding Nine is shown at the end of the run itself, in the words of the strip
+  // 'garden/found', and the tow opens on that same picture, so no strip comes between the two: "Story again" tells it as a strip.
   if (straight && eventIds.includes(straight)) void play(straight)
   else { const room = placed(here); here = undefined; enter(room, isOpen(room.id)) }
 } else if (asked.get('opening') === '2') void lastSummer()

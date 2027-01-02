@@ -95,7 +95,7 @@ async function start() {
   const tip = (text: string, seconds = 2.6) => { if (!tipped.has(text)) { tipped.add(text); say(text, seconds) } }
   /** What the escape earned, and the time to beat for the next medal up. */
   function safe() {
-    if (finale) return home < finish.climbs ? 'It’s Nine!' : 'Hook him up, quick! It’s still coming.'
+    if (finale) return home < finish.climbs ? 'There you are.' : 'Hold on, Nine. This time I’ve got you.'
     const medal = game.medal(), gold = clock(running.gold / pace), silver = clock(running.silver / pace)
     return medal === 'gold' ? 'Gold! ' + clock(run.time) : medal === 'silver' ? 'Silver! ' + clock(run.time) + ' · gold is ' + gold : 'Safe! ' + clock(run.time) + ' · silver is ' + silver
   }
