@@ -66,6 +66,8 @@ def bend():
     """The deck where the road turns in along the front of the crib: a plate cut to the bend, on bricks."""
     s = next(s for s in data["shapes"] if s["n"] == "bench" and len(s["p"]) == 6)
     top = [Vector(on(x * U + 4.1, y * U + 3.15, z * U)) for x, y, z in s["p"]]
+    for v in top[2:4]:                                                  # what cars drive on laps 7 mm over the ramp: drawn so, the lip is a dark line
+        v += Vector((-.005, .005, 0))
     m = plan("Brick bend")
     for c, paint in enumerate((CORAL, CREAM, BUTTER)):                  # three courses, each its own colour
         solid(m, "gloss", paint, [Vector((v.x, v.y, .046 * (c + 1) - .001)) for v in top], .046 * c)
@@ -86,6 +88,37 @@ def bend():
         studs(m, toned("#86ab86", 1.05), (x - .033, y - .033, top[0].z), (.0667, 0, 0), (0, .0667, 0))
 
 
+def joints(s):
+    """Which edges of a deck the road goes on over, to a ramp or to another deck as high: (axis, side) in the deck's own space."""
+    found = []
+    for r in (r for r in data["shapes"] if r["n"] == "ramp"):
+        head = [p for p in r["p"] if 0 < p[2] - s["z1"] < 5]
+        for side in (-1, 1):
+            if len(head) == 2 and all(abs(x - s["x"] - side * s["halfX"]) < 1 and abs(y - s["y"]) < s["halfY"] + 1 for x, y, _ in head):
+                found.append((0, side))
+    for t in (t for t in data["shapes"] if t["n"] == s["n"] and t is not s and abs(t["z1"] - s["z1"]) < 1):
+        x, y, wide, deep = t["x"] - s["x"], t["y"] - s["y"], t["halfX"] + s["halfX"], t["halfY"] + s["halfY"]
+        if abs(abs(x) - wide) < 1 and abs(y) < deep - 1:
+            found.append((0, 1 if x > 0 else -1))
+        if abs(abs(y) - deep) < 1 and abs(x) < wide - 1:
+            found.append((1, -1 if y > 0 else 1))
+    return found
+
+
+def top_plate(m, colour, w, d, z, square):
+    """What lies on the bricks, its edges rounded but for the top ones in `square`, which the road goes on over. Rounded there too,
+    they would leave a groove along the joint, which the baked light turns into a dark line across the road."""
+    bm, half = bmesh.new(), (w / 2, d / 2)
+    bmesh.ops.create_cube(bm, size=1)
+    bmesh.ops.scale(bm, vec=(w, d, .016), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=(0, 0, .008), verts=bm.verts)
+    joint = lambda e: any(all(v.co[axis] * side > half[axis] - 1e-5 and v.co.z > .0159 for v in e.verts) for axis, side in square)
+    bmesh.ops.bevel(bm, geom=[e for e in bm.edges if not joint(e)], offset=.003, segments=2, profile=.5, affect="EDGES")
+    for e in bm.edges:
+        e.smooth = not joint(e)                                         # so that the top is lit as flat right up to it
+    return m.add(bm, "gloss", colour, (0, 0, z))
+
+
 @model("Brick deck", "Brick bridge")
 def brick_deck(m, s, w, d, h):
     if s["n"] == "Brick deck" and s["y"] * U + 3.15 > 1.9 and 4.6 < s["x"] * U + 4.1 < 5.3:
@@ -93,7 +126,7 @@ def brick_deck(m, s, w, d, h):
     bridge = s["n"] == "Brick bridge"
     paints, plate = ([CREAM, SKY, "#5b87ab", "#7fb0d0"], "#dd806a") if bridge else ([BUTTER, "#efc877", CORAL, CREAM], "#86ab86")
     brickwork(m, w, d, h - .012, paints, 2 if bridge else 3)
-    m.box("gloss", plate, (w, d, .016), (0, 0, h - .012), .003, steps=2)
+    top_plate(m, plate, w, d, h - .012, joints(s))
     studs(m, toned(plate, 1.05), (-w / 2, -d / 2, h + .004), (w, 0, 0), (0, d, 0))
 
 
