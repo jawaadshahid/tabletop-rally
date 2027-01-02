@@ -37,7 +37,9 @@ export function inboundTransit(socket: Pick<WebSocket, 'readyState'>, rtt: numbe
   const queue: { ready: boolean; deliver: () => void }[] = []
   return (snapshot: boolean, deliver: () => void) => {
     if (!jitter) return afterTransit(socket, rtt, deliver)
-    const extra = snapshot && ++snapshots % 20 === 0 ? jitter : 0
+    // Negative jitter selects the development Battle trace. Preserve socket ordering.
+    const extra = jitter < 0 ? Math.sin(++snapshots * 2.4) * -jitter
+      : snapshot && ++snapshots % 20 === 0 ? jitter : 0
     const item = { ready: false, deliver }
     queue.push(item)
     setTimeout(() => {

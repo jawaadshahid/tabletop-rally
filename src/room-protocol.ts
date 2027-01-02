@@ -25,7 +25,7 @@ export function parseDriverName(value: unknown) {
   if (name && name.length <= driverNameLimit) return name
 }
 
-export type RaceMode = 'laps' | 'elimination'
+export type RaceMode = 'laps' | 'elimination' | 'battle'
 export interface RaceSetup {
   mode: RaceMode
   track?: CourseId
@@ -176,6 +176,8 @@ export const heldArmedWords = 'Grabbed! Boost or use your power-up.'
 export const heldInRoom = (garage: GarageMotion | undefined, slot: number) => !!((garage?.beach?.[10] ?? 0) >> slot & 1)
 
 export interface RoomSnapshot {
+  battleAvailable?: boolean
+  battle?: import('./arena.ts').BattleView
   time: number
   idle?: boolean
   round: number
@@ -191,6 +193,8 @@ type WirePlayer = [slot: number, name: string | null, laps: number, x: number, y
 type WireCamera = [x: number, y: number, outsideSlot?: number | null, secondsLeft?: number | null, recoveries?: Recovery[]]
 
 export interface WireSnapshot {
+  battleAvailable?: boolean
+  battle?: import('./arena.ts').BattleView
   timings?: Record<number, SteeringTiming>
   roundVictory?: RoundVictory
   track?: CourseId
@@ -213,10 +217,18 @@ export interface WireSnapshot {
     phase: RacePhase, countdown: number, order: number[], interrupted: boolean, camera?: WireCamera, lives?: number[], roundWinner?: number]
 }
 
-export function encodeSnapshot({ time, round, idle, players, race, deskProps, garage }: RoomSnapshot): WireSnapshot {
+export function encodeSnapshot({ battleAvailable, battle, time, round, idle, players, race, deskProps, garage }: RoomSnapshot): WireSnapshot {
   const drivers: WirePlayer[] = players.map(({ slot, model, name, laps, car, appliedSteeringProbe }) => {
     const row: WirePlayer = [slot, name ?? null, laps, car.x, car.y, car.heading, car.vx, car.vy]
-    if (car.z !== undefined) row.push(appliedSteeringProbe ?? null,car.z)
+    // The arena uses a separate canvas. Subpixel positions and milliradian angles suffice at its scale.
+    if (battle) {
+      row[3] = Math.round(car.x * 10) / 10
+      row[4] = Math.round(car.y * 10) / 10
+      row[5] = Math.round(car.heading * 1000) / 1000
+      row[6] = Math.round(car.vx)
+      row[7] = Math.round(car.vy)
+    }
+    if (car.z !== undefined) row.push(appliedSteeringProbe ?? null,battle ? Math.round(car.z) : car.z)
     else if (appliedSteeringProbe !== undefined) row.push(appliedSteeringProbe)
     if (car.charge !== undefined && car.charge < 1) row[10] = Math.round(car.charge * 100)
     if (model) row[11] = model
@@ -244,7 +256,8 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     if (desk.slide) row.push(Math.round(desk.slide * 100))
     return [row]
   })
-  return { s, ...(setup.track && setup.track !== defaultCourse && { track: setup.track }),
+  if (!camera && race.lives && mode === 'battle') s[13] = race.lives
+  return { s, ...(battleAvailable && { battleAvailable }), ...(battle && { battle }), ...(setup.track && setup.track !== defaultCourse && { track: setup.track }),
     ...(race.roundVictory && { roundVictory: race.roundVictory }),
     ...(garage && { garage }), ...(deskProps && { deskProps, deskCars }),
     ...(camera?.z !== undefined && { deskCameraHeight: camera.z }),
@@ -258,10 +271,10 @@ export function encodeSnapshot({ time, round, idle, players, race, deskProps, ga
     ...(race.outOfRound?.length && { outOfRound: race.outOfRound }) }
 }
 
-export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, computers, ai, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
+export function decodeSnapshot({ battleAvailable, battle, s, lobbyReturn, startingLivesBySlot, powerUps, computers, ai, reconnecting, outOfRound, track, garage, deskProps, deskCars, deskCameraHeight, eliminationBoundary, roundVictory }: WireSnapshot): RoomSnapshot {
   const [time, round, idle, drivers, mode, setupMode, revision, ready, phase, countdown, order, interrupted, view, lives, roundWinner] = s
   return {
-    time, round, idle, ...(garage && { garage }), ...(deskProps && { deskProps }),
+    time, round, idle, ...(battleAvailable && { battleAvailable }), ...(battle && { battle }), ...(garage && { garage }), ...(deskProps && { deskProps }),
     players: drivers.map(([slot, name, laps, x, y, heading, vx, vy, appliedSteeringProbe, z, charge, model]) =>
       {
         const motion = deskCars?.find(row => row[0] === slot)
@@ -277,7 +290,7 @@ export function decodeSnapshot({ s, lobbyReturn, startingLivesBySlot, powerUps, 
       ...(roundWinner !== undefined && { roundWinner }),
       ...(roundVictory && { roundVictory }),
       ...(outOfRound && { outOfRound }),
-      camera: view && { x: view[0], y: view[1], ...(deskCameraHeight !== undefined && { z: deskCameraHeight }), outsideSlot: view[2] ?? undefined,
+      camera: !view ? undefined : { x: view[0], y: view[1], ...(deskCameraHeight !== undefined && { z: deskCameraHeight }), outsideSlot: view[2] ?? undefined,
         secondsLeft: view[3] ?? undefined, ...(view[4] && { recoveries: view[4] }),
         ...(eliminationBoundary && { boundary: eliminationBoundary }) },
     },

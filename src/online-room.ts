@@ -111,7 +111,7 @@ export class OnlineRoom {
       const { phase, countdown, interrupted, mode, camera } = message.race
       const elimination = mode === 'elimination'
       this.canReset = phase === 'practice'
-      this.canDrive = this.canReset || (phase === 'racing' && (elimination ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
+      this.canDrive = this.canReset || (phase === 'racing' && (mode !== 'laps' ? !isDriverOut(message.race, local.slot) : local.laps < raceLaps))
       const ready = message.players.length >= 2
       let status: string | undefined
       const skipped = this.canDrive && message.garage?.skipped?.[local.slot]
@@ -235,6 +235,12 @@ export class OnlineRoom {
     if (message === this.lastViewport) return
     this.socket.send(message)
     this.lastViewport = message
+  }
+
+  fire(round: number, seq: number, target?: number) {
+    const socket = this.socket
+    if (socket?.readyState === WebSocket.OPEN)
+      afterTransit(socket, this.practiceRtt, () => socket.send(JSON.stringify({ action: 'fire', round, seq, target })))
   }
 
   updateRaceSetup(revision: number, command: RaceSetupCommand) {

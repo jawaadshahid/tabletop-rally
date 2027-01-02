@@ -7,7 +7,7 @@ import { read } from '../scripts/glb.mjs'
 import { heightOf, livingWidths, partUsed, phoneWidths, sectionMetres, sections, widthOf } from '../scripts/garage-models.mjs'
 
 const assets = new URL('../src/assets/', import.meta.url), source = new URL('../src/', import.meta.url)
-const files = (folder, ends) => readdirSync(folder, { recursive: true }).map(String).filter(name => name.endsWith(ends))
+const files = (folder, ends) => readdirSync(folder, { recursive: true }).map(name => String(name).replaceAll('\\', '/')).filter(name => name.endsWith(ends))
 const packed = files(assets, '.glb').filter(name => {
   const raw = readFileSync(new URL(name, assets))
   return JSON.parse(raw.subarray(20, 20 + raw.readUInt32LE(12))).extensionsUsed?.includes('EXT_meshopt_compression')

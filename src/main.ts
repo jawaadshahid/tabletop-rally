@@ -1,3 +1,4 @@
+import { battleScreen } from './battle-screen.ts'
 import { countdownAudio, driveAudio, roomAudio, soundReady, stopDriving, enableAudio, setMap, setMix, setScene, setVoice, trySong } from './audio.ts'
 import { setupLocalSave } from './local-save.ts'
 import { browserOnly, forgetPick, chooseModel, driver, mix, settings } from './profile.ts'
@@ -46,6 +47,7 @@ const invited = online ? pageUrl.searchParams.get('room') : null
 const roomCode = invited !== null && roomCodePattern.test(invited) ? invited : null
 /** Racing computer drivers alone. The room it takes is never shown: no lobby, invite or voice chat. */
 const soloRace = roomCode ? soloRaceIn(pageUrl) : undefined
+const battleLag = import.meta.env.DEV && pageUrl.searchParams.get('battleLag') === '1'
 const jitter = practiceJitter(pageUrl, import.meta.env.DEV)
 const rtt = practiceRtt(pageUrl, import.meta.env.DEV)
 const atMenu = !roomCode && rtt === undefined && opensMenu(pageUrl)
@@ -108,8 +110,9 @@ const resultActions = document.querySelector<HTMLElement>('#result-actions')!
 const shareMetrics = document.querySelector<HTMLButtonElement>('#share-metrics')!
 const metricsFeedback = document.querySelector<HTMLElement>('#metrics-feedback')!
 
-const modeNames = { laps: 'Lap Race', elimination: 'Elimination' }
-const modeRules = { laps: 'Three laps. Each driver has their own camera.', elimination: 'Last driver standing. Shared camera.' }
+const battle = battleScreen(gameArea, carColours, (round, seq, target) => room?.fire(round, seq, target))
+const modeNames = { battle: 'Battle', laps: 'Lap Race', elimination: 'Elimination' }
+const modeRules = { battle: 'Ball Pit Brawl for 2 to 4 human drivers. Collect items and be the last car standing. Fire with F or tap the item.', laps: 'Three laps. Each driver has their own camera.', elimination: 'Last driver standing. Shared camera.' }
 
 function changeSetup(command: RaceSetupCommand) {
   const setup = lastRoomUpdate.snapshot?.race.setup
@@ -137,7 +140,7 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   const driverAway = snapshot.players.some(player => player.reconnecting)
   readyButton.hidden = host || finished || snapshot.players.length < 2
   const trackState = roomTracks.get(setup.track ?? defaultCourse)
-  const loading = trackState !== 'drawn'
+  const loading = setup.mode !== 'battle' && trackState !== 'drawn'
   const trackLabel = trackState === 'failed' ? 'Track unavailable' : 'Loading track…'
   readyButton.disabled = !!reconnecting || (loading && !localReady)
   if (readyButton.getAttribute('aria-pressed') !== String(localReady)) {
@@ -147,24 +150,27 @@ function renderRaceSetup({ snapshot, slot, reconnecting }: RoomUpdate) {
   raceSetupPanel.hidden = finished || !!soloRace
   const busy = !!reconnecting || expectedSetupRevision !== undefined
   const selectedTrack = courses[setup.track ?? defaultCourse]
-  lobbyTrack.disabled = !host || busy
-  lobbyTrack.querySelector<HTMLElement>('.room-art')!.dataset.track = selectedTrack.id
+  const brawl = setup.mode === 'battle'
+  lobbyModes.querySelector<HTMLButtonElement>('[data-mode=battle]')!.hidden = !snapshot.battleAvailable || !!setup.computers
+  lobbyTrack.disabled = brawl || !host || busy
+  lobbyTrack.querySelector<HTMLElement>('.room-art')!.dataset.track = brawl ? 'nursery' : selectedTrack.id
   document.querySelector('#lobby-mode-name')!.textContent = modeNames[setup.mode]
-  document.querySelector('#lobby-track-name')!.textContent = selectedTrack.name
-  document.querySelector('#lobby-track-hint')!.textContent = host ? 'Change track' : 'Chosen by the host'
+  document.querySelector('#lobby-track-name')!.textContent = brawl ? 'Ball Pit Brawl' : selectedTrack.name
+  document.querySelector('#lobby-track-hint')!.textContent = brawl ? 'Nursery arena' : host ? 'Change track' : 'Chosen by the host'
   lobbyModes.hidden = !host
   segments(lobbyModes, 'mode', setup.mode)
   for (const button of lobbyModes.querySelectorAll('button')) button.disabled = busy
   modeRule.textContent = modeRules[setup.mode]
   // Power-ups: the host switches them, everyone sees which it is.
-  lobbyPowerUps.hidden = powerUpsLabel.hidden = !host
+  lobbyPowerUps.hidden = powerUpsLabel.hidden = brawl || !host
+  powerUpsRule.hidden = brawl
   segments(lobbyPowerUps, 'powerUps', setup.powerUps ? 'on' : 'off')
   for (const button of lobbyPowerUps.querySelectorAll('button')) button.disabled = busy
   powerUpsRule.textContent = setup.powerUps ? (host ? '' : 'Power-ups on. ') + 'Drive through one on the road to take it.' : host ? 'No power-ups on the road.' : 'Power-ups off.'
   // How many computer drivers: the host's to choose, up to the places people have left free.
   const computers = setup.computers ?? 0, people = snapshot.players.length - computers
   // Racing them alone is what Solo is for, so the choice waits for a friend. If the friend goes, it stays while any are seated.
-  lobbyComputers.hidden = computersLabel.hidden = !host || (people < 2 && !computers)
+  lobbyComputers.hidden = computersLabel.hidden = brawl || !host || (people < 2 && !computers)
   segments(lobbyComputers, 'computers', String(computers))
   for (const button of lobbyComputers.querySelectorAll('button')) button.disabled = busy || people + Number(button.dataset.computers) > maxDrivers
   const allGuestsReady = snapshot.players.length >= 2 &&
@@ -217,7 +223,7 @@ function renderRoom(update: RoomUpdate) {
   voiceButton.hidden = slot === undefined || !!soloRace
   if (soloRace && (update.closed || (current && current.phase !== 'practice'))) finishLoading()
   const setup = renderRaceSetup(update)
-  const sittingOut = snapshot?.race.mode === 'elimination' && slot !== undefined && isDriverOut(snapshot.race, slot)
+  const sittingOut = !!snapshot?.race.lives && slot !== undefined && isDriverOut(snapshot.race, slot)
   const locked = !!update.reconnecting || snapshot?.race.phase !== 'racing' || sittingOut
   gameShell.classList.toggle('spectating', !!sittingOut)
   if (locked !== gridLocked) {
@@ -243,7 +249,7 @@ function renderRoom(update: RoomUpdate) {
   let result = ''
   if (finished) {
     const place = ['1st', '2nd', '3rd', '4th'][finishPosition]
-    result = finishPosition === 0 ? 'You won!' : snapshot?.race.mode === 'elimination'
+    result = snapshot?.battle && !snapshot.race.order.length ? 'Draw' : snapshot?.battle && finishPosition !== 0 ? 'You were eliminated' : finishPosition === 0 ? 'You won!' : snapshot?.race.mode === 'elimination'
       ? 'You were eliminated' : place ? 'You finished ' + place : 'Race finished'
   }
   const panel = !snapshot || phase === 'practice' || finished
@@ -260,6 +266,9 @@ function renderRoom(update: RoomUpdate) {
   }
   leaveRoom.hidden = !panel
   leaveRace.hidden = !raceInProgress
+  document.querySelector('#leave-race-description')!.textContent = snapshot?.battle
+    ? 'Leaving forfeits your lives. Returning to the lobby ends the battle for everyone.'
+    : 'Both choices end the race for everyone. Go back to the lobby to keep the group together and change track or mode.'
   if (!raceInProgress && leavePrompt.open) leavePrompt.close('stay')
   hud.classList.toggle('pit-panel', panel)
   hud.classList.toggle('results', finished)
@@ -289,7 +298,7 @@ function renderRoom(update: RoomUpdate) {
   const sorted = [...players]
   if (finished && race) sorted.sort((a, b) => race.order.indexOf(a.slot) - race.order.indexOf(b.slot))
   else if (!ranked) sorted.sort((a, b) => a.slot - b.slot)
-  const showLifeSetup = phase === 'practice' && setup?.mode === 'elimination'
+  const showLifeSetup = phase === 'practice' && (setup?.mode === 'elimination' || setup?.mode === 'battle')
   const editLifeSetup = showLifeSetup && slot === 0
   driversHeading.hidden = !panel || !players.length || (!!soloRace && !finished)
   document.querySelector('#driver-count')!.textContent = String(players.length).padStart(2, '0')
@@ -297,7 +306,7 @@ function renderRoom(update: RoomUpdate) {
     model: player.model ?? 0,
     rank: ranked ? index + 1 : undefined,
     reconnecting: player.reconnecting,
-    sittingOut: race?.mode === 'elimination' && race.phase === 'racing' && isDriverOut(race, player.slot),
+    sittingOut: !!race?.lives && race.phase === 'racing' && isDriverOut(race, player.slot),
     name: player.name ?? `Driver ${player.slot + 1}`,
     lives: race?.lives?.[player.slot],
     initialLives: race ? startingLivesFor(race.setup, player.slot) : undefined,
@@ -642,7 +651,7 @@ if (online) {
     })
     lobbyModes.addEventListener('click', event => {
       const mode = (event.target as HTMLElement).dataset.mode
-      if ((mode !== 'laps' && mode !== 'elimination') || mode === lastRoomUpdate.snapshot?.race.setup.mode) return
+      if ((mode !== 'laps' && mode !== 'elimination' && mode !== 'battle') || mode === lastRoomUpdate.snapshot?.race.setup.mode) return
       changeSetup({ action: 'mode', mode })
       renderRoom(lastRoomUpdate)
     })
@@ -662,7 +671,7 @@ if (online) {
       const setup = snapshot?.race.setup
       const driverSlot = Number(select.dataset.lifeSlot)
       const lives = Number(select.value)
-      if (!setup || snapshot?.race.phase !== 'practice' || setup.mode !== 'elimination' ||
+      if (!setup || snapshot?.race.phase !== 'practice' || setup.mode === 'laps' ||
           lastRoomUpdate.slot !== 0 || select.disabled || expectedSetupRevision !== undefined ||
           !snapshot.players.some(player => player.slot === driverSlot) || lives === startingLivesFor(setup, driverSlot)) return
       changeSetup({ action: 'lives', driverSlot, lives })
@@ -725,7 +734,7 @@ if (online) {
       try { sessionStorage.setItem(nameKey, name) } catch { /* Keep the name in memory. */ }
       driverPrompt.close()
       if (room) room.setName(name)
-      else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice, initialTrack, gameplayViewport, 0, 0, computers)
+      else room = new OnlineRoom(roomCode!, name, renderRoom, roomVoice, initialTrack, gameplayViewport, battleLag ? 80 : 0, battleLag ? -30 : 0, computers)
     }
 
     document.getElementById('join-settings')!.onclick = () => {
@@ -752,7 +761,7 @@ if (online) {
       }
       useDriverName(name)
     })
-    if (driverName || saved === '' || soloRace) room = new OnlineRoom(roomCode, driverName, renderRoom, roomVoice, initialTrack, gameplayViewport, 0, 0, computers)
+    if (driverName || saved === '' || soloRace) room = new OnlineRoom(roomCode, driverName, renderRoom, roomVoice, initialTrack, gameplayViewport, battleLag ? 80 : 0, battleLag ? -30 : 0, computers)
     else openNameForm(false)
   }
 }
@@ -1132,7 +1141,8 @@ class RaceView {
     }
     const racePhase = lastRoomUpdate.snapshot?.race.phase
     const identify = racePhase === 'countdown' || (racePhase === 'racing' && performance.now() < identifyUntil)
-    this.showTrack(snapshot ? snapshot.race.setup.track ?? defaultCourse : undefined)
+    if (!snapshot?.battle) battle.update(undefined, undefined, controls)
+    this.showTrack(snapshot && snapshot.race.setup.mode !== 'battle' ? snapshot.race.setup.track ?? defaultCourse : undefined)
     if (!snapshot) {
       stopDriving()
       if (connectionNotice.textContent) connectionNotice.textContent = ''
@@ -1150,9 +1160,13 @@ class RaceView {
         if (rtt !== undefined) this.status.textContent = failed
         else roomStatus.textContent = failed
       }
-      if (this.draw && !failed) room.sendControls(controls, resetRequested)
-      resetRequested = false
       const frame = room.frame(delta)
+      if (snapshot.battle) {
+        const players = snapshot.players.map(p => ({ ...p, car: frame?.cars[p.slot] ?? p.car }))
+        battle.update({ ...snapshot, players }, slot, controls)
+      }
+      if (snapshot.battle || (this.draw && !failed)) room.sendControls(controls, resetRequested)
+      resetRequested = false
       const showWarning = frame?.unstable && !lastRoomUpdate.reconnecting &&
         (racePhase === 'racing' || (racePhase === 'practice' && rtt !== undefined))
       const warning = showWarning ? 'Unstable connection' : ''
@@ -1163,6 +1177,12 @@ class RaceView {
           !this.shared || shared.width !== this.shared.width || shared.height !== this.shared.height) {
         this.shared = shared
         this.fitCanvas()
+      }
+      if (snapshot.battle) {
+        gameArea.classList.remove('loading-desk')
+        if (this.marker) this.marker.hidden = true
+        if (racePhase !== 'racing') stopDriving()
+        return
       }
       if (frame && slot !== undefined && this.draw) {
         if (racePhase === 'racing' || rtt !== undefined) roomAudio(this.draw.world, frame, slot, controls, delta)

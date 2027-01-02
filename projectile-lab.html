@@ -1,0 +1,78 @@
+﻿<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1" /><title>
+  Projectile lab • Ledge GP
+</title>
+<style>
+  body {
+    background: #101d28;
+    color: #e6f9ff;
+    font: 15px system-ui;
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  canvas {
+    width: min(94vw, 92vh);
+    height: min(94vw, 92vh);
+    touch-action: none;
+  }
+  aside {
+    max-width: 350px;
+  }
+  button,
+  select,
+  input,
+  textarea {
+    background: #254054;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 9px;
+    margin: 3px;
+  }
+  button:hover {
+    background: #207669;
+  }
+  input {
+    width: 68px;
+  }
+  label {
+    display: inline-block;
+  }
+  textarea {
+    width: 95%;
+  }
+  strong,
+  output {
+    color: #ffcb68;
+  }
+  @media (min-width: 790px) {
+    canvas {
+      width: min(93vh, calc(100vw - 400px));
+      height: min(93vh, calc(100vw - 400px));
+    }
+  }
+</style>
+<canvas width="1100" height="1100"></canvas>
+<aside>
+  <strong>LEDGE GP / DEVELOPMENT</strong>
+  <h1>Projectile lab</h1>
+  <div id="cases"></div>
+  <select id="kind">
+    <option>homing</option>
+    <option>normal</option>
+    <option>bounce</option>
+  </select>
+  <button id="fire">Fire · Space</button><button id="save">Save pose</button><button id="repeat">Repeat</button
+  ><button id="reset">Reset</button>
+  <p>Arrows drive · Shift boosts · drag canvas to steer and accelerate. White facing / blue velocity / pink ghost.</p>
+  <button id="pause">Play / pause</button><button id="step">Step</button
+  ><select id="rate">
+    <option>1</option>
+    <option>0.25</option>
+    <option>0.05</option></select
+  ><label><input type="checkbox" id="clash" />Intercept</label>
+  <div id="params"></div>
+  <p><output></output></p>
+  <button id="export">Export JSON</button><button id="import">Import</button><textarea></textarea>
+</aside>
+<script type="module" src="/src/projectile-lab.ts"></script>
