@@ -1,5 +1,5 @@
 // Draws the last straight (last-straight.ts), far away in the Garden's own scene, where the Garden itself is out of sight and costs nothing: a road
-// mown through the wild patch, bunting along it, a patio beside it, and the finish with its banner, which comes to bits when the mower goes through it.
+// mown through the wild patch, bunting along it, a patio beside it, and the finish with its banner.
 // The ground has the Garden's own pictures of grass and stone, and the live sun with its shadows. What grows carries its light in the colour of
 // each corner, and sways, as the Garden's does (garden-look.ts), whose material it shares.
 import { BLEND_NORMAL, CULLFACE_BACK, CULLFACE_NONE, Color, Entity, Mesh, MeshInstance, StandardMaterial, Texture, Vec3 } from 'playcanvas'
@@ -13,7 +13,7 @@ import { skyDome, wildGrass } from './wild-grass.ts'
 
 /** Where in the scene its road starts: further from everything in the Garden than the camera sees. */
 export const meadowAt = { x: 16000, y: 0 }
-const { half, finish, patio } = straight, from = -900, to = 5600
+const { half, finish, patio, little } = straight, from = -900, to = 5600
 type Colour = number[]
 /** On the patio, or within `by` of it. */
 const paved = (x: number, y: number, by = 0) => x > patio.x0 - by && x < patio.x1 + by && y < patio.near + by && y > patio.far - by
@@ -155,8 +155,11 @@ export function meadow(app: AppBase, metres: number) {
     for (let i = 0; i < 2300; i++) {
       const deep = random() ** 1.9, y = side * (half + 5 + deep * 540), at = x + random() * 650
       // The patio is open to the road, so that what happens on it can be seen.
+      // So is the edge where the small car has stalled, as far as a mirror sees it from.
+      const shows = side < 0 && at > little.x - 60 && at < little.x + 300
+      if (shows && side * y < half + 34) continue
       if (paved(at, y, 10) || side < 0 && at > patio.x0 - 30 && at < patio.x1 + 10 && y > patio.near) continue
-      const front = deep < .025, high = (72 + 78 * random()) * (front ? .35 + .4 * random() : 1), sun = (front ? .5 : .62) + .38 * random(), dry = random() < .2
+      const front = deep < .025, high = (shows && side * y < half + 90 ? 40 : 72 + 78 * random()) * (front ? .35 + .4 * random() : 1), sun = (front ? .5 : .62) + .38 * random(), dry = random() < .2
       const tip = grass.blade(at, y, high, 2.6 + 2.6 * random() + deep * 8, dry ? pick(straw) : pick(greens), sun, undefined, deep < .15 ? 3 : deep < .5 ? 2 : 1)
       if (deep < .5 && random() < .05) grass.bloom(tip, ...pick(flowers))
     }
@@ -191,11 +194,11 @@ export function meadow(app: AppBase, metres: number) {
 
   // ---------------------------------------------------------------- the sky, which stays round the camera
   const dome = skyDome(app, metres, root)
-  // Bunting: the same as the Garden's, along a road that is straight, with its poles clear of where the small car goes.
+  // Bunting: the same as the Garden's, along a road that is straight, with its poles clear of the cars.
   const gap = 24, n = Math.floor((to - from - 200) / gap)
   finalDay(app, metres, { n, finishSample: 0, pose: (k: number) => ({ x: from + 60 + k * gap, y: 0, z: 0, heading: 0 }) } as unknown as GarageCourse, [n, n], { finish: false, off: half + 8, on: root })
 
-  // ---------------------------------------------------------------- the banner, in pieces
+  // ---------------------------------------------------------------- the banner
   const box = (material: StandardMaterial, size: Vec3, at: Vec3, on = root) => {
     const node = new Entity('Banner', app)
     node.addComponent('render', { type: 'box', material, castShadows: on !== root, receiveShadows: false })
@@ -205,17 +208,17 @@ export function meadow(app: AppBase, metres: number) {
     return node
   }
   const cloth = (colour: number) => { const c = new Color().fromString('#' + colour.toString(16).padStart(6, '0')); return paint(0, { useLighting: true, emissive: Color.BLACK, diffuse: c, gloss: .2, specular: new Color(.03, .03, .03) }) }
-  const white = cloth(0xf3ead2), ink = cloth(0x1b1712), wood = cloth(0xc9ab7c), bits: { node: Entity; at: Vec3; way: Vec3; spin: Vec3 }[] = []
+  const white = cloth(0xf3ead2), ink = cloth(0x1b1712), wood = cloth(0xc9ab7c)
   const piece = (at: Vec3, build: (on: Entity) => void) => {
     const node = new Entity('Banner piece', app)
     root.addChild(node)
     build(node)
-    bits.push({ node, at, way: new Vec3(430 + 260 * random(), at.y * (1.6 + random()), 190 + 230 * random()), spin: new Vec3((random() - .5) * 700, (random() - .5) * 900, (random() - .5) * 700) })
+    node.setLocalPosition(at.x * metres, at.z * metres, at.y * metres)
   }
   for (const side of [-1, 1]) piece(new Vec3(finish, side * (half + 4), 64), on => { box(wood, new Vec3(7, 7, 128), new Vec3(0, 0, 0), on) })
   for (let k = 0; k < 6; k++) piece(new Vec3(finish, (k - 2.5) * 32, 108), on => { for (let i = 0; i < 2; i++) for (let row = 0; row < 3; row++) box((i + row) % 2 ? ink : white, new Vec3(3, 16, 13), new Vec3(0, (i - .5) * 16, (row - 1) * 13), on) })
 
-  // ---------------------------------------------------------------- smoke, and grass thrown up
+  // ---------------------------------------------------------------- the small car's smoke
   const dot = softDot(app), puff = (colour: number, opacity: number) => paint(colour, { opacityMap: dot, opacityMapChannel: 'a', opacity, blendType: BLEND_NORMAL, depthWrite: false })
   const facing = new Mesh(app.graphicsDevice)
   facing.setPositions([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0])
@@ -224,59 +227,28 @@ export function meadow(app: AppBase, metres: number) {
   facing.setIndices([0, 1, 2, 0, 2, 3])
   facing.update()
   const greys = [puff(0x5d5a55, .62), puff(0x8b877f, .5), puff(0xb8b2a6, .36)], smoke = Array.from({ length: 15 }, (_, i) => ({ node: add(facing, greys[i % 3]), aside: random() - .5, along: random() - .5 }))
-  // The mower's own smoke, once it has choked.
-  const fumes = Array.from({ length: 12 }, (_, i) => ({ node: add(facing, greys[i % 2]), aside: random() - .5, along: random() - .5 }))
-  const clippings = [paint(0x6f9a34), paint(0xa9b356)], flung = Array.from({ length: 60 }, (_, i) => ({ node: box(clippings[i % 2], new Vec3(15, 2.2, 1), new Vec3(0, 0, -500)), way: new Vec3(260 * random() - 40, 210 * (random() - .25), 170 + 260 * random()), born: random() * 1.1, spin: random() * 900 }))
-  const mirror = box(paint(0xc8202a), new Vec3(5, 7, 5), new Vec3(straight.little.x + 520, 62, 2.5)), beams = [-9, 9].map(aside => ({ aside, node: add(facing, puff(0xfff3c0, .95)) }))
   // A soft shadow under each car.
   const shades = Array.from({ length: 3 }, () => add(facing, puff(0x0a1004, .5)))
-  const spot = new Vec3()
   const turned = (node: Entity, camera: Entity) => node.setRotation(camera.getRotation())
   root.enabled = false
 
-  /** `struck` and `broken` are s since the mower hit Nine and went through the banner, under 0 before. */
-  function draw(camera: Entity, seconds: number, little: Stand, nine: Stand, { struck = -1, broken = -1, looking = false, ace = -9999, engine = 0 } = {}) {
+  /** `little` is the small car, while it is in the picture: nothing is made of it before Nine has seen it. */
+  function draw(camera: Entity, seconds: number, little: Stand | undefined, nine: Stand, ace: Stand) {
     dome.setPosition(camera.getPosition())
-    for (const [i, at] of [nine, little, { x: ace, y: 26, z: 0, heading: 0 }].entries()) {
-      shades[i].setLocalPosition(at.x * metres, (1.2 + i * .1 + (paved(at.x, at.y) ? 3 : 0)) * metres, at.y * metres)
+    for (const [i, at] of [nine, ace, little].entries()) {
+      shades[i].enabled = !!at
+      if (!at) continue
+      shades[i].setLocalPosition(at.x * metres, (1.2 + i * .1) * metres, at.y * metres)
       shades[i].setLocalEulerAngles(-90, 0, 0)
       shades[i].rotate(0, -at.heading * 180 / Math.PI, 0)
       shades[i].setLocalScale(74 * metres, 46 * metres, 1)
-      shades[i].enabled = at.z < 30 && (Math.abs(at.y) < half + 30 || paved(at.x, at.y))
     }
     for (const [i, { node, aside, along }] of smoke.entries()) {
-      // Less of it once the car has been shoved clear, so that what is behind can be seen.
-      node.enabled = struck < 1 || i % 3 === 0
+      node.enabled = !!little
+      if (!little) continue
       const age = (seconds * .42 + i / smoke.length) % 1, wide = 16 + 74 * age, nose = 15
       node.setPosition((meadowAt.x + little.x + Math.cos(little.heading) * nose + along * 40 * age + 34 * age * age) * metres, (little.z + 16 + 120 * age) * metres, (meadowAt.y + little.y + Math.sin(little.heading) * nose + aside * 46 * age) * metres)
       const size = wide * metres * Math.min(1, age * 6) * (1 - age ** 5)
-      node.setLocalScale(size, size, size)
-      turned(node, camera)
-    }
-    for (const [i, { node, aside, along }] of fumes.entries()) {
-      const age = (seconds * .36 + i / fumes.length) % 1, t = Math.max(0, broken - .3 - age)
-      node.enabled = broken > .3 && t > 0
-      if (!node.enabled) continue
-      const size = (50 + 190 * age) * metres * Math.min(1, age * 5) * (1 - age ** 4)
-      node.setLocalPosition((engine + along * 90 * age + 60 * age * age) * metres, (215 + 260 * age) * metres, (18 + aside * 110 * age) * metres)
-      node.setLocalScale(size, size, size)
-      turned(node, camera)
-    }
-    for (const { node, at, way, spin } of bits) {
-      const t = Math.max(0, broken), z = Math.max(3, at.z + way.z * t - 430 * t * t)
-      node.setLocalPosition((at.x + way.x * Math.min(t, 1.6)) * metres, z * metres, (at.y + way.y * Math.min(t, 1.6)) * metres)
-      node.setLocalEulerAngles(spin.x * Math.min(t, 1.2), spin.y * Math.min(t, 1.2), spin.z * Math.min(t, 1.2))
-    }
-    for (const { node, way, born, spin } of flung) {
-      const t = struck - .35 - born
-      node.enabled = t > 0 && t < 1.5
-      if (node.enabled) { node.setLocalPosition((nine.x - 60 + way.x * t) * metres, Math.max(1, 30 + way.z * t - 300 * t * t) * metres, (nine.y - 30 + way.y * t) * metres); node.setLocalEulerAngles(spin * t, spin * t * 1.3, 0) }
-    }
-    mirror.enabled = struck > 1.2
-    for (const { aside, node } of beams) {
-      node.enabled = looking
-      const c = Math.cos(nine.heading), s = Math.sin(nine.heading), size = 17 * metres
-      node.setPosition(spot.set((meadowAt.x + nine.x + c * 23 - s * aside) * metres, (nine.z + 10) * metres, (meadowAt.y + nine.y + s * 23 + c * aside) * metres))
       node.setLocalScale(size, size, size)
       turned(node, camera)
     }
