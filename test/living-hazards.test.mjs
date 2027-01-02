@@ -176,6 +176,43 @@ test('a car that drives on to the footrest sets it off, sits on top of it, and i
   assert.equal(car.phase, 'surface')
 })
 
+test('a car that is put back while the footrest has it in the air stands still on the road, facing along it', () => {
+  for (const wait of [1, 20, 60, 90, 110]) {
+    const { session, car } = standing(footrest.x, footrest.y, footrest.z, Math.PI / 2), { course, state } = session
+    for (let k = 0; car.phase !== 'jump'; k++) { assert.ok(k < 120); session.tick(idle) }
+    for (let k = 0; k < wait; k++) session.tick(idle)
+    assert.equal(car.phase, 'jump')
+    session.recover()
+    assert.equal(state.recoveries, 1)
+    const { x, y, z, heading } = car, along = course.pose(course.locate(x, y, z).sample).heading
+    for (let k = 0; k < 60; k++) session.tick(idle)
+    assert.ok(Math.hypot(car.x - x, car.y - y) < 1 && Math.abs(turned(car.heading - heading)) < .01, `after ${wait} steps in the air it moved on by ${Math.hypot(car.x - x, car.y - y).toFixed(0)}`)
+    assert.ok(Math.abs(turned(car.heading - along)) < .1)
+    // And the next throw is as good as the first.
+    Object.assign(car, garageCar(session.world, footrest.x, footrest.y, Math.PI / 2, footrest.z))
+    for (let k = 0; k < 120 * 4 && !(car.launchKind === 'footrest' && car.phase === 'surface'); k++) session.tick(idle)
+    assert.ok(Math.hypot(car.x - footrest.aim.x, car.y - footrest.aim.y) < 120 && Math.abs(car.z - footrest.aim.z) < 3)
+  }
+})
+
+test('a car that is put back in the middle of the popcorn is not sent on at its old speed', () => {
+  let knocks = 0
+  const names = livingSession(true).props.filter(item => item.name.startsWith('Popcorn')).map(item => item.name)
+  for (const name of names) for (const late of [0, 1, 3, 6]) {
+    const there = livingSession(true), item = there.props.find(item => item.name === name), p = there.course.pose(there.course.locate(item.x, item.y, item.z0).sample), cos = Math.cos(p.heading), sin = Math.sin(p.heading)
+    const { session, car } = standing(item.x - cos * 60, item.y - sin * 60, item.z0, p.heading, 0, 300), own = session.props.find(item => item.name === name)
+    for (let k = 0; k < 40 && !own.vx && !own.vy; k++) session.tick(gas)
+    if (!own.vx && !own.vy) continue
+    for (let k = 0; k < late; k++) session.tick(gas)
+    session.recover()
+    if (!session.state.recoveries) continue
+    knocks++
+    session.tick(idle)
+    assert.ok(Math.hypot(car.vx, car.vy) < 12, `${name}, ${late} steps later: ${Math.hypot(car.vx, car.vy).toFixed(0)} units/s`)
+  }
+  assert.ok(knocks > 8, knocks + ' tries')
+})
+
 test('the footrest shortcut counts for the lap, saves about two seconds', () => {
   /** From the rug's right side to the sofa's arm: seconds. `cut` drives on to the footrest. */
   const run = (cut, at = 0) => {

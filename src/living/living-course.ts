@@ -26,6 +26,7 @@ export function livingSession(calm = false, random = Math.random) {
   const session = garageSession(living.track), shove = lightBooks(living.track, session.world), hazards = livingHazards(living.hazards, session.world, session.props, random),
     unstick = officeUnstick(session), skips = routeRecovery(session, sample => living.edges[sample])
   const { car } = session.state
+  hazards.follow(session)
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
     shove([car])

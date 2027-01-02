@@ -150,6 +150,18 @@ test('two cars on the footrest are both thrown to the plank, and come down clear
   assert.equal(race.garageState().living[5], restReady)
 })
 
+test('on the server too, a car that is put back out of the footrest’s throw stands still, and the other one flies on', () => {
+  const race = livingRace(3), [a, b] = [race.join(0), race.join(1)], inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))
+  for (const [driver, side] of [[a, -40], [b, 40]]) Object.assign(driver.car, { x: footrest.x + side, y: footrest.y, z: footrest.z, heading: Math.PI / 2, vx: 0, vy: 0, vz: 0 })
+  for (let k = 0; a.car.phase !== 'jump' || b.car.phase !== 'jump'; k++) { assert.ok(k < 120); race.step(inputs, true, true) }
+  for (let k = 0; k < 40; k++) race.step(inputs, true, true)
+  a.recover()
+  const { x, y, heading } = a.car
+  for (let k = 0; k < 180; k++) race.step(inputs, true, true)
+  assert.ok(Math.hypot(a.car.x - x, a.car.y - y) < 1 && Math.abs(turned(a.car.heading - heading)) < .01)
+  assert.ok(Math.abs(b.car.z - footrest.aim.z) < 3 && Math.hypot(b.car.x - footrest.aim.x, b.car.y - footrest.aim.y) < 200)
+})
+
 test('a car thrown on to the plank does not knock whoever is there off its side', () => {
   for (const aside of [-14, 0, 14]) for (const along of [-60, -30, 0, 30, 60]) {
     const race = livingRace(3), [thrown, there] = [race.join(0), race.join(1)], inputs = [0, 1].map(slot => ({ slot, controls: idleControls }))

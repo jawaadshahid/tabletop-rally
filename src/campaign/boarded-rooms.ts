@@ -118,7 +118,7 @@ const boardedGames = (seed: number, help: Help) => trackRace(games.track, ({ wor
 }, sample => games.edges[sample])
 const boardedLiving = (seed: number, help: Help) => trackRace(living.track, ({ world, props }) => {
   const hazards = livingHazards(living.hazards, world, props, dice(seed * 7919 + 13)), shove = lightBooks(living.track, world)
-  return { step(cars) { shove(cars); hazards.step(cars) }, driver(session) { hazards.settle(); return help(session) }, clear: () => true, moving: true, state: () => ({ living: packLiving(hazards.clock) }) }
+  return { step(cars) { shove(cars); hazards.step(cars) }, driver(session) { hazards.settle(); hazards.follow(session); return help(session) }, clear: () => true, moving: true, state: () => ({ living: packLiving(hazards.clock) }) }
 }, sample => living.edges[sample])
 /** In the Garage a rival is helped by events.ts. */
 const unaided = () => ({ step() {} })

@@ -101,7 +101,8 @@ only where the next ember and the next book land is chance, and the server decid
 | Speaker | Its lights climb for a second | The bass thumps twice a second for four seconds in eight. Each thump lifts whoever is on the speaker, on the turn, and shakes it to one side | Cross between thumps, or keep the wheels straight |
 | Record | Always turning | Carries a car round with it: onwards on the wall's side, backwards on the open side, and it turns the car's nose. The driver hears their music bend with it | The wall's side; steer against it as you leave |
 
-The grandfather clock's pendulum only swings and ticks.
+The grandfather clock's pendulum only swings and ticks. A car that is put back on the road, by Recover or by the race, is let go by
+whatever had it: `follow` tells the hazards of each driver's put-backs.
 `test/living-hazards.test.mjs` tries each of them, laps at every point of the cycle, and cars left standing all round the lap.
 - Along the front straight, where the road's edge is tape, the things beside it stand clear of the road and of the robot vacuum's
   round (`Bottle crate`, `Extension lead`, `Satchel`, `Dog bed`, `Guitar`). A car that leaves the road knocks into them.

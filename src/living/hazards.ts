@@ -197,9 +197,14 @@ export function keyUnder({ piano }: Pick<LivingHazards, 'piano'>, { x, y, z }: S
 export function livingHazards(spec: LivingHazards, world: Pick<GarageWorld, 'support'> & Partial<Pick<GarageWorld, 'hits'>>, props: LooseProp[] = [], random = Math.random) {
   const clock = restingClock(), { vacuum, embers, books, footrest, speaker, record } = spec
   const home = new Map(props.map(p => [p, { x: p.x, y: p.y, z0: p.z0, z1: p.z1, heading: p.heading, cos: p.cos, sin: p.sin }]))
-  const last = new WeakMap<GarageCar, { x: number; y: number; z: number; vx: number; vy: number }>(), alone = new Map<LooseProp, number>()
+  /** Where each car was a step ago and how fast it went, and how many times it had been put back on the road by then. */
+  const last = new WeakMap<GarageCar, { x: number; y: number; z: number; vx: number; vy: number; recoveries?: number }>(), alone = new Map<LooseProp, number>()
   const squashy = props.flatMap(item => { const give = gives[item.name.split('.')[0]]; return give ? [{ item, give }] : [] })
   const had = new WeakMap<GarageCar, Map<string, number>>(), thrown = new WeakSet<GarageCar>()
+  const drivers = new WeakMap<GarageCar, { readonly recoveries: number }>()
+  /** Every driver is made known here, or a car that is put back on the road would go on from what it was doing before: landing from the
+   *  footrest's throw, or ploughing through the popcorn. */
+  const follow = ({ state }: { state: { car: GarageCar; readonly recoveries: number } }) => { drivers.set(state.car, state) }
   const hit = (name: string, speed: number, car: GarageCar) => { if (world.hits && speed > 0) noteHit({ hits: world.hits }, name, speed, car) }
   /** Has this car not had this within the last while? Notes it down if so. */
   function once(car: GarageCar, what: string, again: number) {
@@ -234,10 +239,11 @@ export function livingHazards(spec: LivingHazards, world: Pick<GarageWorld, 'sup
     for (const car of cars) {
       const mine = had.get(car)
       if (mine) for (const [what, left] of mine) mine.set(what, left - fixedStep)
-      const was = last.get(car)
+      const { recoveries } = drivers.get(car) ?? {}, before = last.get(car), was = before?.recoveries === recoveries ? before : undefined
+      if (!was) thrown.delete(car)
       if (car.phase !== 'crashed') act(car, was)
       else thrown.delete(car)
-      last.set(car, { x: car.x, y: car.y, z: car.z, vx: car.vx, vy: car.vy })
+      last.set(car, { x: car.x, y: car.y, z: car.z, vx: car.vx, vy: car.vy, recoveries })
     }
     // Whoever drives on to the footrest sets it off.
     if (clock.rest >= restReady && cars.some(car => onGround(car) && within(car, footrest, -14))) clock.rest = 0
@@ -343,7 +349,7 @@ export function livingHazards(spec: LivingHazards, world: Pick<GarageWorld, 'sup
     for (const [item, place] of home) Object.assign(item, place, { vx: 0, vy: 0, vz: 0, spin: 0, fallen: false })
     clock.rest = restReady
   }
-  return { clock, step, settle }
+  return { clock, step, settle, follow }
 }
 
 /** Is a car standing here out of reach of everything, whenever it comes? For where a round starts again. */

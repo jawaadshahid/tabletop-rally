@@ -35,6 +35,7 @@ export const livingRace = (seed?: number, parked = false, more: GarageSurfaceGro
     driver(session) {
       // Everyone joins again for each round, and finds the popcorn and the wool where they were.
       hazards.settle()
+      hazards.follow(session)
       clearAway()
       return officeUnstick(session)
     },
