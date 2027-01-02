@@ -33,6 +33,7 @@ export function bedroomSession(seed = 1) {
   // They make the duvet the ground on the bed, for this session's own world and road.
   const hazards = bedroomHazards(bedroom.hazards, seed, session.world, session.course)
   const { car } = session.state
+  hazards.follow(session)
   function tick(controls: Controls) {
     const fraction = session.tick(controls)
     shove([car])

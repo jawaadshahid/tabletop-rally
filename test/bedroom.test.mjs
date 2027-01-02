@@ -7,6 +7,7 @@ import { bedroomBetween, packBedroom } from '../src/bedroom/bedroom-motion.ts'
 import { alarmAt, alarmEvery, duvetAt, duvetOver, duvetTop, framesOf, headOf, poseAt, sleeperLife } from '../src/bedroom/sleeper.ts'
 import { armAt, blasterAt, darts, doorEvery, doorWants, fansAt, gunWinds, hamsterAt, snakeAt, snakeTimes, sprayAt } from '../src/bedroom/hazards.ts'
 import { bedroomRace } from '../server/bedroom-race.ts'
+import { campaignEvent } from '../src/campaign/events.ts'
 import { idleControls } from '../src/room-protocol.ts'
 import { garageCar } from '../src/garage/garage-physics.ts'
 import { matchesGenerator } from './track-generator.mjs'
@@ -18,11 +19,12 @@ const where = c => `(${(c.x / metre + 4.2).toFixed(2)}, ${(c.y / metre + 3.2).to
 const { points } = bedroom.track, n = points.length, { hazards } = bedroom
 
 /** Drives laps `off` units to one side of the middle, kept inside the road. `wild` drivers wander, boost at random and back out when they are stopped. */
-function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wild = 0, seed = 1, from = 0, night = 0 } = {}) {
+function drive({ laps = 1, seconds = 150, off = 0, top = 435, boost = false, wild = 0, seed = 1, from = 0, night = 0, putBack = false } = {}) {
   let r = seed * 7919 + 13
   const random = () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296
   const session = bedroomSession(seed), { state, course } = session, { car } = state, crashes = [], flights = []
   if (from) session.startAt(from)
+  if (putBack) assert.ok(session.recoverNear(state.sample))
   if (night) session.hazards.clock.time = night
   let time = 0, aside = off, wish = off, eager = boost, back = 0, slow = 0, steer = 0, was = car.phase, air
   for (let k = 0; state.laps < laps && time < seconds; k++, time += 1 / 120) {
@@ -129,7 +131,7 @@ test('the duvet lies over whoever is under it: flat at the mattress’s edge, a 
 test('automated runs: a raised knee is the big jump, further on boost, and every landing is on the bedding', () => {
   const life = sleeperLife(1), up = when(life, p => p.knee > .99) - .3, flat = when(life, p => Math.abs(p.side) < .01 && p.knee < .01 && !p.stir, 3) - .3
   const leap = how => {
-    const { flights, crashes } = drive({ from: .615, night: how.night, top: how.top, boost: how.boost, seconds: 4 })
+    const { flights, crashes } = drive({ from: .615, night: how.night, top: how.top, boost: how.boost, putBack: how.putBack, seconds: 4 })
     assert.deepEqual(crashes, [], JSON.stringify(how))
     return Math.max(0, ...flights)
   }
@@ -137,6 +139,47 @@ test('automated runs: a raised knee is the big jump, further on boost, and every
   assert.ok(knee > 200, `${Math.round(knee)} units over a raised knee`)
   assert.ok(boosted > knee + 100, `${Math.round(boosted)} on boost, ${Math.round(knee)} without`)
   assert.ok(knee > lying + 60, `${Math.round(knee)} over a knee, ${Math.round(lying)} over legs lying flat`)
+  const after = leap({ night: up, top: 435, putBack: true })
+  assert.ok(after > 200, `${Math.round(after)} units over a raised knee by a car that has been put back on the road`)
+})
+
+/** The Bedroom in each way it is raced. In all of them the same `bedroomHazards` decides whether the duvet has thrown a car. */
+const ways = {
+  solo() { const session = bedroomSession(3), { state } = session; return { car: state.car, course: session.course, step: session.tick, recover: session.recover, put: () => state.recoveries } },
+  ...Object.fromEntries([['a room, before the race', true, false], ['Lap Race', true, true], ['Elimination', false, true]].map(([name, falls, racing]) => [name, () => {
+    const race = bedroomRace(3), driver = race.join(0)
+    return { car: driver.car, course: race.course, step: controls => race.step([{ slot: 0, controls, computer: true }], falls, racing), recover: driver.recover, put: () => driver.recovery }
+  }])),
+  ...Object.fromEntries(['race', 'task', 'boss'].map(event => ['campaign ' + event, () => {
+    const game = campaignEvent('bedroom', event, { seed: 3 }), { me } = game
+    while (game.run.phase === 'countdown') game.step(idle)
+    return { car: me.car, course: game.race.course, step: game.step, recover: me.recover, put: () => me.recovery }
+  }])),
+}
+test('a car that is put back from the low end of the duvet to the top of the bed stays there, and is not thrown', () => {
+  for (const [way, start] of Object.entries(ways)) for (const how of ['Recover', 'jammed']) for (const [sample, off] of [[772, -85], [772, 85], [780, 0], [790, -50], [790, 50], [806, 0]]) {
+    const { car, course, step, recover, put } = start(), name = `${way}, ${how}, ${sample} ${off}`, from = course.locate(car.x, car.y, car.z).sample
+    const set = (at, aside) => {
+      const { x, y, z, heading } = course.pose(at)
+      Object.assign(car, { x: x - Math.sin(heading) * aside, y: y + Math.cos(heading) * aside, z: z + 110, vx: 0, vy: 0, vz: 0, heading, pitch: 0, roll: 0, phase: 'fall', peak: z + 110 })
+      for (let k = 0; k < (at > 750 ? 65 : 110); k++) step(idle)
+    }
+    // Round to the top of the bed by way of the lap from wherever it starts, and then down.
+    step({ ...idle, gas: true })
+    for (const at of [230, 460, 700].filter(at => at > from)) set(at, 0)
+    set(sample, off)
+    const low = car.z, before = put()
+    assert.equal(car.phase, 'surface', name)
+    if (how === 'Recover') recover()
+    // On the pedals and getting nowhere, until the race helps.
+    else for (let k = 0; k < 1200 && put() === before; k++) step({ ...idle, gas: true, brake: true })
+    assert.equal(put(), before + 1, name)
+    assert.ok(car.z > low + 30, `${name}: from ${Math.round(low)} to ${Math.round(car.z)}`)
+    const { z } = car
+    let top = 0
+    for (let k = 0; k < 60; k++) { step(idle); top = Math.max(top, car.z - z) }
+    assert.ok(top < 30, `${name}: ${Math.round(top)} units up`)
+  }
 })
 
 test('what else goes on: the alarm, the wardrobe door and the hamster keep their own time', () => {

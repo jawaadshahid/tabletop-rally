@@ -128,14 +128,8 @@ const direct = {
     run(scene: Scene, seed: number, _hunted?: Coming, loose = false) {
       // With the snake out, its tank is empty.
       const { snake } = bedroom.hazards, spec = loose ? { ...bedroom.hazards, snake: { ...snake, path: snake.path.map(([x, y]) => [x + 1e5, y] as typeof snake.path[number]) } } : bedroom.hazards
-      const hazards = bedroomHazards(spec, seed, scene.world, scene.course), stood = new WeakMap<GarageCar, { x: number; y: number; z: number }>()
-      return { bedroom: hazards, nursery: undefined, step(cars: GarageCar[]) {
-        // A car that is put from one place on the duvet to a higher one has not been thrown up there, and is not to fly: for that one step it is in the air.
-        const moved = cars.filter(car => { const { x, y, z } = stood.get(car) ?? car; stood.set(car, { x: car.x, y: car.y, z: car.z }); return car.phase === 'surface' && Math.hypot(car.x - x, car.y - y, car.z - z) > 40 })
-        for (const car of moved) car.phase = 'fall'
-        hazards.step(cars)
-        for (const car of moved) if (car.phase === 'fall') car.phase = 'surface'
-      }, rescue: (session: Session) => bedroomRescue(session), riding: (_car: GarageCar): string | undefined => undefined }
+      const hazards = bedroomHazards(spec, seed, scene.world, scene.course)
+      return { bedroom: hazards, nursery: undefined, step: hazards.step, rescue(session: Session) { hazards.follow(session); return bedroomRescue(session) }, riding: (_car: GarageCar): string | undefined => undefined }
     },
   },
   nursery: {
