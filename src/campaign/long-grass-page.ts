@@ -22,6 +22,7 @@ import { lawn, longGrass, runLength, running, stripes, turnRadius, unitsPerMetre
 import { longGrassRenderer } from './long-grass-render.ts'
 import type { RunPicture } from './long-grass-render.ts'
 import { bold, pilot, steady } from './long-grass-pilot.ts'
+import { chaseView, clearOf } from './chase-view.ts'
 import { catchScene, catchTimes, watchFor } from './mower-catch.ts'
 import { boxBack, boxTop, dangerEdge, roughEngine, wheelbase } from './rough-mower.ts'
 
@@ -210,19 +211,19 @@ async function start() {
 
     // ---------------------------------------------------------------- the camera
     // Just behind the car and a little above it. As the mower closes it rises and draws back, until the front of the mower's deck is
-    // along the bottom of the picture.
+    // along the bottom of the picture. Nearer than that it cannot draw back: it rides over the front of the deck, higher and wider (chase-view.ts).
     const danger = scene || run.phase === 'fallen' ? 1 : run.phase === 'ready' ? 0 : home ? Math.max(0, Math.min(1, 1 - (on - frontAt - running.near) / (running.warn - running.near))) : game.danger()
     near += (danger - near) * Math.min(1, delta / 260)
     // After a fall the view lifts up and out to one side, so the mower is seen arriving instead of driving through the camera.
     fell += ((run.phase === 'fallen' ? 1 : 0) - fell) * Math.min(1, delta / 180)
     quick += ((run.boosting ? 1 : 0) - quick) * Math.min(1, delta / 200)
     // A mower that was right behind when the car got out is not to be in front of the view while the two of them part.
-    const from = on - (115 + 150 * near), clear = home ? Math.max(0, frontAt + 20 - from) * smooth(home / .25) : 0
+    const view = chaseView(near, on - (frontAt - (scene?.roll ?? 0))), from = on - view.back, clear = home ? Math.max(0, frontAt + 20 - from) * smooth(home / .25) : 0
     const behind = along(from + clear + 60 * fell, side * .75 + 300 * fell), ahead = along(on + 120 - 20 * near, side * .9), rise = Math.max(0, run.up)
     const shake = scene ? 0 : 4 * near * near * near
-    let eye: [number, number, number] = [behind.x + Math.sin(now * .09) * shake, behind.y + Math.cos(now * .11) * shake, 72 + 150 * near + 260 * fell + rise * .5]
+    let eye: [number, number, number] = [behind.x + Math.sin(now * .09) * shake, behind.y + Math.cos(now * .11) * shake, view.high + 260 * fell + rise * .5]
     let look: [number, number, number] = [blend(ahead.x, at.x, fell), blend(ahead.y, at.y, fell), rise * .5]
-    let fov = 62 + 7 * quick
+    let fov = 62 + 7 * quick + view.wider
     const mix = (a: [number, number, number], b: [number, number, number], w: number): [number, number, number] => [blend(a[0], b[0], w), blend(a[1], b[1], w), blend(a[2], b[2], w)]
     if (turn !== undefined) {
       // The turn is taken for the driver, and shown from outside the bend: the one time the mower is seen whole, coming.
@@ -231,6 +232,9 @@ async function start() {
       eye = mix(eye, [centre.x + out * 470, centre.y - lawn.stripe * .15, 300], w)
       look = mix(look, [(at.x + front.x) / 2, (at.y + front.y) / 2, 40], w)
     }
+    // Coming out of a turn the mower stands askew behind the car. Wherever that is, the picture is from over it.
+    const dx = eye[0] - front.x, dy = eye[1] - front.y, cm = Math.cos(mowerHeading), sm = Math.sin(mowerHeading)
+    eye[2] = Math.max(eye[2], clearOf(-dx * cm - dy * sm, dy * cm - dx * sm))
     if (home) {
       // Out. First a good look at Nine, from low down on the side where he has lost a wheel, as the car goes by behind him. Then the view climbs to
       // the very place that the rest is seen from (garden-render.ts): what comes next starts with this picture.

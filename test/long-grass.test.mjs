@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { bold, pilot, steady } from '../src/campaign/long-grass-pilot.ts'
+import { chaseView, clearOf, mowerShape } from '../src/campaign/chase-view.ts'
 import { comesDown, comesOn, corner, down, gate, onStraight } from '../src/campaign/last-corner.ts'
 import { cuts, straight } from '../src/campaign/last-straight.ts'
 import { opening } from '../src/campaign/opening.ts'
@@ -393,6 +394,27 @@ test('the finale’s two parts meet: the lawn’s far end is the bend of the Gar
   assert.ok(Math.abs(drivesOut(0, 60).side - 60) < 1e-6 && Math.abs(drivesOut(0, 60).d) < 1e-6)
   const before = along(runLength - 1, 40), after = along(runLength + 1, 40)
   assert.ok(Math.hypot(before.x - after.x, before.y - after.y) < 3, 'no step where the stripe ends')
+})
+
+test('the run is never seen from inside the mower, nor is the mower in front of the car, however near it comes', () => {
+  /** How high the mower is, this far behind its front edge. */
+  const high = back => back < 0 ? 0 : mowerShape.find(([to]) => back <= to)?.[1] ?? 0
+  // From where it has the car to out of the picture. What the picture shows of it is a moment late, so either can be anything.
+  for (let gap = 30; gap <= 760; gap += 5) for (let near = 0; near <= 1; near += .1) {
+    const view = chaseView(near, gap), on = `${gap} behind, ${near.toFixed(1)}`
+    assert.ok(view.high - high(view.back - gap) > 40, `${on}: in it`)
+    // From the camera to the roof of the car, which is 10 units long behind its middle and 12 high.
+    for (let back = view.back; back > 10; back -= 2) assert.ok(12 + (view.high - 12) * (back - 10) / (view.back - 10) > high(back - gap), `${on}: behind it`)
+    assert.ok(view.back > 60 && view.back <= 265 && view.wider >= 0 && view.wider < 12, on)
+  }
+  // And it stays clear of it from wherever it has to go over it.
+  for (let back = 0; back <= 640; back += 5) for (const aside of [0, 90, 165]) assert.ok(clearOf(back, aside) > high(back) + 40, `${back} back, ${aside} aside`)
+  assert.ok(clearOf(-60) === 0 && clearOf(200, 240) === 0)
+  // With room for it, it draws back and rises as it always did.
+  assert.deepEqual(chaseView(0, 560), { back: 115, high: 72, wider: 0 })
+  assert.deepEqual(chaseView(1, 240), { back: 265, high: 222, wider: 0 })
+  // On the opening's last straight the camera is this far behind Nine, always in front of the mower.
+  assert.ok(straight.spares > 128 + 20)
 })
 
 test('the opening goes over from the Garden to its last straight in one place: the same spot, the same way round, seen from the same place', () => {
