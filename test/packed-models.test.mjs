@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { read } from '../scripts/glb.mjs'
-import { closeWidths, gardenWidths, heightOf, livingWidths, ordered, partUsed, phoneWidths, sectionMetres, sections, widthOf } from '../scripts/garage-models.mjs'
+import { bathroomWidths, closeWidths, gardenWidths, heightOf, livingWidths, ordered, partUsed, phoneWidths, sectionMetres, sections, widthOf } from '../scripts/garage-models.mjs'
 
 const assets = new URL('../src/assets/', import.meta.url), source = new URL('../src/', import.meta.url)
 const files = (folder, ends) => readdirSync(folder, { recursive: true }).map(String).filter(name => name.endsWith(ends))
@@ -15,7 +15,7 @@ const packed = files(assets, '.glb').filter(name => {
 
 test('the rooms are packed, and whatever loads a packed model brings the decoder that unpacks it', () => {
   // Packed by scripts/compress-models.mjs. Without src/model-decoder.ts the engine cannot read them, and the room fails to load.
-  for (const room of ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants', 'garden/garden-things', 'beach/beach-things', 'kitchen/kitchen-things',
+  for (const room of ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants', 'garden/garden-things', 'beach/beach-things', 'kitchen/kitchen-things', 'bathroom/bathroom-things',
     'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'living/living-room', 'supermarket/supermarket-room', 'beach/beach-room', 'beach/beach-plants']) assert.ok(packed.includes(room + '.glb'), room + ': run node scripts/compress-models.mjs')
   const code = files(source, '.ts').map(name => [name, readFileSync(new URL(name, source), 'utf8')])
   for (const model of packed) {
@@ -96,6 +96,7 @@ const lighter = {
   beach: [closeWidths, ['shade']],
   bedroom: [closeWidths, ['shade']],
   kitchen: [closeWidths, ['shade']],
+  bathroom: [bathroomWidths, ['shade']],
 }
 for (const [id, [widths, lights]] of Object.entries(lighter)) test(`the pictures of ${id} are in a file of their own, and a phone has every one of them as small as it needs`, async () => {
   await MeshoptDecoder.ready
@@ -137,6 +138,7 @@ const inOrder = {
   beach: ['room', 'plants', 'things'],
   bedroom: ['room', 'things'],
   kitchen: ['room', 'things'],
+  bathroom: ['room', 'things'],
 }
 test('the lighter rooms have their triangles in the order that packs best, and phones have plants made from the ones in use', () => {
   const from = name => readFileSync(new URL(name + '.glb', assets))

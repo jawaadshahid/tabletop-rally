@@ -5,13 +5,17 @@ import {
 } from 'playcanvas'
 import type { Application, RenderComponent } from 'playcanvas'
 import lightUrl from '../assets/bathroom/bathroom-lightmap.webp?url&no-inline'
+import picturesUrl from '../assets/bathroom/bathroom-pictures.glb?url&no-inline'
+import phonePicturesUrl from '../assets/bathroom/bathroom-pictures-phone.glb?url&no-inline'
 import roomUrl from '../assets/bathroom/bathroom-room.glb?url'
 import '../model-decoder.ts'
 import shadeUrl from '../assets/bathroom/bathroom-shade.webp?url&no-inline'
+import phoneShadeUrl from '../assets/bathroom/bathroom-shade-phone.webp?url&no-inline'
 import thingsUrl from '../assets/bathroom/bathroom-things.glb?url'
 import { download } from '../download.ts'
 import { loadModel } from '../load-model.ts'
 import { deskCameraDistance } from '../track-camera.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { bathroom } from './bathroom-course.ts'
 
@@ -48,7 +52,9 @@ const faded = .08, fadeTime = 200
 /** The room, and the things in it that move. `sun` is the light on what moves: the room shades that. */
 export async function bathroomArt(app: Application, sun: Entity, reflections: Texture) {
   const device = app.graphicsDevice
-  const [room, kit, lightPicture, shadePicture] = await Promise.all([loadModel(app, 'Bathroom', roomUrl), loadModel(app, 'Bathroom things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl)])
+  // Phones have smaller pictures (On a phone, in art/bathroom/README.md).
+  const onPhone = smallPictures(garageQuality()), pictureFile = loadModel(app, 'Bathroom pictures', onPhone ? phonePicturesUrl : picturesUrl)
+  const [room, kit, lightPicture, shadePicture] = await Promise.all([loadModel(app, 'Bathroom', roomUrl, pictureFile), loadModel(app, 'Bathroom things', thingsUrl), plainPicture(lightUrl), plainPicture(onPhone ? phoneShadeUrl : shadeUrl)])
   const picture = (name: string, source: ImageBitmap, format: number) => {
     const texture = new Texture(device, { name, width: source.width, height: source.height, format, mipmaps: false, minFilter: FILTER_LINEAR, magFilter: FILTER_LINEAR, addressU: ADDRESS_CLAMP_TO_EDGE, addressV: ADDRESS_CLAMP_TO_EDGE })
     texture.setSource(source)
@@ -58,7 +64,7 @@ export async function bathroomArt(app: Application, sun: Entity, reflections: Te
 
   // The same sun again, for the room alone: past everything that stands still, as baked, and then past what moves.
   const onRoom = new Entity('Sun on the room', app)
-  onRoom.addComponent('light', { type: 'directional', color: sunColour, intensity: sunStrength, mask: MASK_AFFECT_LIGHTMAPPED, castShadows: true, shadowType: SHADOW_PCF3_32F, shadowResolution: 2048,
+  onRoom.addComponent('light', { type: 'directional', color: sunColour, intensity: sunStrength, mask: MASK_AFFECT_LIGHTMAPPED, castShadows: true, shadowType: SHADOW_PCF3_32F, shadowResolution: onPhone ? 1024 : 2048,
     shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: 0, normalOffsetBias: 0 })
   onRoom.setRotation(sun.getRotation())
   app.root.addChild(onRoom)
@@ -88,7 +94,7 @@ export async function bathroomArt(app: Application, sun: Entity, reflections: Te
         material.ambient = Color.BLACK
         material.vertexColorGamma = true
         material.envAtlas = reflections
-        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = onPhone ? 4 : 8
         changeShader(device, material, roomLines)
         material.setParameter('bathroomShade', shadows)
         material.update()

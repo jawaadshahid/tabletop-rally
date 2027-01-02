@@ -14,6 +14,7 @@ import { driftEffects } from '../drift-effects.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { cameraPitch } from '../isometric.ts'
 import { hazardSounds, hazardVoices } from '../audio.ts'
 import { bathroomSounds } from './bathroom-sounds.ts'
@@ -43,7 +44,7 @@ export async function bathroomRenderer(canvas: HTMLCanvasElement, chosen: Garage
   app.scene.ambientLight = new Color(.85, .88, .98)
   const sun = new Entity('Sun', app)
   sun.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, castShadows: true, shadowType: SHADOW_PCF3_32F,
-    shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .25, normalOffsetBias: .04 })
+    shadowResolution: smallPictures(garageQuality()) ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias: .25, normalOffsetBias: .04 })
   sun.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
   app.root.addChild(sun)
 

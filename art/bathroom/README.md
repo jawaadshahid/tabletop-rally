@@ -17,6 +17,7 @@ production build.
 - `build_bathroom_art.py` models the room and the things that move, bakes the light and exports it all. It uses the home office's modelling, light and
   export code as it stands. How to run both is at the top of each. Run it again after every layout change; `-- --quick` makes a
   rough draft, and `-- --things` exports only what moves. It stops if a shape in the layout has no model.
+- After either, run the two scripts under [On a phone](#on-a-phone).
 - `src/bathroom/bathroom-art.ts` loads the room and fades the vanity and shelf while a car is under them.
 - `src/bathroom/water.ts` draws the water: flat sheets with moving patterns, and one mesh of drops. Nothing is simulated.
 - To look at one hazard, add `&clock=` to start its cycle that many seconds in. `?speed` shows how fast the page draws, and
@@ -48,3 +49,10 @@ the picture follow. `src/bathroom/puddle.ts` draws them, and `src/bathroom/tooth
 - `test/bathroom-cuts.test.mjs` looks for any way over the floor that saves more than 0.35 m and that the game lets count, but for the
   scales. Keep the small boxes round the scales and the rolls between the lanes: they close gaps in it.
 - `test/bathroom-hazards.test.mjs` checks each hazard through its whole cycle: its warning, the way past, and that it traps nobody.
+
+## On a phone
+
+After an art script, run `node scripts/compress-models.mjs` and `python3 art/phone_pictures.py bathroom`. The second makes the smaller pictures and shadows
+that phones get, as in the [Garden](../garden/README.md#on-a-phone); `npm test` says if either was missed. No picture here has lettering on it: what is written on a tube or a
+bottle is modelled, and is the same on every screen.
+The worktop's speckled stone, `terrazzo`, keeps its full picture (`bathroomOnPhones` in `scripts/garage-models.mjs`): smaller, its chips blurred.

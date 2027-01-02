@@ -275,6 +275,10 @@ export function closeWidths(widths, files) {
 }
 export const gardenWidths = (widths, files) => ({ ...closeWidths(widths, files), ...gardenOnPhones })
 
+/** The Bathroom's speckled worktop keeps all of its picture. At the 384 dots that the rule gives, its small coloured chips blurred. */
+const bathroomOnPhones = { terrazzo: 1024 }
+export const bathroomWidths = (widths, files) => ({ ...closeWidths(widths, files), ...bathroomOnPhones })
+
 /** The part of a picture that a model uses, [left, top, width, height] in dots, for one that it uses less than a quarter of. Each side is
  *  a multiple of 64, so that its smaller copies come out as the whole picture's would, and there are 32 dots or more to spare. */
 export function partUsed(file, picture, width, height) {
