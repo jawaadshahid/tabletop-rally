@@ -121,3 +121,6 @@ main, #game-loading { --ink: #0c111c; --display: italic 900 1rem/1 Archivo, Aria
 
 /* Where the loading time went, for a link with loadtimes=1 (load-times.ts). */
 .load-times{position:fixed;z-index:1001;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;margin:0;padding:14px;background:#0c111cf2;color:#fff8eb;font:14px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap}
+/* What held the picture up, for a link with hitches=1 (hitches.ts). */
+.hitches{position:fixed;z-index:60;top:calc(max(12px,env(safe-area-inset-top)) + 200px);left:8px;margin:0;padding:6px 8px;border-radius:6px;background:#0c111cc9;color:#fff8eb;font:11px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-width:min(300px,76vw);pointer-events:none}
+.hitches[hidden]{display:none}

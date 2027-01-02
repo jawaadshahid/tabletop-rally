@@ -9,7 +9,7 @@ import test from 'node:test'
 import { awakeBaby, lightSleep } from '../src/campaign/awake-baby.ts'
 import { babyBoss, babyRules, overRing } from '../src/campaign/baby-boss.ts'
 import { cribGate, gateAt } from '../src/nursery/crib-gate.ts'
-import { pace, sharpness } from '../src/campaign/care.ts'
+import { pace, saving, sharpness, tooSlowSaving } from '../src/campaign/care.ts'
 import { campaignEvent, onBed, rules } from '../src/campaign/events.ts'
 import { covered, giantRules, leavingAt } from '../src/campaign/giant.ts'
 import { bedroom } from '../src/bedroom/bedroom-course.ts'
@@ -1056,6 +1056,21 @@ test('a picture drawn too slowly gets lighter a step at a time, and a pause or o
   assert.equal(run(slow, 33, 100), 1)
   assert.equal(run(slow, 33, 3000), 1, 'and no further than the lightest')
   assert.equal(slow.level, sharpness.length - 1)
+})
+
+test('a phone saving its battery is not taken for a slow one', () => {
+  const many = (...ms) => Array.from({ length: 60 }, (_, i) => ms[i % ms.length])
+  // Low Power Mode as a real iPhone showed it: 33 ms, with one picture in eight early and the next as late.
+  assert.equal(saving(many(33, 33, 33, 17, 50, 33, 33, 33)), true)
+  assert.equal(saving(many(16.7)), false)
+  assert.equal(saving(many(8.3)), false)
+  assert.equal(saving(many(16.7, 33, 50)), false, 'a phone that is only busy')
+  assert.equal(saving([33, 33, 33]), false, 'too few to say')
+  const held = pace(0, () => tooSlowSaving)
+  for (let i = 0; i < 3000; i++) held.tick(33.3)
+  assert.equal(held.level, 0, 'thirty a second is all it is allowed')
+  for (let i = 0; i < 300; i++) held.tick(50)
+  assert.ok(held.level > 0, 'slower than that is slow')
 })
 
 test('the campaign steers as the game does: the stick, or the bar for whoever chose it', () => {

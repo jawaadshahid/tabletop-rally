@@ -71,6 +71,8 @@ const hourText = (hour: number) => (hour + 11) % 12 + 1 + (hour < 12 ? ' am' : '
 const write = (element: Element, text: string) => { if (element.textContent !== text) element.textContent = text }
 const hex = (tint: number) => '#' + tint.toString(16).padStart(6, '0')
 
+// ?hitches=1 lists each picture that came late, and why.
+if (asked.get('hitches') === '1') void import('../hitches.ts')
 const progress = asked.get('fresh') === '1' ? nothingYet() : savedProgress()
 if (asked.get('fresh') === '1') keepProgress(progress)
 
