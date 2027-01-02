@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.blend1
 __pycache__/
+
+art-review-output/
