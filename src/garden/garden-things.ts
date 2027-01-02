@@ -4,6 +4,7 @@ import { CULLFACE_NONE, Color, Entity, MeshInstance, Quat, StandardMaterial, Vec
 import type { Application, Mesh, RenderComponent, Texture } from 'playcanvas'
 import { loadModel } from '../load-model.ts'
 import thingsUrl from '../assets/garden/garden-things.glb?url'
+import '../model-decoder.ts'
 import { garden } from './garden-course.ts'
 import { antsAt, ballAt, beesWarn, frogAt, jetAt, moleAt, moleEvery, pigeonAt, pigeonEvery, pigeonLands, plankOf, plankSlope } from './hazards.ts'
 import { gardenWater, strikes } from './garden-water.ts'

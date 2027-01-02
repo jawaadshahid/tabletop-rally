@@ -56,6 +56,26 @@ what each solid here is made of).
   light from several pieces of lawn, and show squares where those meet.
 - `make_sounds.py` cuts `garden-sounds.m4a` out of 18 Creative Commons 0 recordings from freesound.org; its header says how to run it, and `art/asset-register.csv` names each recording and its maker. `src/garden/garden-sound.ts` decides when each is heard and how loud.
 
+## On a phone
+
+Who gets the phone's files goes by the Garage Shed's rule, as in the [Living Room](../living/README.md#on-a-phone): a touch screen less than 600 points across its
+shorter side. `?quality=high` gives the full ones there, to compare. After every art script run:
+
+```sh
+node scripts/compress-models.mjs
+python3 art/phone_pictures.py garden
+```
+
+- The first packs the models, for every screen: triangles that meet are put next to each other in the file, which changes nothing that is seen and takes a tenth to a half off. It also moves the
+  pictures to `garden-pictures.glb`, and makes `garden-plants-phone.glb`: flowers and leaves in a quarter fewer triangles, none of them more than about 1 mm out, which is one dot of a phone. `slight` in
+  `scripts/garage-models.mjs` is that millimetre.
+- The second makes `garden-pictures-phone.glb`, where each picture keeps about 800 dots to a metre (`closeWidths` and `gardenOnPhones` in the same file), and `garden-shade-phone.webp`, the sun's
+  baked shadows at 2048 dots across instead of 4096. The soft light is the same on every screen.
+- The sun's two live shadow maps are 1024 dots across instead of 2048, and pictures are sampled 4 ways along the slant instead of 8.
+- The campaign's opening is this same garden, so it has the same files. The run down the stripes (`src/campaign/garden-pictures.ts`) takes only `garden-pictures.glb`, and at full size on a phone too, since
+  its camera is near the ground.
+- `npm test` says if either step was missed.
+
 ## Hazards and grounds
 
 `build-garden.mjs` says where they are, `src/garden/hazards.ts` what they do, `src/garden/garden-things.ts` how they look and `garden-water.ts` how the sprinkler's water does. All but the bees,

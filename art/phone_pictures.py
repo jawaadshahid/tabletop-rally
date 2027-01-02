@@ -1,24 +1,29 @@
-"""Makes the Living Room's pictures for phones: python3 art/living/phone_pictures.py writes into src/assets/living/.
+"""Makes the smaller pictures that phones download: python3 art/phone_pictures.py garden writes into src/assets/garden/.
+Rooms: living, garden. Name none and it makes them all.
 
-Run it after scripts/compress-models.mjs has written living-pictures.glb, and after every bake of the light.
+Run it after scripts/compress-models.mjs has written the room's <room>-pictures.glb, and after every bake of its light.
 
-living-pictures-phone.glb   the room's materials. living-pictures.glb says how wide each is to be on a phone, and which part of it the
+<room>-pictures-phone.glb   the room's materials. <room>-pictures.glb says how wide each is to be on a phone, and which part of it the
                             room uses, if that is all a phone needs. The rest are copied as they are.
-living-lightmap-phone.webp  the baked light
-living-shade-phone.webp     where the sun arrives"""
+<room>-shade-phone.webp     where the sun arrives
+living-lightmap-phone.webp  the Living Room's baked light. The other rooms' is no larger than this on any screen."""
 import hashlib
 import io
 import json
 import os
 import struct
+import sys
 
 import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "..", "src", "assets", "living")
-LIGHT = 2048        # dots across: 3072 on larger screens
-SHADE = 2048        # 4096 on larger screens
+ASSETS = os.path.join(HERE, "..", "src", "assets")
+# What is baked: its name, how many dots across it is on a phone, what it stands for, and how well it is kept. On larger screens the shade
+# is 4096 across (the Beach's 3072), and the Living Room's light 3072.
+SHADE = ("shade", 2048, "surface", 80)
+# For each room, that and how well its smaller materials are kept: no worse than its art script keeps the full ones.
+ROOMS = {"living": ([("lightmap", 2048, "light", 92), ("shade", 2048, "surface", 90)], 90), **{room: ([SHADE], 84) for room in ("garden",)}}
 LEVELS, TOP = 40, 10        # lightLevels and lightTop in src/garage/room-light.ts, which say how the light is stored
 
 
@@ -58,26 +63,30 @@ def mark(data):
     return hashlib.sha256(data).hexdigest()[:16]
 
 
-def load(name):
-    with open(os.path.join(OUT, name), "rb") as f:
+def path_of(room, name):
+    return os.path.join(ASSETS, room, f"{room}-{name}")
+
+
+def load(room, name):
+    with open(path_of(room, name), "rb") as f:
         return f.read()
 
 
-def baked():
-    """The two baked pictures, smaller. Gives back what each was made from."""
+def baked(room):
+    """The baked pictures, smaller. Gives back what each was made from."""
     marks = {}
-    for name, wide, kind, quality in [("living-lightmap", LIGHT, "light", 92), ("living-shade", SHADE, "surface", 90)]:
-        full = load(name + ".webp")
+    for what, wide, kind, quality in ROOMS[room][0]:
+        name, full = f"{room}-{what}", load(room, what + ".webp")
         small = webp(resized(dots(full), wide, wide, kind), quality=quality)
-        with open(os.path.join(OUT, name + "-phone.webp"), "wb") as f:
+        with open(path_of(room, what + "-phone.webp"), "wb") as f:
             f.write(small)
         marks[name] = mark(full)
         print(f"{name}: to {wide}, {len(full) // 1000} to {len(small) // 1000} kB")
     return marks
 
 
-def main():
-    data = load("living-pictures.glb")
+def main(room):
+    data = load(room, "pictures.glb")
     length = struct.unpack_from("<I", data, 12)[0]
     doc, blob = json.loads(data[20:20 + length]), data[20 + length + 8:]
     source = lambda index: doc["textures"][index]["extensions"]["EXT_texture_webp"]["source"]
@@ -105,20 +114,21 @@ def main():
         elif phone < wide:
             kind = "colour" if index in colours else "relief" if name.endswith("-nrm") else "surface"
             size = len(picture)
-            picture = webp(resized(rgb, phone, round(high * phone / wide), kind), quality=90)
+            picture = webp(resized(rgb, phone, round(high * phone / wide), kind), quality=ROOMS[room][1])
             print(f"{name}: {wide} to {phone}, {kind}, {size // 1000} to {len(picture) // 1000} kB")
         image["bufferView"] = len(views)
         views.append({"buffer": 0, "byteOffset": len(out), "byteLength": len(picture)})
         out += picture + b"\0" * (-len(picture) % 4)
     doc["bufferViews"], doc["buffers"] = views, [{"byteLength": len(out)}]
-    doc["asset"]["extras"] = baked()
+    doc["asset"]["extras"] = baked(room)
     text = json.dumps(doc, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
-    path = os.path.join(OUT, "living-pictures-phone.glb")
+    path = path_of(room, "pictures-phone.glb")
     with open(path, "wb") as f:
         f.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + 8 + len(out)))
         f.write(struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(out), b"BIN\0") + bytes(out))
-    print(f"living-pictures.glb {len(data) / 1e6:.2f} MB, for phones {os.path.getsize(path) / 1e6:.2f} MB")
+    print(f"{room}-pictures.glb {len(data) / 1e6:.2f} MB, for phones {os.path.getsize(path) / 1e6:.2f} MB")
 
 
-main()
+for room in sys.argv[1:] or ROOMS:
+    main(room)

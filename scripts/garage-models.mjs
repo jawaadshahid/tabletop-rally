@@ -8,9 +8,10 @@
 // movable props are made of the same materials, so they name them too, and each is downloaded and kept in graphics memory once. A phone
 // loads garage-pictures-phone.glb in its place, which art/garage/phone_pictures.py makes, at the sizes worked out here.
 //
-// The Living Room's pictures move to living-pictures.glb in the same way, and art/living/phone_pictures.py makes the phone's.
+// The pictures of the Living Room, Garden, Beach, Bedroom and Kitchen move to files of their own in the same way, and art/phone_pictures.py
+// makes the phone's. The last four also have the corners and triangles of every mesh put in the order that packs best (`ordered`).
 import { createHash } from 'node:crypto'
-import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import { assert, bytesIn, pad, parts, read, write } from './glb.mjs'
 
 const extension = 'EXT_meshopt_compression'
@@ -51,7 +52,7 @@ function assemble(gltf, data) {
     return moved.get(index)
   }
   const held = item => item.bufferView === undefined ? item : { ...item, bufferView: keep(item.bufferView) }
-  const accessors = gltf.accessors.map(held), images = gltf.images.map(held), without = list => list?.filter(name => name !== extension)
+  const accessors = gltf.accessors.map(held), images = gltf.images?.map(held), without = list => list?.filter(name => name !== extension)
   return write({ ...gltf, accessors, images, bufferViews: views, buffers: [{ byteLength: length }],
     extensionsUsed: without(gltf.extensionsUsed), extensionsRequired: without(gltf.extensionsRequired) }, Buffer.concat(pieces))
 }
@@ -138,6 +139,84 @@ export function sections(file) {
   return result
 }
 
+/** What the game draws solid, though its file calls it see-through: the plants' one material (leafyMaterial in src/garden/garden-light.ts). */
+const solid = new Set(['leafy'])
+
+/** The same triangles, with those that meet next to each other in the file, and their corners in the order they come up. That packs smaller and a
+ *  graphics chip gets through it sooner. Where things are see-through the order they are drawn in shows, so those triangles stay in theirs. */
+export function ordered(file) {
+  const model = read(file), { gltf } = model
+  if (gltf.asset.extras?.ordered) return file
+  const data = contents(model), accessors = [], images = gltf.images ?? [], held = images.filter(image => image.bufferView !== undefined)
+  const bufferViews = held.map(image => gltf.bufferViews[image.bufferView]), pieces = held.map(image => data[image.bufferView])
+  const meshes = gltf.meshes.map(mesh => ({ ...mesh, primitives: mesh.primitives.map(part => {
+    assert(part.indices !== undefined && (part.mode ?? 4) === 4 && !part.targets, 'expected plain triangles')
+    const list = gltf.accessors[part.indices], material = gltf.materials?.[part.material], keeps = material?.alphaMode === 'BLEND' && !solid.has(material.name)
+    assert(!list.byteOffset && list.componentType !== 5121, 'expected a list of corners in a piece of its own')
+    const indices = indicesOf(list, data[list.bufferView]), [order, count] = MeshoptEncoder.reorderMesh(indices, !keeps, true)
+    // What is known of a corner lies together, each field at a multiple of four bytes, so that a mesh is two pieces in the file.
+    let byteStride = 0
+    const fields = Object.entries(part.attributes).map(([name, index]) => {
+      const accessor = gltf.accessors[index], size = bytesIn[accessor.componentType] * parts[accessor.type], at = byteStride
+      assert(!accessor.sparse, 'expected every number in the file')
+      byteStride += pad(size)
+      return { name, accessor, size, at }
+    })
+    const corners = Buffer.alloc(count * byteStride), view = bufferViews.length, attributes = {}
+    for (const { name, accessor, size, at } of fields) {
+      const source = data[accessor.bufferView], stride = strideOf(gltf, accessor), from = accessor.byteOffset ?? 0
+      order.forEach((to, i) => { if (to !== 0xffffffff) source.copy(corners, to * byteStride + at, from + i * stride, from + i * stride + size) })
+      attributes[name] = accessors.push({ ...accessor, bufferView: view, byteOffset: at, count }) - 1
+    }
+    const narrow = count <= 65535, kept = settled(indices)
+    bufferViews.push({ byteStride, target: 34962 }, { target: 34963 })
+    pieces.push(corners, Buffer.from((narrow ? Uint16Array.from(kept) : kept).buffer))
+    return { ...part, attributes, indices: accessors.push({ bufferView: view + 1, componentType: narrow ? 5123 : 5125, count: kept.length, type: 'SCALAR' }) - 1 }
+  }) }))
+  const again = { ...gltf, asset: { ...gltf.asset, extras: { ...gltf.asset.extras, ordered: true } }, meshes, accessors, bufferViews }
+  if (gltf.images) again.images = images.map(image => image.bufferView === undefined ? image : { ...image, bufferView: held.indexOf(image) })
+  const result = assemble(again, pieces)
+  assert(JSON.stringify([...triangles(file)]) === JSON.stringify([...triangles(result)]), 'a triangle changed')
+  return result
+}
+
+/** So that it can be told when a file has changed since another was made from it. */
+export const markOf = file => createHash('sha256').update(file).digest('hex').slice(0, 16)
+
+/** How far a leaf or petal may move on a phone, in metres, and how finely its corners are placed. A phone shows about one dot to a millimetre. */
+const slight = .001, grain = .0004
+/** A room's plants for a phone: fewer and larger triangles wherever the shape and its colours stay within `slight`. A corner only goes
+ *  where another one was, and takes that one's colour. */
+export function phonePlants(file) {
+  const model = read(file), { gltf } = model, data = contents(model), accessors = [], bufferViews = [], pieces = [], scales = new Map()
+  const meshes = gltf.meshes.map((mesh, m) => {
+    const [part] = mesh.primitives, nodes = gltf.nodes.filter(node => node.mesh === m), fields = ['POSITION', 'COLOR_0'].map(name => gltf.accessors[part.attributes[name]])
+    assert(mesh.primitives.length === 1 && nodes.length === 1 && Object.keys(part.attributes).length === 2 && fields[0].componentType === 5123 && fields[1].componentType === 5121, 'expected plants to be places and colours only')
+    const [scale = 1] = nodes[0].scale ?? [], [places, colours] = fields.map(accessor => { const from = data[accessor.bufferView], stride = strideOf(gltf, accessor), start = accessor.byteOffset ?? 0
+      return accessor.componentType === 5123 ? (i, k) => from.readUInt16LE(start + i * stride + k * 2) : (i, k) => from[start + i * stride + k] })
+    const step = Math.max(1, Math.round(grain / scale * 65535)), same = new Map(), place = [], colour = [], list = []
+    scales.set(nodes[0], scale * step)
+    const moved = Array.from({ length: fields[0].count }, (_, i) => {
+      const at = [0, 1, 2].map(k => Math.round(places(i, k) / step)), c = [0, 1, 2, 3].map(k => colours(i, k)), key = at + '|' + c
+      if (!same.has(key)) { same.set(key, same.size); place.push(...at); colour.push(...c) }
+      return same.get(key)
+    })
+    const all = indicesOf(gltf.accessors[part.indices], data[gltf.accessors[part.indices].bufferView])
+    for (let i = 0; i < all.length; i += 3) { const [a, b, c] = [0, 1, 2].map(k => moved[all[i + k]]); if (a !== b && b !== c && c !== a) list.push(a, b, c) }
+    const metre = scale * step / 65535
+    const [kept] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(list), Float32Array.from(place, v => v * metre), 3, Float32Array.from(colour, v => v / 255), 4, [.004, .004, .004, .002], null, 0, slight, ['ErrorAbsolute'])
+    const count = same.size, corners = Buffer.alloc(count * 12), ends = pick => [0, 1, 2].map(k => place.reduce((end, v, i) => i % 3 === k ? pick(end, v) : end, place[k]))
+    for (let i = 0; i < count; i++) { for (let k = 0; k < 3; k++) corners.writeUInt16LE(place[i * 3 + k], i * 12 + k * 2); for (let k = 0; k < 4; k++) corners[i * 12 + 8 + k] = colour[i * 4 + k] }
+    const view = bufferViews.push({ byteStride: 12, target: 34962 }, { target: 34963 }) - 2, first = accessors.length
+    pieces.push(corners, Buffer.from(Uint32Array.from(kept).buffer))
+    accessors.push({ bufferView: view, componentType: 5123, normalized: true, count, type: 'VEC3', min: ends(Math.min), max: ends(Math.max) },
+      { bufferView: view, byteOffset: 8, componentType: 5121, normalized: true, count, type: 'VEC4' }, { bufferView: view + 1, componentType: 5125, count: kept.length, type: 'SCALAR' })
+    return { ...mesh, primitives: [{ ...part, attributes: { POSITION: first, COLOR_0: first + 1 }, indices: first + 2 }] }
+  })
+  const nodes = gltf.nodes.map(node => scales.has(node) ? { ...node, scale: Array(3).fill(scales.get(node)) } : node), { ordered: _, ...extras } = gltf.asset.extras ?? {}
+  return ordered(assemble({ ...gltf, asset: { ...gltf.asset, extras: { ...extras, from: markOf(file) } }, nodes, meshes, accessors, bufferViews }, pieces))
+}
+
 /** A picture's detail on a phone, in dots for each metre of the shed. Phones show 1000 to 1150, so this is very slightly soft. */
 const phoneDetail = 800
 const sourceOf = texture => texture.source ?? texture.extensions.EXT_texture_webp.source
@@ -186,6 +265,15 @@ export function phoneWidths(widths, files) {
  *  phone's screen these look no different (art/living/README.md). The rug is already drawn larger than its picture, so it keeps all of it. */
 const livingOnPhones = { parquet: 1536, 'parquet-nrm': 1024, covers: 1536, walnut: 1024, planks: 1024 }
 export const livingWidths = (widths, files) => ({ ...phoneWidths(widths, files), ...livingOnPhones })
+
+/** The Garden's largest picture, the mown stripes: 800 dots to a metre, which the steps below miss by a little. */
+const gardenOnPhones = { mown: 768 }
+/** The same rule with a step between: where a picture cannot be halved, three quarters of it will do if that keeps enough detail. */
+export function closeWidths(widths, files) {
+  const halved = phoneWidths(widths, files), between = phoneWidths(Object.fromEntries(Object.entries(widths).map(([name, width]) => [name, width * 1.5])), files)
+  return Object.fromEntries(Object.entries(halved).map(([name, width]) => [name, between[name] < width && between[name] % 64 === 0 ? between[name] : width]))
+}
+export const gardenWidths = (widths, files) => ({ ...closeWidths(widths, files), ...gardenOnPhones })
 
 /** The part of a picture that a model uses, [left, top, width, height] in dots, for one that it uses less than a quarter of. Each side is
  *  a multiple of 64, so that its smaller copies come out as the whole picture's would, and there are 32 dots or more to spare. */

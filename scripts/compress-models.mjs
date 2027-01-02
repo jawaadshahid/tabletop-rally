@@ -6,17 +6,21 @@
 // A model that is already packed is left as it is, so running it twice is harmless. Name one to drop its texture labels too.
 // The Garage Shed's two models are prepared first (garage-models.mjs): the shed is cut into sections, and its pictures move to
 // a file of their own, which the props use too. Then art/garage/phone_pictures.py makes the phone's copy of that file.
-// The Living Room's pictures move to a file of their own as well, and art/living/phone_pictures.py makes the phone's copy.
+// The pictures of the Living Room, Garden, Beach, Bedroom and Kitchen move to files of their own as well, and art/phone_pictures.py makes the
+// phone's copies. Plants get a lighter copy for phones here.
 //
 // It writes the glTF extension EXT_meshopt_compression. The game unpacks it with the decoder in src/model-decoder.ts.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import { assert, bytesIn, pad, parts, read, write } from './glb.mjs'
-import { livingWidths, sections, sharePictures, takePictures } from './garage-models.mjs'
+import { closeWidths, gardenWidths, livingWidths, markOf, ordered, phonePlants, sections, sharePictures, takePictures } from './garage-models.mjs'
 
-const rooms = ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants',
+const rooms = ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants', 'garden/garden-things',
   'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room', 'living/living-things', 'supermarket/supermarket-room', 'supermarket/supermarket-things', 'beach/beach-room', 'beach/beach-plants'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
+/** Rooms whose models are also put in the order that packs best. */
+const lighter = new Set(['garden'])
+const widthsOf = { living: livingWidths, garden: gardenWidths }
 const extension = 'EXT_meshopt_compression'
 const megabytes = bytes => (bytes / 1e6).toFixed(1) + ' MB'
 const pack = (source, { count, stride, mode }) => Buffer.from(MeshoptEncoder.encodeGltfBuffer(source, count, stride, mode))
@@ -135,22 +139,36 @@ function prepared(name, path, file) {
     console.log(pictures, megabytes(taken.pictures.length), '- now make the phone\'s: blender -b -P art/garage/phone_pictures.py')
     return taken.shed
   }
-  if (name === 'living-room.glb') {
-    const pictures = 'living-pictures.glb', taken = takePictures(file, [], pictures, livingWidths, true)
-    if (!taken) return file
-    writeFileSync(beside(pictures), taken.pictures)
-    console.log(pictures, megabytes(taken.pictures.length), '- now make the phone\'s: python3 art/living/phone_pictures.py')
-    return taken.shed
+  const room = name.split('-')[0], living = room === 'living'
+  if (name.endsWith('-room.glb') && (living || lighter.has(room))) {
+    const pictures = room + '-pictures.glb', taken = takePictures(file, [], pictures, widthsOf[room] ?? closeWidths, living), plain = taken?.shed ?? file
+    if (taken) {
+      writeFileSync(beside(pictures), taken.pictures)
+      console.log(pictures, megabytes(taken.pictures.length), `- now make the phone's: python3 art/phone_pictures.py ${room}`)
+    }
+    return living ? plain : ordered(plain)
   }
+  if (lighter.has(room)) return ordered(file)
   return name === 'garage-loose.glb' ? sharePictures(file, readFileSync(beside(pictures)), pictures) : file
 }
 
-await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready])
+/** A lighter copy of a room's plants for phones, unless there is one of these very plants. */
+function phoneCopy(path, file) {
+  const small = String(path).replace('.glb', '-phone.glb'), at = path instanceof URL ? new URL(small) : small
+  if (existsSync(at) && read(readFileSync(at)).gltf.asset.extras.from === markOf(file)) return
+  const phone = compress(phonePlants(file))
+  writeFileSync(at, phone)
+  console.log(small.split('/').pop(), megabytes(phone.length))
+}
+
+await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready])
 const named = process.argv.slice(2)
 for (const path of named.length ? named : rooms) {
   const file = readFileSync(path), name = String(path).split('/').pop(), plain = prepared(name, path, withoutLabels(file))
   const result = compress(plain) ?? (named.length && plain !== file ? plain : undefined)
-  if (!result) { console.log(name, 'is already packed, or has nothing to pack'); continue }
-  writeFileSync(path, result)
-  console.log(name, megabytes(file.length), '→', megabytes(result.length))
+  if (result) {
+    writeFileSync(path, result)
+    console.log(name, megabytes(file.length), '→', megabytes(result.length))
+  } else console.log(name, 'is already packed, or has nothing to pack')
+  if (name.endsWith('-plants.glb')) phoneCopy(path, result ?? file)
 }
