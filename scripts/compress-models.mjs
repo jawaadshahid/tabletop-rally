@@ -6,13 +6,14 @@
 // A model that is already packed is left as it is, so running it twice is harmless. Name one to drop its texture labels too.
 // The Garage Shed's two models are prepared first (garage-models.mjs): the shed is cut into sections, and its pictures move to
 // a file of their own, which the props use too. Then art/garage/phone_pictures.py makes the phone's copy of that file.
+// The Living Room's pictures move to a file of their own as well, and art/living/phone_pictures.py makes the phone's copy.
 //
 // It writes the glTF extension EXT_meshopt_compression. The game unpacks it with the decoder in src/model-decoder.ts.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
 import { assert, bytesIn, pad, parts, read, write } from './glb.mjs'
-import { sections, sharePictures, takePictures } from './garage-models.mjs'
+import { livingWidths, sections, sharePictures, takePictures } from './garage-models.mjs'
 
 const rooms = ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants',
   'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room', 'living/living-things', 'supermarket/supermarket-room', 'supermarket/supermarket-things', 'beach/beach-room', 'beach/beach-plants'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
@@ -128,10 +129,17 @@ function check(before, after) {
 function prepared(name, path, file) {
   const beside = other => path instanceof URL ? new URL(other, path) : join(dirname(path), other), pictures = 'garage-pictures.glb'
   if (name === 'garage-shed.glb') {
-    const shed = sections(file), taken = takePictures(shed, readFileSync(beside('garage-loose.glb')), pictures)
+    const shed = sections(file), taken = takePictures(shed, [readFileSync(beside('garage-loose.glb'))], pictures)
     if (!taken) return shed
     writeFileSync(beside(pictures), taken.pictures)
     console.log(pictures, megabytes(taken.pictures.length), '- now make the phone\'s: blender -b -P art/garage/phone_pictures.py')
+    return taken.shed
+  }
+  if (name === 'living-room.glb') {
+    const pictures = 'living-pictures.glb', taken = takePictures(file, [], pictures, livingWidths, true)
+    if (!taken) return file
+    writeFileSync(beside(pictures), taken.pictures)
+    console.log(pictures, megabytes(taken.pictures.length), '- now make the phone\'s: python3 art/living/phone_pictures.py')
     return taken.shed
   }
   return name === 'garage-loose.glb' ? sharePictures(file, readFileSync(beside(pictures)), pictures) : file

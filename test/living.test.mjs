@@ -236,9 +236,12 @@ test('the artwork was built from this layout, its light covers the lap, and the 
   assert.equal(layout, mark, 'run art/living/build_living_art.py')
   assert.equal(light.length, Math.ceil(n / every))
   assert.ok(light.flat().every(v => v > .02 && v < 6))
-  const weigh = url => readdirSync(url).reduce((sum, name) => sum + statSync(new URL(name, url)).size, 0)
-  // The Kitchen's budget: 9.5 MB.
-  assert.ok(weigh(folder) < 9.5e6, (weigh(folder) / 1e6).toFixed(2) + ' MB is over the Living Room\'s 9.5 MB')
+  // What one driver downloads: a phone has files of its own in place of the full ones, and nobody has both. The Kitchen's budget: 9.5 MB.
+  const names = readdirSync(folder), small = /-phone(?=\.)/, kept = { 'a large screen': name => !small.test(name), 'a phone': name => !names.includes(name.replace('.', '-phone.')) }
+  for (const [who, has] of Object.entries(kept)) {
+    const weight = names.filter(has).reduce((sum, name) => sum + statSync(new URL(name, folder)).size, 0) / 1e6
+    assert.ok(weight < 9.5, `${weight.toFixed(2)} MB on ${who} is over the Living Room's 9.5 MB`)
+  }
 })
 
 test('every slope has room over it for a car, all the way up', () => {

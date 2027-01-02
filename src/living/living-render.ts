@@ -13,7 +13,11 @@ import { forgetPictures, watchRenderer } from '../release-renderer.ts'
 import envUrl from '../assets/living/living-env.webp?url&no-inline'
 import lightUrl from '../assets/living/living-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/living/living-shade.webp?url&no-inline'
+import phoneLightUrl from '../assets/living/living-lightmap-phone.webp?url&no-inline'
+import phoneShadeUrl from '../assets/living/living-shade-phone.webp?url&no-inline'
 import roomUrl from '../assets/living/living-room.glb?url'
+import picturesUrl from '../assets/living/living-pictures.glb?url&no-inline'
+import phonePicturesUrl from '../assets/living/living-pictures-phone.glb?url&no-inline'
 import '../model-decoder.ts'
 import thingsUrl from '../assets/living/living-things.glb?url'
 import roadLight from '../assets/living/living-light.json' with { type: 'json' }
@@ -27,6 +31,7 @@ import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { garageCourse } from '../garage/garage-physics.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { changeShader } from '../garage/room-light.ts'
 import { roomLines, shadeLift } from '../games/room-look.ts'
 import { cameraPitch } from '../isometric.ts'
@@ -83,7 +88,10 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   watchRenderer(app)
   app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
-  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Living Room', roomUrl), loadModel(app, 'Living Room things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  // Phones have smaller pictures, as in the Garage Shed (On a phone, in art/living/README.md).
+  const phone = smallPictures(garageQuality())
+  const pictureFile = loadModel<Lent>(app, 'Living Room pictures', phone ? phonePicturesUrl : picturesUrl)
+  const [pictures, room, things, lightPicture, shadePicture, envPicture] = await Promise.all([pictureFile, loadModel(app, 'Living Room', roomUrl, pictureFile), loadModel(app, 'Living Room things', thingsUrl), plainPicture(phone ? phoneLightUrl : lightUrl), plainPicture(phone ? phoneShadeUrl : shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -97,7 +105,7 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
     const node = new Entity(name, app)
     node.addComponent('light', { type: 'directional', color: new Color(1, .828, .659), intensity: .85, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
-      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
+      shadowResolution: phone ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
     node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(node)
     return node.light!
@@ -179,6 +187,8 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
     return texture
   }
   const lightmap = pictureOf('Living Room light', lightPicture, PIXELFORMAT_RGBA8), shadows = pictureOf('Living Room shadows', shadePicture, PIXELFORMAT_R8)
+  // A phone has only the part of a picture that the room uses. Where in the whole picture that was, its own material says.
+  const cuts = new Map(pictures.materials.map(({ resource: { diffuseMap, diffuseMapTiling, diffuseMapOffset } }) => [diffuseMap, { size: diffuseMapTiling, from: diffuseMapOffset }]))
   const still = room.instantiateRenderEntity(), looks = new Map<StandardMaterial, StandardMaterial>()
   app.root.addChild(still)
   // The sun comes through the back wall as if it were glass (glass_wall in build_office_art.py).
@@ -193,7 +203,12 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         material.lightMap = lightmap
         material.lightMapUv = 1
         material.vertexColorGamma = true
-        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        const cut = cuts.get(material.diffuseMap)
+        if (cut) {
+          material.diffuseMapOffset = material.diffuseMapOffset.clone().mul(cut.size).add(cut.from)
+          material.diffuseMapTiling = material.diffuseMapTiling.clone().mul(cut.size)
+        }
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = phone ? 4 : 8
         changeShader(device, material, roomLines)
         changeShader(device, material, reliefLines)
         material.setParameter('gamesShade', shadows)
@@ -471,6 +486,7 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   return { draw, setCar, measure, app }
 }
 
+type Lent = { materials: { resource: StandardMaterial }[] }
 type Kit = { instantiateRenderEntity(): Entity }
 /** A picture whose numbers must reach the GPU untouched: no colour management, no premultiplied alpha. */
 const plainPicture = async (url: string) => createImageBitmap(await download(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })

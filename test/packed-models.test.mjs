@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { read } from '../scripts/glb.mjs'
-import { phoneWidths, sectionMetres, sections, widthOf } from '../scripts/garage-models.mjs'
+import { heightOf, livingWidths, partUsed, phoneWidths, sectionMetres, sections, widthOf } from '../scripts/garage-models.mjs'
 
 const assets = new URL('../src/assets/', import.meta.url), source = new URL('../src/', import.meta.url)
 const files = (folder, ends) => readdirSync(folder, { recursive: true }).map(String).filter(name => name.endsWith(ends))
@@ -25,6 +25,8 @@ test('the rooms are packed, and whatever loads a packed model brings the decoder
   }
 })
 
+const bytes = ({ gltf, bin }, image) => { const view = gltf.bufferViews[image.bufferView]; return bin.subarray(view.byteOffset, view.byteOffset + view.byteLength) }
+const mark = data => createHash('sha256').update(data).digest('hex').slice(0, 16)
 const garage = name => readFileSync(new URL(`garage/${name}.glb`, assets)), again = ': run node scripts/compress-models.mjs'
 
 test('the Garage Shed is cut into sections, so that what is off the screen is not drawn', async () => {
@@ -73,7 +75,6 @@ test('the Garage Shed and its props share one file of pictures, each used for th
 test('a phone has every Garage picture, made from the ones in use and at the size it needs', async () => {
   await MeshoptDecoder.ready
   const full = read(garage('garage-pictures')), phone = read(garage('garage-pictures-phone')), make = ': run blender -b -P art/garage/phone_pictures.py'
-  const bytes = ({ gltf, bin }, image) => { const view = gltf.bufferViews[image.bufferView]; return bin.subarray(view.byteOffset, view.byteOffset + view.byteLength) }
   assert.ok(full.gltf.nodes.length, 'the engine cannot load a file with nothing in its scene')
   for (const key of ['nodes', 'scenes', 'textures', 'samplers', 'materials']) assert.deepEqual(phone.gltf[key], full.gltf[key], key + make)
   const wide = Object.fromEntries(full.gltf.images.map(image => [image.name, widthOf(bytes(full, image))]))
@@ -81,8 +82,42 @@ test('a phone has every Garage picture, made from the ones in use and at the siz
   assert.deepEqual(phone.gltf.images.map(image => image.name), Object.keys(wide))
   phone.gltf.images.forEach((image, index) => {
     const from = bytes(full, full.gltf.images[index])
-    assert.equal(image.extras.from, createHash('sha256').update(from).digest('hex').slice(0, 16), image.name + ' has changed' + make)
+    assert.equal(image.extras.from, mark(from), image.name + ' has changed' + make)
     assert.equal(full.gltf.images[index].extras.phone, wanted[image.name], image.name + again)
     assert.equal(widthOf(bytes(phone, image)), wanted[image.name], image.name + make)
   })
+})
+
+test('the Living Room\'s pictures are in a file of their own, and a phone has every one of them as small as it needs', async () => {
+  await MeshoptDecoder.ready
+  const living = name => readFileSync(new URL('living/' + name, assets)), file = living('living-room.glb'), make = ': run python3 art/living/phone_pictures.py'
+  const room = read(file).gltf, full = read(living('living-pictures.glb')), phone = read(living('living-pictures-phone.glb')), held = full.gltf.images.map(image => image.name)
+  assert.deepEqual(room.images, held.map(name => ({ name, uri: 'living-pictures.glb#' + name })), 'living-room' + again)
+  const theirs = uses(room), colours = uses(full.gltf)
+  for (const [name, [use]] of theirs) assert.equal(colours.has(name), JSON.parse(use)[0], name + ' is a colour in both files, or in neither')
+  for (const key of ['nodes', 'scenes', 'textures', 'samplers']) assert.deepEqual(phone.gltf[key], full.gltf[key], key + make)
+  assert.deepEqual(phone.gltf.images.map(image => image.name), held)
+  const wide = Object.fromEntries(full.gltf.images.map(image => [image.name, widthOf(bytes(full, image))])), wanted = livingWidths(wide, [file])
+  const cut = new Map()
+  phone.gltf.images.forEach((image, index) => {
+    const from = bytes(full, full.gltf.images[index]), { extras } = full.gltf.images[index], part = partUsed(file, image.name, widthOf(from), heightOf(from)), small = bytes(phone, image)
+    assert.equal(image.extras.from, mark(from), image.name + ' has changed' + make)
+    assert.deepEqual([extras.phone, extras.part], [wanted[image.name], part], image.name + again)
+    if (part) cut.set(index, [part, widthOf(from), heightOf(from)])
+    assert.deepEqual([widthOf(small), heightOf(small)], part ? part.slice(2) : [extras.phone, Math.round(heightOf(from) * extras.phone / widthOf(from))], image.name + make)
+  })
+  for (const baked of ['living-lightmap', 'living-shade']) {
+    assert.equal(phone.gltf.asset.extras[baked], mark(living(baked + '.webp')), baked + ' has changed' + make)
+    assert.equal(widthOf(living(baked + '-phone.webp')), 2048)
+  }
+  // What was cut out of a picture is found again by where its own material says it was.
+  assert.ok(cut.size)
+  for (const { pbrMetallicRoughness: { baseColorTexture: map } } of phone.gltf.materials) {
+    const found = cut.get(phone.gltf.textures[map.index].extensions.EXT_texture_webp.source), where = map.extensions?.KHR_texture_transform
+    assert.equal(!!where, !!found)
+    if (!found) continue
+    const [[x, y, w, h], across, down] = found
+    ;[[x, 0], [x + w, 1]].forEach(([at, to]) => assert.ok(Math.abs(at / across * where.scale[0] + where.offset[0] - to) < 1e-9))
+    ;[[y, 0], [y + h, 1]].forEach(([at, to]) => assert.ok(Math.abs(at / down * where.scale[1] + where.offset[1] - to) < 1e-9))
+  }
 })

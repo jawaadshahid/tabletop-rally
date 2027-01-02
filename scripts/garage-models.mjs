@@ -7,6 +7,8 @@
 // Pictures: the shed's move to a file of their own, garage-pictures.glb, and the shed names them there (garage-pictures.glb#steel). The
 // movable props are made of the same materials, so they name them too, and each is downloaded and kept in graphics memory once. A phone
 // loads garage-pictures-phone.glb in its place, which art/garage/phone_pictures.py makes, at the sizes worked out here.
+//
+// The Living Room's pictures move to living-pictures.glb in the same way, and art/living/phone_pictures.py makes the phone's.
 import { createHash } from 'node:crypto'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
 import { assert, bytesIn, pad, parts, read, write } from './glb.mjs'
@@ -141,6 +143,9 @@ const phoneDetail = 800
 const sourceOf = texture => texture.source ?? texture.extensions.EXT_texture_webp.source
 const mapsOf = ({ pbrMetallicRoughness: look = {}, normalTexture, emissiveTexture }) => [[look.baseColorTexture, true], [emissiveTexture, true], [look.metallicRoughnessTexture, false], [normalTexture, false]].filter(([map]) => map)
 
+/** How blender's exporter packs texture coordinates into whole numbers: each map says where in its picture they are. */
+const transform = 'KHR_texture_transform'
+
 /** How wide each of these pictures needs to be on a phone, by name: halved for as long as it keeps enough detail wherever it is used. */
 export function phoneWidths(widths, files) {
   const detail = new Map()
@@ -151,6 +156,7 @@ export function phoneWidths(widths, files) {
       return (i, k) => { const at = (accessor.byteOffset ?? 0) + i * stride + k * size; return accessor.componentType === 5126 ? from.readFloatLE(at) : from.readUInt16LE(at) / (accessor.normalized ? 65535 : 1) }
     }
     for (const node of gltf.nodes.filter(node => node.mesh !== undefined)) for (const part of gltf.meshes[node.mesh].primitives) {
+      if (!mapsOf(gltf.materials[part.material]).length) continue
       const place = numbers(part.attributes.POSITION), uv = numbers(part.attributes.TEXCOORD_0), list = indicesOf(gltf.accessors[part.indices], data[gltf.accessors[part.indices].bufferView])
       const scale = node.scale?.[0] ?? 1, found = []
       for (let i = 0; i < list.length; i += 3) {
@@ -164,9 +170,9 @@ export function phoneWidths(widths, files) {
       let left = found.reduce((sum, [, area]) => sum + area, 0) / 10
       const [least] = found.find(([, area]) => (left -= area) <= 0) ?? [0]
       for (const [map] of mapsOf(gltf.materials[part.material])) {
-        assert(!map.extensions && !map.texCoord, 'expected plain texture coordinates')
-        const { name } = gltf.images[sourceOf(gltf.textures[map.index])]
-        detail.set(name, Math.min(detail.get(name) ?? Infinity, least))
+        assert(!map.texCoord && Object.keys(map.extensions ?? {}).every(name => name === transform), 'expected plain texture coordinates')
+        const { name } = gltf.images[sourceOf(gltf.textures[map.index])], [across, down] = map.extensions?.[transform].scale ?? [1, 1]
+        detail.set(name, Math.min(detail.get(name) ?? Infinity, least * Math.sqrt(across * down)))
       }
     }
   }
@@ -176,6 +182,30 @@ export function phoneWidths(widths, files) {
   }))
 }
 
+/** What the Living Room's largest pictures keep on a phone. By the rule above all but the walnut would stay as they are, yet side by side on a
+ *  phone's screen these look no different (art/living/README.md). The rug is already drawn larger than its picture, so it keeps all of it. */
+const livingOnPhones = { parquet: 1536, 'parquet-nrm': 1024, covers: 1536, walnut: 1024, planks: 1024 }
+export const livingWidths = (widths, files) => ({ ...phoneWidths(widths, files), ...livingOnPhones })
+
+/** The part of a picture that a model uses, [left, top, width, height] in dots, for one that it uses less than a quarter of. Each side is
+ *  a multiple of 64, so that its smaller copies come out as the whole picture's would, and there are 32 dots or more to spare. */
+export function partUsed(file, picture, width, height) {
+  const model = read(file), { gltf } = model, data = contents(model), ends = [[Infinity, -Infinity], [Infinity, -Infinity]]
+  for (const part of gltf.meshes.flatMap(mesh => mesh.primitives)) for (const [map] of mapsOf(gltf.materials[part.material])) {
+    if (gltf.images[sourceOf(gltf.textures[map.index])].name !== picture) continue
+    const accessor = gltf.accessors[part.attributes.TEXCOORD_0], from = data[accessor.bufferView], stride = strideOf(gltf, accessor), { offset = [0, 0], scale = [1, 1] } = map.extensions?.[transform] ?? {}
+    for (let i = 0; i < accessor.count; i++) for (const k of [0, 1]) {
+      const at = (accessor.byteOffset ?? 0) + i * stride + k * bytesIn[accessor.componentType]
+      const along = (accessor.componentType === 5126 ? from.readFloatLE(at) : from.readUInt16LE(at) / (accessor.normalized ? 65535 : 1)) * scale[k] + offset[k]
+      ends[k] = [Math.min(ends[k][0], along), Math.max(ends[k][1], along)]
+    }
+  }
+  const sides = [width, height].map((size, k) => [Math.max(0, Math.floor((ends[k][0] * size - 32) / 64) * 64), Math.min(size, Math.ceil((ends[k][1] * size + 32) / 64) * 64)])
+  const [wide, high] = sides.map(([from, to]) => to - from)
+  // One that is repeated reaches past its own edge, and is used whole.
+  if (ends.flat().every(along => along >= 0 && along <= 1) && wide * high < width * height / 4) return [sides[0][0], sides[1][0], wide, high]
+}
+
 /** How wide a WebP picture is. */
 export function widthOf(picture) {
   const kind = picture.toString('latin1', 12, 16)
@@ -183,17 +213,24 @@ export function widthOf(picture) {
   return kind === 'VP8L' ? (picture.readUInt32LE(21) & 0x3fff) + 1 : picture.readUInt16LE(26) & 0x3fff
 }
 
-/** The shed without its pictures, and the pictures in a file of their own. Each says how wide it is to be on a phone. */
-export function takePictures(shedFile, propsFile, picturesName) {
+export function heightOf(picture) {
+  const kind = picture.toString('latin1', 12, 16)
+  if (kind === 'VP8X') return picture.readUIntLE(27, 3) + 1
+  return kind === 'VP8L' ? (picture.readUInt32LE(21) >> 14 & 0x3fff) + 1 : picture.readUInt16LE(28) & 0x3fff
+}
+
+/** The shed without its pictures, and the pictures in a file of their own. Each says how wide it is to be on a phone, and which `part` of it
+ *  is used if that is all a phone needs. `others` are the other models made of the same materials. */
+export function takePictures(shedFile, others, picturesName, widths = phoneWidths, parts = false) {
   const model = read(shedFile), { gltf } = model, data = contents(model)
   if (gltf.images.every(image => image.uri)) return
   assert(new Set(gltf.images.map(image => image.name)).size === gltf.images.length && gltf.images.every(image => image.bufferView !== undefined), 'expected every picture in the file, each with a name of its own')
-  const phone = phoneWidths(Object.fromEntries(gltf.images.map(image => [image.name, widthOf(data[image.bufferView])])), [shedFile, propsFile])
+  const phone = widths(Object.fromEntries(gltf.images.map(image => [image.name, widthOf(data[image.bufferView])])), [shedFile, ...others])
   // The engine learns from the materials which pictures are colours. It cannot load a file with nothing in its scene.
   const colours = new Set(gltf.materials.flatMap(mapsOf).filter(([, colour]) => colour).map(([map]) => map.index))
   const { asset: { version, generator }, textures, samplers, bufferViews } = gltf
   const pictures = assemble({ asset: { version, generator }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'Pictures' }], accessors: [], bufferViews, textures, samplers, materials: [...colours].map(index => ({ pbrMetallicRoughness: { baseColorTexture: { index } } })),
-    images: gltf.images.map(image => ({ ...image, extras: { phone: phone[image.name] } })), extensionsUsed: ['EXT_texture_webp'], extensionsRequired: ['EXT_texture_webp'] }, data)
+    images: gltf.images.map(image => ({ ...image, extras: { phone: phone[image.name], part: parts ? partUsed(shedFile, image.name, widthOf(data[image.bufferView]), heightOf(data[image.bufferView])) : undefined } })), extensionsUsed: ['EXT_texture_webp'], extensionsRequired: ['EXT_texture_webp'] }, data)
   const shed = assemble({ ...gltf, images: gltf.images.map(({ name }) => ({ name, uri: picturesName + '#' + name })) }, data)
   return { shed, pictures }
 }
