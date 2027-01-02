@@ -46,7 +46,8 @@ bookcase came in to the floor. It is dusk in winter: the last of a low sun, the 
 - `build_living_art.py` makes what the room looks like from that layout, with its light baked in, as the Kitchen's script
   does. Run `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/living/build_living_art.py` after
   every change of layout, with `-- --quick` for a draft and `-- --count` only to build and count faces; a test fails until
-  you do. Then run `node scripts/compress-models.mjs`. The models are in `living_models.py` and `living_edges.py`; book covers,
+  you do. Then run `node scripts/compress-models.mjs`, which also moves the room's pictures to `living-pictures.glb`, and
+  `python3 art/living/phone_pictures.py`, which makes the phone's (see [On a phone](#on-a-phone)). `npm test` says if either step was missed. The models are in `living_models.py` and `living_edges.py`; book covers,
   magazines, mugs, the toy box and the small things on the furniture are the home office's (`art/office`), and the felt and
   knitting are the Nursery's. Lettering is the Nursery's font, which is in the repository.
 - The room's own materials are drawn by `python3 art/living/make_materials.py`: `parquet`, the floor (oak blocks in a
@@ -112,3 +113,7 @@ A phone draws the room with less in its graphics memory, and nothing on its scre
 use the browser's phone view; `?quality=high` gives the full pictures there, to compare.
 
 - The sun's two shadow maps are 1024 dots across instead of 2048, and pictures are sampled 4 ways along the slant instead of 8.
+- The pictures of the materials are in `living-pictures-phone.glb`, which `phone_pictures.py` makes from `living-pictures.glb`. Each is halved for as long as it keeps
+  800 dots to a metre, which is the Garage Shed's rule. The floor keeps 1536 dots of 2048, its relief, the walnut and the toboggan's planks 1024, and the book covers 1536:
+  `livingOnPhones` in `scripts/garage-models.mjs`. At 1024 the floor's grain goes soft, and the rug goes soft at anything less than all it has, so look at both after a change.
+- The room uses a small corner of `print`, so that is all of it a phone gets, at full size. Its material in the phone's file says where the corner was.
