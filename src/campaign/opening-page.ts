@@ -15,8 +15,11 @@ import { gardenRenderer } from '../garden/garden-render.ts'
 import type { GardenPose } from '../garden/garden-render.ts'
 import { officeFollower } from '../office/office-camera.ts'
 import { mix } from '../profile.ts'
+import { trackFov } from '../track-camera.ts'
 import { aiDriver } from '../../server/ai-driver.ts'
 import { pictureCare } from './care.ts'
+import { comesDown, comesOn, down, further, onStraight, rollsIn } from './last-corner.ts'
+import { lastCorner } from './last-corner-view.ts'
 import type { DrivingHands } from './hands.ts'
 import { finalDay } from './final-day.ts'
 import { acts, lastScene, lastStraight, smooth, straight } from './last-straight.ts'
@@ -52,17 +55,22 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
   const metres = 1 / garden.track.unitsPerMetre, mower = await realMower(app, metres), engine = roughEngine(), redden = dangerEdge()
   const own = garageWorld(garden.track), mind = aiDriver(game.race.course, 4, .95)
   finalDay(app, metres, game.race.course, [-1, -1])
-  const field = meadow(app, metres)
+  const field = meadow(app, metres), place = lastCorner(app, metres, field.root)
   // The camera is the shared one until the mower comes. Then it is the film's.
   const camera = app.root.findByName('Camera') as Entity, usual = camera.lookAt.bind(camera), lens = camera.camera!, sky = new Color(.90, .84, .68), seen = lens.clearColor.clone(), eyeAt = new Vec3(), lookAt = new Vec3()
   const spot = (to: Vec3, [x, y, z]: Point) => to.set((meadowAt.x + x) * metres, z * metres, (meadowAt.y + y) * metres)
   let film: Shot | undefined
+  // From when the mower comes until it is down, the camera is on its way from where the race was seen to where the film sees it from. `centre` is where
+  // the middle of the race's last picture was, from Nine.
+  let comes = false, centre = { x: 0, y: 0 }
+  const lands = (to: Shot, s: number) => comesDown({ x: end.car.x + centre.x, y: end.car.y + centre.y }, s, trackFov(innerWidth, innerHeight, false), to)
   camera.lookAt = ((...args: Parameters<typeof usual>) => {
     lens.clearColor = film ? sky : seen
     if (!film) return usual(...args)
-    lens.fov = film.fov
-    camera.setPosition(spot(eyeAt, film.eye))
-    usual(spot(lookAt, film.look))
+    const { eye, look, fov } = comes ? lands(film, end.run.s) : film
+    lens.fov = fov
+    camera.setPosition(spot(eyeAt, eye))
+    usual(spot(lookAt, look))
   }) as typeof camera.lookAt
   const dust = document.createElement('div'), thought = document.createElement('div'), mirror = document.createElement('div'), white = document.createElement('div'), main = find('main')
   dust.id = 'film'
@@ -84,7 +92,7 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
   document.body.append(white)
 
   const inField = ({ x, y, z, heading, roll = 0, pitch = 0 }: Stand): GardenPose => ({ x: meadowAt.x + x, y: meadowAt.y + y, z, heading, roll, pitch, phase: 'surface' })
-  const placeMower = (x: number, shake = 0) => mower.place(meadowAt.x + x, meadowAt.y + 18 + shake, Math.abs(shake) * .4, 0, shake * .004)
+  const placeMower = (x: number, shake = 0) => mower.place(meadowAt.x + x - (comes ? rollsIn(end.run.s) : 0), meadowAt.y + 18 + shake, Math.abs(shake) * .4, 0, shake * .004)
   const littleOne: Stand = { ...little, z: 0 }
   // Everything is drawn once before anyone is racing, the mower and the grass above all: the first sight of a thing is what holds a phone up.
   const care = pictureCare(canvas, app.graphicsDevice), still = gardenBetween(packGarden(game.hazards.clock)), { course } = game.race
@@ -102,6 +110,15 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
     placeMower(now.mower)
     field.draw(camera, x, littleOne, now.nine, now.ace)
     draw(inField({ ...now.nine, x: now.nine.x + 100 }), [inField(now.nine), inField(now.ace), undefined, inField(littleOne)], still, { mine: 0 })
+    care(0, true)
+    await new Promise(next => setTimeout(next))
+  }
+  // And the corner that it starts from, from above and then looking back.
+  for (const s of [0, down.to]) {
+    place.roadOn(!s)
+    film = lands({ eye: [215, -22, 62], look: [-60, 0, 40], fov: 54 }, s)
+    placeMower(-520)
+    draw(inField({ ...littleOne, x: 100 }), [inField({ ...littleOne, x: 0 }), undefined, undefined, undefined], still, { mine: 0 })
     care(0, true)
     await new Promise(next => setTimeout(next))
   }
@@ -216,11 +233,19 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
         setMix({ ...mix, music: 0 })
         engine.note(70, 130, .8, 'sawtooth', .5)
         field.root.enabled = true
+        // Nine goes on from where it is, and so does the picture.
+        place.roadOn(comes = true)
+        Object.assign(end.car, comesOn(me.car, end.car.vx))
+        const middle = onStraight({ ...view, heading: 0 })
+        centre = { x: middle.x - end.car.x, y: middle.y - end.car.y }
       }
       // Seen from behind the car, a push up the screen is straight on.
       hands.apply(controls, end.car, true)
       if (demo) controls = { left: false, right: false, gas: true, brake: false, steering: Math.max(-1, Math.min(1, -end.car.y * .012 - end.car.heading * 2.2)) }
       care(took, true)
+      // The camera looks back by now, and what is ahead of Nine is not in the picture: it changes from the Garden's road to the long grass, with Ace on it.
+      if (comes && end.run.s >= down.past) place.low()
+      if (comes && end.run.s >= down.to) place.roadOn(comes = false)
       finish(controls, delta / 1000, now)
       return
     }

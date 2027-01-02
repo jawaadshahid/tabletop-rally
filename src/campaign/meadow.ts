@@ -7,6 +7,7 @@ import type { AppBase, RenderComponent } from 'playcanvas'
 import type { GarageCourse } from '../garage/garage-physics.ts'
 import { softDot } from '../garage/washer-spray.ts'
 import { finalDay } from './final-day.ts'
+import { mownFrom } from './last-corner.ts'
 import { straight } from './last-straight.ts'
 import type { Stand } from './last-straight.ts'
 import { skyDome, wildGrass } from './wild-grass.ts'
@@ -17,6 +18,8 @@ const { half, finish, patio, little } = straight, from = -900, to = 5600
 type Colour = number[]
 /** On the patio, or within `by` of it. */
 const paved = (x: number, y: number, by = 0) => x > patio.x0 - by && x < patio.x1 + by && y < patio.near + by && y > patio.far - by
+/** The mown road and what grows along it start here: before that it is the Garden (last-corner-view.ts). */
+const begins = mownFrom + 110
 
 export function meadow(app: AppBase, metres: number) {
   const root = new Entity('Last straight', app)
@@ -89,7 +92,7 @@ export function meadow(app: AppBase, metres: number) {
   {
     // Mown one way and then the other, and darker where the long grass stands over it.
     const mown = solid(215), wild = solid(300), chalk = solid(490)
-    for (let x = from, i = 0; x < to; x += 110, i++) {
+    for (let x = begins, i = 0; x < to; x += 110, i++) {
       const c = i % 2 ? [.92, 1, .74] : [.60, .72, .48], edge = c.map(v => v * .62)
       mown.level(x, x + 110, -half * .72, half * .72, 0, flat(c))
       for (const side of [-1, 1]) {
@@ -97,10 +100,10 @@ export function meadow(app: AppBase, metres: number) {
         mown.level(x, x + 110, Math.min(y0, y1), Math.max(y0, y1), 0, side < 0 ? [edge, edge, c, c] : [c, c, edge, edge])
       }
     }
-    for (const side of [-1, 1]) wild.level(from, to, side < 0 ? -1700 : half + 16, side < 0 ? -half - 16 : 1700, -.4, flat(grey(.34)))
+    for (const side of [-1, 1]) wild.level(begins, to, side < 0 ? -1700 : half + 16, side < 0 ? -half - 16 : 1700, -.4, flat(grey(.34)))
     // Marked out with the same chalk as a playing field, which wears.
     const line = (x0: number, x1: number, y0: number, y1: number, c: Colour) => chalk.level(x0, x1, y0, y1, .5, flat(c))
-    for (const side of [-1, 1]) for (let x = from; x < to; x += 55) if (random() > .05) line(x, x + 55, side * (half - 4) - 2.2, side * (half - 4) + 2.2, grey(.62 + .2 * random()))
+    for (const side of [-1, 1]) for (let x = mownFrom + 20; x < to; x += 55) if (random() > .05) line(x, x + 55, side * (half - 4) - 2.2, side * (half - 4) + 2.2, grey(.62 + .2 * random()))
     for (let i = 0; i < 12; i++) for (let row = 0; row < 3; row++) line(finish + row * 15, finish + row * 15 + 15, -half + i * half / 6, -half + (i + 1) * half / 6, (i + row) % 2 ? [.05, .05, .05] : grey(.84))
     add(mown.mesh(), lit('mown'), { lit: true })
     add(wild.mesh(), lit('lawn'), { lit: true })
@@ -150,7 +153,7 @@ export function meadow(app: AppBase, metres: number) {
   // The Garden's grass sways in a breeze of its own, by the fourth number of its colour. This is drawn with the same material.
   const leafy = ((app.root.findByName('Tufts') as Entity | null)?.render?.meshInstances[0].material ?? paint(0xffffff, { emissiveVertexColor: true })) as StandardMaterial
   // In lengths that are left out when they are not in view. Thickest at the edge of the road.
-  for (let x = from; x < to; x += 650) for (const side of [-1, 1]) {
+  for (let x = begins; x < to; x += 650) for (const side of [-1, 1]) {
     const grass = growth()
     for (let i = 0; i < 2300; i++) {
       const deep = random() ** 1.9, y = side * (half + 5 + deep * 540), at = x + random() * 650
@@ -187,16 +190,16 @@ export function meadow(app: AppBase, metres: number) {
     for (const side of [-1, 1]) for (let x = from; x < to + 700; x += 210) heap(x + 90 * random(), side * (1250 + 200 * random()), 190 + 90 * random(), (random() < .25 ? 430 : 230) + 90 * random(), .35)
     for (let y = -950; y < 1000; y += 170) heap(to + 900 + 160 * random(), y, 170 + 90 * random(), 230 + 210 * random(), .6)
     // More long grass between here and there, broad and few.
-    for (let i = 0; i < 2600; i++) { const side = i % 2 ? 1 : -1, y = side * (half + 480 + 620 * random()), x = from + random() * (to - from + 500); trees.blade(x, y, 90 + 70 * random(), 26 + 18 * random(), random() < .3 ? pick(straw) : pick(greens), .85) }
+    for (let i = 0; i < 2600; i++) { const side = i % 2 ? 1 : -1, y = side * (half + 480 + 620 * random()), x = begins + random() * (to - begins + 500); trees.blade(x, y, 90 + 70 * random(), 26 + 18 * random(), random() < .3 ? pick(straw) : pick(greens), .85) }
     for (let i = 0; i < 260; i++) trees.blade(to + 60 * random(), (random() - .5) * 2 * (half + 40), 80 + 70 * random(), 6 + 5 * random(), pick(greens), .85)
     add(trees.mesh(), leafy)
   }
 
   // ---------------------------------------------------------------- the sky, which stays round the camera
   const dome = skyDome(app, metres, root)
-  // Bunting: the same as the Garden's, along a road that is straight, with its poles clear of the cars.
-  const gap = 24, n = Math.floor((to - from - 200) / gap)
-  finalDay(app, metres, { n, finishSample: 0, pose: (k: number) => ({ x: from + 60 + k * gap, y: 0, z: 0, heading: 0 }) } as unknown as GarageCourse, [n, n], { finish: false, off: half + 8, on: root })
+  // Bunting: the same as the Garden's, along a road that is straight, with its poles clear of where the small car goes.
+  const gap = 24, n = Math.floor((to - begins - 200) / gap)
+  finalDay(app, metres, { n, finishSample: 0, pose: (k: number) => ({ x: begins + 60 + k * gap, y: 0, z: 0, heading: 0 }) } as unknown as GarageCourse, [n, n], { finish: false, off: half + 8, on: root })
 
   // ---------------------------------------------------------------- the banner
   const box = (material: StandardMaterial, size: Vec3, at: Vec3, on = root) => {

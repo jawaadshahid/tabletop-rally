@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { bold, pilot, steady } from '../src/campaign/long-grass-pilot.ts'
+import { comesDown, comesOn, corner, down, gate, onStraight } from '../src/campaign/last-corner.ts'
+import { cuts, straight } from '../src/campaign/last-straight.ts'
+import { opening } from '../src/campaign/opening.ts'
+import { yaw } from '../src/isometric.ts'
+import { deskCameraDistance } from '../src/track-camera.ts'
 import { along, apart, bend, bendFrom, drivesOut, finish, inGarden, nineAt, onLawn, rollsOut, towFrom } from '../src/campaign/finish-place.ts'
 import { campaignEvent } from '../src/campaign/events.ts'
 import { garageCourse } from '../src/garage/garage-physics.ts'
@@ -9,6 +14,7 @@ import { garden } from '../src/garden/garden-course.ts'
 import { lawn, lawnNeeded, layOut, longGrass, place, runLength, running, stripes, turnLength, turnRadius, where } from '../src/campaign/long-grass.ts'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+const mowerHalf = Number(read('../src/campaign/real-mower.ts').match(/mowerHalf = (\d+)/)[1])
 const still = { steer: 0, boost: false, jump: false }, go = { steer: 0, boost: false, jump: true }
 const legStart = leg => leg * (lawn.legLength + turnLength)
 
@@ -387,4 +393,23 @@ test('the finale’s two parts meet: the lawn’s far end is the bend of the Gar
   assert.ok(Math.abs(drivesOut(0, 60).side - 60) < 1e-6 && Math.abs(drivesOut(0, 60).d) < 1e-6)
   const before = along(runLength - 1, 40), after = along(runLength + 1, 40)
   assert.ok(Math.hypot(before.x - after.x, before.y - after.y) < 3, 'no step where the stripe ends')
+})
+
+test('the opening goes over from the Garden to its last straight in one place: the same spot, the same way round, seen from the same place', () => {
+  // The straight starts where the mower comes, and runs the way the road does.
+  const course = garden.track.points[opening.mower]
+  assert.ok(Math.hypot(course[0] - corner.x, course[1] - corner.y) < 1)
+  const ahead = onStraight({ x: corner.x + 100 * Math.cos(corner.heading), y: corner.y + 100 * Math.sin(corner.heading), heading: corner.heading })
+  assert.ok(Math.abs(ahead.x - 100) < .01 && Math.abs(ahead.y) < .01 && Math.abs(ahead.heading) < .01)
+  // The gate is a hole in the fence as wide as the mower and no wider than it need be.
+  assert.ok(gate.from < 18 - mowerHalf - 5 && gate.to > 18 + mowerHalf + 5 && gate.to - gate.from < 2 * mowerHalf + 60)
+  // The first picture is the race's own, and the last the film's.
+  const to = { eye: [215, -22, 62], look: [-60, 0, 40], fov: 54 }, first = comesDown({ x: 60, y: 4 }, 0, 40, to), away = first.eye.map((v, i) => v - first.look[i])
+  assert.ok(Math.abs(Math.hypot(...away) - deskCameraDistance) < .01 && first.fov === 40)
+  const turned = Math.atan2(away[1], away[0]) + corner.heading
+  assert.ok(Math.abs(Math.cos(turned - yaw) - 1) < 1e-9, 'from the side that a race is seen from')
+  assert.deepEqual(comesDown({ x: 60, y: 4 }, down.to, 40, to), to)
+  assert.ok(down.to < cuts.drive - 2, 'with time left to look at the mower')
+  // However Nine came, it goes on along the straight.
+  for (const turn of [-3, -.4, 0, .4, 3]) { const on = comesOn({ ...corner, x: corner.x - 90, heading: corner.heading + turn }, 400); assert.ok(Math.abs(on.y) <= 70 && on.vx > 300 && Math.abs(Math.hypot(on.vx, on.vy) - 400) < .01) }
 })
