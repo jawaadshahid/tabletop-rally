@@ -279,7 +279,7 @@ async function build() {
     const drawEgg = here === 'kitchen' ? (await import('./egg-view.ts')).eggView(view.app, 1 / nursery.track.unitsPerMetre, 'Car 1') : undefined
     const props = here === 'garage' || here === 'garden' ? await import('./props-view.ts') : undefined
     const drawWeights = here === 'garage' ? props!.weightsView(view.app, 1 / nursery.track.unitsPerMetre) : undefined, drawHoney = here === 'garden' ? props!.honeyView(view.app, 1 / nursery.track.unitsPerMetre) : undefined
-    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'beach' ? 'shell' : here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
+    return { hosted: view, world: view.world, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care: pictureCare(canvas, view.app.graphicsDevice), drawPickups: here === 'beach' ? (await import('./seashells.ts')).seashells(view.app, 1 / nursery.track.unitsPerMetre) : pickupView(view.app, 1 / nursery.track.unitsPerMetre, here === 'supermarket' ? 'grocery' : here === 'desk' ? 'photo' : 'star', here === 'desk' ? await loaded(lastSummerPhoto) : undefined), drawThings: thingView(view.app, 1 / nursery.track.unitsPerMetre, here) }
   }
   const quiet = campaignEvent(here!, 'task')
   // The renderer keeps hold of its world and hazards, so these stand for whichever try is on. `tell` gives them the hazards of a step

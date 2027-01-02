@@ -1,10 +1,12 @@
-// How the Beach's task and boss mark their roads (src/campaign/sand-road.ts).
+// How the Beach's task and boss mark their roads (src/campaign/sand-road.ts), and what lies on the shell trail (seashells.ts).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { beach } from '../src/beach/beach-course.ts'
+import { campaignEvent } from '../src/campaign/events.ts'
 import { roomLayouts } from '../src/campaign/room-layouts.ts'
 import { pave } from '../src/campaign/paving.ts'
-import { besides, scored, strokesOf } from '../src/campaign/sand-road.ts'
+import { besides, lies, scored, strokesOf } from '../src/campaign/sand-road.ts'
+import { shellTriangles } from '../src/campaign/seashells.ts'
 import { garageWorld } from '../src/garage/garage-physics.ts'
 
 const { support } = garageWorld(beach.track), sand = new Set(['sand', 'damp', 'track', 'wrack', 'castle', 'bank'])
@@ -26,4 +28,10 @@ test('sand that one of the race’s shells was pressed into takes the light of c
   const data = besides([{ corners: [300, 1040, 312, 1040, 300, 1050], round: 12 }]), moved = []
   for (let i = 0; i < data.length; i += 2) if (data[i] !== 128 || data[i + 1] !== 128) moved.push(Math.hypot(data[i] - 128, data[i + 1] - 128))
   assert.ok(moved.length > 15 && moved.length < 60 && Math.max(...moved) < 6)
+})
+test('the trail’s shells lie on what is under them, and two at once are light to draw', () => {
+  const { pickups } = campaignEvent('beach', 'task', { seed: 1 })
+  for (const { x, y, z } of pickups) { const { normal, lift } = lies(x, y, z); assert.ok(normal[2] > .9 && lift >= 0 && lift < 20) }
+  assert.ok(pickups.some(({ x, y, z }) => lies(x, y, z).lift > 5), 'one lies on a book')
+  assert.ok(Math.max(...shellTriangles()) < 1700)
 })
