@@ -263,7 +263,7 @@ function comic(name: StripId, then: () => void, again = false, leave = then, sho
   if (scene && again && !shown) return void play('boss', false, undefined, () => comic(name, then, again, leave, true))
   if (here) void stage()
   const rest = scene && progress.seen.includes('scene/' + scene), you = hex(savedCar().tint)
-  const panels = rest ? stripAfterScene(scene, you) : strip(id, you, tornPhoto(lastSummerPhoto, savedPieces(), { mended: true })), words = rest ? afterScene[scene] : captions[id]
+  const panels = rest ? stripAfterScene(scene, you) : strip(id, you, tornPhoto(lastSummerPhoto, savedPieces(), { mended: true, you })), words = rest ? afterScene[scene] : captions[id]
   show(`<div class="column telling"><div class="comic"><svg viewBox="0 0 320 200" role="img"></svg></div><p class="told" aria-live="polite"></p><div class="dots" aria-hidden="true">${panels.map(() => '<i></i>').join('')}</div><div class="row"><button type="button" class="plain" id="skip">Skip</button><button type="button" class="go" id="next">Next</button></div><p class="soft">Placeholder sketches.</p></div>`)
   const picture = find<SVGElement>('.comic svg'), dots = [...screen.querySelectorAll('.dots i')]
   let at = -1
