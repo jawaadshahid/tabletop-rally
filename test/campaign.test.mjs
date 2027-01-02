@@ -985,7 +985,8 @@ function lastPart(driver = {}, drives = (game, drive) => drive(), seed = 3) {
 const coast = { left: false, right: false, gas: false, brake: false }
 
 test('the finale: turning back for Ace or driving on is up to the driver. Both get Nine out, and only the ending differs', () => {
-  const back = lastPart(), on = lastPart({ onward: true }), careless = lastPart({ careless: true })
+  // The careless one on a seed that leaves a life: see below.
+  const back = lastPart(), on = lastPart({ onward: true }), careless = lastPart({ careless: true }, undefined, 1)
   assert.deepEqual(back.stages, ['Tow', 'Way', 'Ace', 'Way'])
   assert.deepEqual([back.ending, back.button], [undefined, false])
   assert.match(back.said, /You came back/)
@@ -997,15 +998,15 @@ test('the finale: turning back for Ace or driving on is up to the driver. Both g
   }
   // The choice costs no star, and going back is the longer way. But the road on is the harder one: the mower spits what it has run over
   // down on it, and whoever does not look out for that pays with lives. Where a clod lands depends on where the car is by then, so on some
-  // seeds (5 and 6) it takes them all, and then there is no ending to tell. A seed always runs the same way, so this is what each one gives.
+  // seeds (2, 3 and 8) it takes them all, and then there is no ending to tell. A seed always runs the same way, so this is what each one gives.
   const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9], stars = driver => seeds.map(seed => lastPart(driver, undefined, seed)).map(({ stars, ending }) => stars + (ending ? ' ' + ending : ''))
   const all = value => seeds.map(() => value)
   assert.deepEqual(stars({}), all('3'))
   assert.deepEqual(stars({ onward: true }), all('3 left'))
-  assert.deepEqual(stars({ careless: true }), ['1 left', '1 left', '1 left', '1 left', '0', '0', '1 left', '1 left', '1 left'])
+  assert.deepEqual(stars({ careless: true }), ['1 left', '0', '0', '1 left', '1 left', '1 left', '1 left', '0', '1 left'])
   // One who drives on at seven tenths of the pace does look out, and is still hit now and then. Going back is as safe at that pace as at any.
   assert.deepEqual(stars({ pace: .7 }), all('3'))
-  assert.deepEqual(stars({ pace: .7, onward: true }), ['3 left', '3 left', '3 left', '3 left', '2 left', '3 left', '2 left', '3 left', '2 left'])
+  assert.deepEqual(stars({ pace: .7, onward: true }), ['2 left', '3 left', '3 left', '3 left', '3 left', '3 left', '2 left', '3 left', '3 left'])
   assert.ok(back.time > on.time + 3, `${back.time} s against ${on.time}`)
   // The game never says which to do.
   for (const { said, stages } of [back, on]) assert.doesNotMatch(said + stages, /Go back|Turn round|Wrong way|Not without/)

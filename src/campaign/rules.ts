@@ -1,5 +1,6 @@
 // The rules of the campaign's tasks and bosses, room by room, over the race that events.ts runs. Each is given the race and the player's car,
 // is stepped 120 times a second, and says what is to be seen (`things` and `marks`, drawn by thing-view.ts) and how it went. No drawing.
+import { finish, ropeWay, towFrom } from './finish-place.ts'
 import type { Paving } from './paving.ts'
 import { bathroom } from '../bathroom/bathroom-course.ts'
 import type { bathroomHazards } from '../bathroom/hazards.ts'
@@ -667,7 +668,7 @@ function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { qu
  *  open, and the mower is coming for him. Nobody says which way to go: the driving decides. Whoever turns back lets go of Nine, fetches Ace, and has
  *  his push and the boost for the way out. Whoever drives on gets out as well, and it is Button who goes back. */
 function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number; tow: number; ace: number; exit: number; soaks: number }): Rule {
-  const { race } = table, me = race.driver(0), life = lives(table.ease, soaks), pull = chaser(quick, { ease: table.ease, tuning: { cruise: .97, slowest: .8, fastest: 1.28, keep: 215, headStart: 430 } })
+  const { race } = table, me = race.driver(0), life = lives(table.ease, soaks), pull = chaser(quick, { ease: table.ease, tuning: { cruise: .97, slowest: .8, fastest: 1.28, keep: 215, headStart: finish.mower } })
   let { chase } = pull, step = pull.step, stage: 'tow' | 'choice' | 'home' | 'out' = 'tow', helped = 0, away = -1, told = false, hooked = true, clock = 0, since = 0
   const escaped = narrowEscapes(chaseTuning.bite)
   /** The car has crashed, or has just been put back after a fall: then the mower is not to be right behind it. */
@@ -677,7 +678,8 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
   const gone = 1900, last = 600, creep = 165 * (table.ease ? .8 : 1)
   // Where the car has been, for what follows it.
   type Stand = Spot & { heading: number }
-  const trail: Stand[] = []
+  // It starts with the way from Nine, who was left a little to the side, to where the car waits in front of him.
+  const trail: Stand[] = ropeWay().map(at => ({ ...at, z: 0 }))
   const behind = (units: number) => { let far = 0; for (let i = trail.length - 1; i > 0; i--) { far += Math.hypot(trail[i].x - trail[i - 1].x, trail[i].y - trail[i - 1].y); if (far >= units) return trail[i - 1] } return trail[0] }
   const spot = beside(table.place(ace), 44), stalled: Stand = { ...spot, heading: spot.heading + .5 }, far = (units: number) => (Math.max(0, units) / 545).toFixed(1) + ' m'
   /** Where Nine waits, off to the side, while Ace is fetched, and how far along the road that is. */
@@ -810,7 +812,7 @@ const quick = { bedroom: 370, bathroom: 376, garage: 370, garden: 382, supermark
 const trolley = { tuning: { cruise: 1.08, slowest: .74, fastest: 1.4, keep: 200, pull: .9 } as Partial<ChaseTuning>, skids: .55, sees: 150, tins: 5.4 }
 const sink = bathroom.hazards.sink
 /** Where on the lap an event begins, if not on the grid. */
-export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/boss': 146, 'living/task': 772, 'garden/boss': 962 }
+export const starts: Partial<Record<`${CourseId}/${EventId}`, number>> = { 'bedroom/task': 640, 'games/boss': 146, 'living/task': 772, 'garden/boss': towFrom }
 export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) => Rule>> = {
   'bedroom/task': table => snakeHunt(table, { quick: quick.bedroom, taps: 3, bites: 2, clock: 170 }),
   'bathroom/task': table => dryRun(table, { laps: 1, clock: 75, most: [0, 1, 3], brisk: [56, 64] }),
@@ -828,7 +830,7 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'garage/task': table => gymWorkout(table),
   'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 2.4, soaks: 3, tuning: { cruise: .9, slowest: .78, fastest: 1.4, keep: 230, pull: .8, falls: 0 } }),
   'garden/task': table => beeLine(table),
-  'garden/boss': table => finale(table, { quick: quick.garden, tow: 7750, ace: 7600, exit: 12100, soaks: 2 }),
+  'garden/boss': table => finale(table, { quick: quick.garden, tow: 7140, ace: 6990, exit: 11490, soaks: 2 }),
   // The length of its road is the chase (layouts/supermarket.ts). A trolley cannot take a bend: where the road turns under it, it loses up to `skids` of its speed, and so
   // falls behind in every corner and comes back down every straight.
   'supermarket/boss': table => chased(table, { skin: 'trolley', quick: quick.supermarket, units: table.race.course.length * ((trolleyRun.to - trolleyRun.from + 1) % 1), soaks: 3, tuning: trolley.tuning, caught: 'Run over!', unit: 'bump', lost: 'Checked out.', won: 'It’s back in the trolley park.', clean: 'Not a scratch on you!',

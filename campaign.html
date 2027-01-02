@@ -14,6 +14,8 @@
 </head>
 <body>
   <div id="game-loading" role="status"><strong>Tabletop Rally</strong><span>Opening the house…</span></div>
+  <!-- The finale goes on from the picture that its first part ended with (src/campaign/finish-still.ts). -->
+  <script>try{const still=sessionStorage.getItem('rally-finale-still'),splash=document.getElementById('game-loading');if(still&&still.startsWith('data:image/jpeg')&&/event=boss/.test(location.search)){splash.style.background='center/cover url('+still+')';for(const part of splash.children)part.style.opacity=0}}catch{}</script>
   <main>
     <header>
       <section class="lap" id="game-title" aria-label="Lap timing">

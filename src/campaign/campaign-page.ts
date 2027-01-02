@@ -27,6 +27,7 @@ import { courseMap } from '../garage/course-map.ts'
 import { workout } from './workout.ts'
 import { garageWorld } from '../garage/garage-physics.ts'
 import { finishLoading } from '../loading-screen.ts'
+import { takeStill } from './finish-still.ts'
 import { bedroom } from '../bedroom/bedroom-course.ts'
 import type { giantView } from './giant-view.ts'
 import { bedroomBetween, packBedroom } from '../bedroom/bedroom-motion.ts'
@@ -502,6 +503,9 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   stop()
   const room = here!, words = events[room][event], others = rivalCars(room === 'garden' && event === 'boss')
   show('<div class="column result"><h2>' + words.name + '</h2><p class="soft">Getting the ' + placed(room).name + ' ready…</p></div>')
+  // Straight from the first part of the finale: it loads behind the picture that that ended with, which is the one this starts with.
+  const still = room === 'garden' && event === 'boss' ? takeStill() : undefined
+  if (still) show(`<img class="still" src="${still}" alt=""><p class="soft still-note">Getting the ${placed(room).name} ready…</p>`)
   const mine = Symbol(event)
   waiting = mine
   let ready: Awaited<ReturnType<typeof build>>
@@ -550,7 +554,8 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   const nextRow = (at: number) => ['1st', '2nd', '3rd', '4th'][at - 1]
   function frame(now: number) {
     looping = requestAnimationFrame(frame)
-    const took = now - last, delta = Math.min(50, took), menuOpen = !find('#car-menu').hidden
+    // The first picture after everything was drawn once can be stamped with a time from before that.
+    const took = Math.max(0, now - last), delta = Math.min(50, took), menuOpen = !find('#car-menu').hidden
     last = now
     if (pause.on) { if (!quiet) { quiet = true; stopDriving() } return }
     quiet = false

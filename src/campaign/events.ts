@@ -1,5 +1,6 @@
 // The campaign's events, played on the phone itself: the race a room runs on the server (server/garage-race.ts) runs here, 120 steps
 // a second, with the campaign's rules over it. Each room has a race, a task and a boss. No drawing, so that a test can drive them.
+import { towClock } from './finish-place.ts'
 import { pave } from './paving.ts'
 import { aiDriver } from '../../server/ai-driver.ts'
 import { lightBooks } from '../garage/loose-books.ts'
@@ -222,7 +223,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     }, sample => study.edges[sample])
     : routed && room === 'kitchen'
       // Not once the egg is on the floor or in the pan: then the car stands still, and that is looked at.
-      ? boardedKitchen(routed, session => aboard(session, { over: () => (rule?.egg?.().state ?? 'riding') !== 'riding' })) : routed && room === 'garden' ? boardedGarden(seed, routed, session => aboard(session, { chased: true, carried: true })) : boss && room === 'garden' ? boardedGarden(seed, garden, afloor(garden.edges, gardenUnstick, { chased: true })) : routed && room === 'supermarket' ? boardedSupermarket(seed, routed, session => aboard(session, { chased: !!boss })) : room === 'beach'
+      ? boardedKitchen(routed, session => aboard(session, { over: () => (rule?.egg?.().state ?? 'riding') !== 'riding' })) : routed && room === 'garden' ? boardedGarden(seed, routed, session => aboard(session, { chased: true, carried: true })) : boss && room === 'garden' ? boardedGarden(seed, garden, afloor(garden.edges, gardenUnstick, { chased: true }), towClock) : routed && room === 'supermarket' ? boardedSupermarket(seed, routed, session => aboard(session, { chased: !!boss })) : room === 'beach'
       // Its race is on the beach's own road, with others in it. Each car that comes off the ramp, the groyne or the rocks there is put back too.
       ? routed ? boardedBeach(seed, routed, session => aboard(session)) : boardedBeach(seed, beach, session => onBoards(session, { edges: beach.edges }))
     : room === 'garage' && routed && !boss ? trackRace({ ...routed.track, gym: robotless.gym }, () => ({
@@ -241,7 +242,11 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   if (event === 'race') { for (const { slot } of rivals) race.join(slot, undefined, slot - 1); race.join(0, undefined, 3) }
   // The paper round starts out on the paper, facing the way it comes from.
   else if (round) race.join(0, { ...paperStart(), nextGate: 0 }, 1)
-  else { const from = starts[`${room}/${event}`]; race.join(0, from === undefined ? undefined : race.restartNear(from, 1)) }
+  else {
+    const from = starts[`${room}/${event}`], { course } = race
+    // The finale goes on from the very spot where its first part ended (finish-place.ts), on the bees' stretch, where no round of the race starts again.
+    race.join(0, from === undefined ? undefined : room === 'garden' && boss ? { ...course.pose(from), nextGate: course.gates.filter(gate => course.ahead(gate.sample) < course.ahead(from)).length } : race.restartNear(from, 1))
+  }
   // The Garage alone leaves a jammed car to the Recover button, and a rival has nobody to press it. Lying for ever on the mower's handle, past
   // the jump, one sets the blade off again and again, and that throws whoever comes over the jump off it. So rivals are helped as in the other rooms.
   const helpers = new Map(room !== 'garage' ? [] : rivals.map(({ slot }) => { const { car, recover } = race.driver(slot); return [slot, officeUnstick({ state: { car }, course: race.course, recover } as Session)] }))
