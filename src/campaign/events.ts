@@ -194,8 +194,8 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
   /** The same on a room's own road, where a car that is off it may also find its own way back: helped as in the room's race, and off the boards as well.
    *  The rivals, who join before the player, are only helped as in the room's race: a race is no harder for what it does. */
   let rivalsJoined = 0
-  const afloor = (edges: readonly number[] | undefined, own: Parameters<typeof roaming>[2] = officeUnstick, more?: Parameters<typeof roaming>[3]) => (session: Session): { step(controls: Controls): unknown; since?: number } =>
-    event === 'race' && rivalsJoined < rules.rivals[room].length && ++rivalsJoined ? own(session) : boards = roaming(room, edges, own, more)(session)
+  const afloor = (edges: readonly number[] | undefined, own: Parameters<typeof roaming>[2] = officeUnstick, more?: Parameters<typeof roaming>[3], mine = own) => (session: Session): { step(controls: Controls): unknown; since?: number } =>
+    event === 'race' && rivalsJoined < rules.rivals[room].length && ++rivalsJoined ? own(session) : boards = roaming(room, edges, mine, more)(session)
   const race = drawn ? trackRace(routed?.track ?? direct[drawn].track, scene => {
     props = scene.props
     const run = hazards = direct[drawn].run(scene, seed, boss === 'baby' ? () => coming() : undefined, room === 'bedroom' && event === 'task', () => !!tot?.escaped)
@@ -249,7 +249,7 @@ export function campaignEvent(room: BuiltRoom, event: EventId, { seed = 1, help:
     // The finale goes on from the very spot where its first part ended (finish-place.ts), on the bees' stretch, where no round of the race starts again.
     race.join(0, from === undefined ? undefined : room === 'garden' && boss ? { ...course.pose(from), nextGate: course.gates.filter(gate => course.ahead(gate.sample) < course.ahead(from)).length } : race.restartNear(from, 1))
   }
-  // The Garage alone leaves a jammed car to the Recover button, and a rival has nobody to press it. Lying for ever on the mower's handle, past
+  // The Garage's own race helps nobody but the player here (boarded-rooms.ts), and a rival has no Recover button to press. Lying for ever on the mower's handle, past
   // the jump, one sets the blade off again and again, and that throws whoever comes over the jump off it. So rivals are helped as in the other rooms.
   const helpers = new Map(room !== 'garage' ? [] : rivals.map(({ slot }) => { const { car, recover } = race.driver(slot); return [slot, officeUnstick({ state: { car }, course: race.course, recover } as Session)] }))
   const me = race.driver(0), task = collecting(room, help) ?? rules.bubbles, ordered = !!task.ordered, high = room === 'nursery' ? 45 : 80

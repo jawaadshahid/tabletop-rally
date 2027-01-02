@@ -1,5 +1,5 @@
 // Puts a stuck car back on the road: a driver who keeps trying and gets nowhere is not left there. In the Garage Shed only races have
-// it: solo drive and the campaign have a Recover button, and leave a person's car to that.
+// it, the campaign's too: solo drive has a Recover button, and leaves the car to that.
 import { fixedStep } from '../driving.ts'
 import type { Controls } from '../driving.ts'
 import type { garageSession } from '../garage/garage-physics.ts'

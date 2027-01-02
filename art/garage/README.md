@@ -120,8 +120,8 @@ pedals going nowhere. On the other tracks `src/office/unstick.ts` puts a jammed 
 **In a Garage race it does here too**, since nobody has a Recover button there (`server/garage-race.ts`): after 2.6 s of trying without
 moving, or 6 s shut in off the road. The garden hose past the mower is where it is needed most: a car that lands short goes through the side
 of it and lies inside. For a person only gas and boost count as trying, and 0.75 s off the pedals begins the count again, so nobody is moved
-who stands, brakes or backs up. No car is moved on the treadmill or in the shop vacuum's pull. The campaign's Garage events have a Recover
-button, and leave the player's car to it in the race on the room's own road.
+who stands, brakes or backs up. No car is moved on the treadmill or in the shop vacuum's pull. The campaign's Garage race does the same
+for the player's car, beside its Recover button (`src/campaign/boarded-rooms.ts`).
 
 **The floor has no rails and no tape.** What keeps a driver on the road is solid: ladders, tyres, crates, cones, bundles
 of timber, a cupboard under the bench. They are listed in `CLUTTER` in `build_garage_blend.py`. Arrows of masking tape stand

@@ -3,6 +3,7 @@
 import { trackRace } from '../../server/garage-race.ts'
 import type { Extras, Laid } from '../../server/garage-race.ts'
 import { fixedStep } from '../driving.ts'
+import type { Controls } from '../driving.ts'
 import { bathroom } from '../bathroom/bathroom-course.ts'
 import { beach } from '../beach/beach-course.ts'
 import { packBeach } from '../beach/beach-motion.ts'
@@ -16,6 +17,7 @@ import { packGames } from '../games/games-motion.ts'
 import { gamesHazards, toppleAgain } from '../games/hazards.ts'
 import { track as shed } from '../garage/garage-course.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
+import { vacuumAt } from '../garage/gym.ts'
 import { lightBooks } from '../garage/loose-books.ts'
 import { kitchenHazards } from '../kitchen/hazards.ts'
 import { kitchen } from '../kitchen/kitchen-course.ts'
@@ -30,6 +32,7 @@ import { officeLedges } from '../office/ledges.ts'
 import { office } from '../office/office-course.ts'
 import { packOffice } from '../office/office-motion.ts'
 import { officeUnstick } from '../office/unstick.ts'
+import { idleControls } from '../room-protocol.ts'
 import type { CourseId } from '../route.ts'
 import { onBoards } from './on-boards.ts'
 import { lidAt, supermarketHazards } from '../supermarket/hazards.ts'
@@ -117,17 +120,40 @@ const boardedLiving = (seed: number, help: Help) => trackRace(living.track, ({ w
   const hazards = livingHazards(living.hazards, world, props, dice(seed * 7919 + 13)), shove = lightBooks(living.track, world)
   return { step(cars) { shove(cars); hazards.step(cars) }, driver(session) { hazards.settle(); return help(session) }, clear: () => true, moving: true, state: () => ({ living: packLiving(hazards.clock) }) }
 }, sample => living.edges[sample])
-/** The Garage's own race leaves a jammed car to the Recover button. */
+/** In the Garage a rival is helped by events.ts. */
 const unaided = () => ({ step() {} })
-/** How the cars in a room's race are helped: on this road, by the room's own help and by what the campaign does besides (`roaming`). */
-type Afloor = (edges: readonly number[] | undefined, own?: Parameters<typeof roaming>[2]) => Help
+/** And the player's jammed car as a person's is in the Garage's race online (server/garage-race.ts): only gas and boost count as trying, a
+ *  pause begins the count again, and so does being put back by anything else. Not on the treadmill, nor in the shop vacuum's pull. */
+const pause = .75
+const jammed = ({ world }: Parameters<Extras>[0]) => (session: Session) => {
+  const { state, course: { n } } = session, { car } = state
+  const unstick = officeUnstick({ ...session, recover() {
+    // Never further on than where it is jammed, when it has backed in there.
+    const was = state.sample
+    session.recover()
+    const on = ((state.sample - was) % n + n) % n
+    if (on > 1 && on < n / 2) session.recoverNear(was)
+  } })
+  const held = () => state.surface === 'treadmill' || !!world.gym && vacuumAt(world.gymClock).pull > 0 &&
+    Math.hypot(car.x - world.gym.vacuum.mouth[0], car.y - world.gym.vacuum.mouth[1]) < world.gym.vacuum.reach
+  let still = 0, seen = state.recoveries
+  return { step(controls: Controls) {
+    still = controls.gas || controls.brake || controls.boost ? 0 : still + fixedStep
+    if (still > pause || seen !== state.recoveries) unstick.rest()
+    else if (!held()) unstick.step(controls.brake ? idleControls : controls)
+    seen = state.recoveries
+  } }
+}
+/** How the cars in a room's race are helped: on this road, by the room's own help and by what the campaign does besides (`roaming`). `mine`
+ *  is for the player's car, where the room helps that in another way. */
+type Afloor = (edges: readonly number[] | undefined, own?: Parameters<typeof roaming>[2], more?: Parameters<typeof roaming>[3], mine?: Parameters<typeof roaming>[2]) => Help
 /** The races that the campaign runs on the rooms' own roads, but for the two rooms and the Bathroom that events.ts runs itself, and the Beach. */
 export const boardedRaces = {
   desk: (_, afloor) => boardedOffice(afloor(office.edges)),
   games: (seed, afloor) => boardedGames(seed, afloor(games.edges)),
   living: (seed, afloor) => boardedLiving(seed, afloor(living.edges)),
   kitchen: (_, afloor) => boardedKitchen(kitchen, afloor(kitchen.edges), false),
-  garage: (_, afloor) => trackRace(shed, () => ({ step() {}, clear: () => true, moving: true, state: () => ({}), driver: afloor(undefined, unaided) })),
+  garage: (_, afloor) => trackRace(shed, scene => ({ step() {}, clear: () => true, moving: true, state: () => ({}), driver: afloor(undefined, unaided, undefined, jammed(scene)) })),
   garden: (seed, afloor) => boardedGarden(seed, garden, afloor(garden.edges, gardenUnstick)),
   supermarket: (seed, afloor) => boardedSupermarket(seed, supermarket, afloor(supermarket.edges)),
 } satisfies Partial<Record<CourseId, (seed: number, afloor: Afloor) => ReturnType<typeof trackRace>>>

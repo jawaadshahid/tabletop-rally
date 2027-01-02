@@ -9,6 +9,8 @@ import { kitchenRace } from '../server/kitchen-race.ts'
 import { livingRace } from '../server/living-race.ts'
 import { officeRace } from '../server/office-race.ts'
 import { supermarketRace } from '../server/supermarket-race.ts'
+import { track as shed } from '../src/garage/garage-course.ts'
+import { garageCar, garageWorld } from '../src/garage/garage-physics.ts'
 import { lidAt } from '../src/supermarket/hazards.ts'
 import { eggs } from '../src/campaign/egg.ts'
 import { campaignEvent } from '../src/campaign/events.ts'
@@ -145,6 +147,36 @@ test('the Garage’s race: a rival jammed on the mower’s handle is put back, a
   while (game.run.phase !== 'done' && game.run.time < 240) game.step(drive())
   assert.equal(game.run.phase, 'done')
   assert.ok(game.me.recovery < 3, `put back ${game.me.recovery} times`)
+})
+
+/** The campaign's Garage race with the player's car jammed on the mower's handle, and driven like this from then on. */
+function onTheHandle(controls, seconds) {
+  const game = campaignEvent('garage', 'race', { seed: 3 }), { me } = game, { car } = me, { course } = game.race, { trigger } = shed.spinner, world = garageWorld(shed), gas = { ...still, gas: true }
+  while (game.run.phase !== 'running') game.step(gas)
+  assert.equal(me.recovery, 0, 'the countdown does not count')
+  const p = course.pose(course.locate(-1000, trigger.y, 0).sample)
+  Object.assign(car, garageCar(world, p.x, p.y, p.heading, p.z))
+  for (let k = 0; k < 30; k++) game.step(gas)
+  Object.assign(car, garageCar(world, 542, trigger.y, 0, 0), { z: 0 })
+  const puts = []
+  for (let k = 0; k < seconds * 120; k++) {
+    const { recovery, sample } = me
+    game.step({ ...still, ...controls(k) })
+    if (me.recovery !== recovery) puts.push({ after: k / 120, by: me.recovery - recovery, on: me.sample - sample, facing: turned(car.heading - course.pose(me.sample).heading), fast: Math.hypot(car.vx, car.vy) })
+  }
+  return puts
+}
+
+test('the Garage’s race: the player’s jammed car is put back as in the Garage’s race online, once, and not on', () => {
+  const [put, ...more] = onTheHandle(() => ({ gas: true }), 5)
+  assert.ok(put.after > 2.5 && put.after < 4.5, `after ${put.after} s`)
+  assert.ok(put.on < 1 && put.facing < .05 && put.fast < 1, JSON.stringify(put))
+  assert.deepEqual(more, [])
+})
+
+test('the Garage’s race: nobody is put back who stands still, brakes, backs up, or pauses between goes', () => {
+  const ways = { parked: () => ({}), 'on the brake': () => ({ brake: true }), 'on both pedals': () => ({ gas: true, brake: true }), 'having a go and thinking about it': k => ({ gas: k % 360 < 240 }) }
+  for (const [name, controls] of Object.entries(ways)) assert.deepEqual(onTheHandle(controls, 12), [], name)
 })
 
 test('the honey: coming down further on, off the terrace, is no fall', () => {
