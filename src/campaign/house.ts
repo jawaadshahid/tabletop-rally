@@ -28,10 +28,6 @@ export const hidesTicket: Partial<Record<CourseId, [sample: number, off: number]
 }
 /** The hour the wild patch is cut. */
 export const mowingAt = 16
-/** Stars held for each open room before the next one opens: finishing all three events once is always enough. The room's boss has to have
- *  been faced as well, won or lost, so that everyone meets it and nobody is held up by it. */
-export const starsToOpen = 3
-
 const stored = 'rally-campaign'
 /** `stars` by `room/event`, the most ever won. `lost` counts tries lost in a row at each. `seen` are the comic strips watched. */
 export type Progress = { stars: Record<string, number>; lost: Record<string, number>; seen: string[] }
@@ -71,18 +67,41 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
 }
 
 export const starsIn = (progress: Progress, room: CourseId) => eventIds.reduce((sum, event) => sum + (progress.stars[room + '/' + event] ?? 0), 0)
-/** Has this room's boss been played to the end, either way? */
-export const bossFaced = (progress: Progress, room: CourseId) => !!(progress.stars[room + '/boss'] || progress.lost[room + '/boss'])
-/** The rooms whose doors are open. Each needs three stars for every room before it, wherever they were won, and their bosses faced. */
-export function openRooms(progress: Progress): Room[] {
+const won = (progress: Progress, room: CourseId, event: EventId) => !!progress.stars[room + '/' + event]
+/** How far along the house this driver has been, as an index. Doors used to open on three stars for each room so far, with a boss that
+ *  had only been faced, so a save may hold stars in a room past a boss that was lost. It keeps every room up to that one. A star won with
+ *  every door open for testing does not count: that room has to have been open by the old rule. */
+function reached(progress: Progress) {
   const all = rooms.reduce((sum, room) => sum + starsIn(progress, room.id), 0)
-  return rooms.filter((_, i) => all >= i * starsToOpen && rooms.slice(0, i).every(room => bossFaced(progress, room.id)))
+  return Math.max(0, ...rooms.map((room, i) => starsIn(progress, room.id) > 0 && all >= i * 3 && rooms.slice(0, i).every(({ id }) => progress.stars[id + '/boss'] || progress.lost[id + '/boss']) ? i : 0))
 }
+/** The rooms whose doors are open. A door opens when the boss of the room before it has been beaten, and in no other way. */
+export function openRooms(progress: Progress): Room[] {
+  let last = reached(progress)
+  while (last < rooms.length - 1 && won(progress, rooms[last].id, 'boss')) last++
+  return rooms.slice(0, last + 1)
+}
+/** May this event be played, in a room that is open? The task comes after the race and the boss after the task, each won by a star or more.
+ *  One that has been won already stays open. */
+export const eventOpen = (progress: Progress, room: CourseId, event: EventId) =>
+  event === 'race' || won(progress, room, event) || won(progress, room, event === 'task' ? 'race' : 'task')
+/** What to do about an event that is shut, in a few words. */
+export const eventNeeds = (progress: Progress, room: CourseId, event: EventId) => event === 'task' ? 'Finish the race first.' : won(progress, room, 'race') ? 'Win the task first. One star is enough.' : 'Finish the race and win the task first.'
+/** And about a door. */
+export function doorNeeds(progress: Progress, room: CourseId) {
+  if (room === 'supermarket') return 'Beat the boss in the Kitchen to find the way to the Supermarket.'
+  const last = openRooms(progress).at(-1)!, before = rooms[rooms.findIndex(({ id }) => id === room) - 1]
+  if (room === 'beach' || !before) return `Find all ${rooms.length} pieces of the holiday ticket, and finish the story, to open the Beach. You have ${ticketsFound(progress)}.`
+  return before === last ? `Beat the boss in the ${last.name} to open the ${placed(room).name}.` : `The doors open one at a time. Beat the boss in the ${last.name} first.`
+}
+const placed = (id: CourseId) => [...rooms, ...trips].find(room => room.id === id)!
 export const ticketsFound = (progress: Progress) => rooms.filter(({ id }) => progress.seen.includes('ticket/' + id)).length
 /** Is this trip on? The Supermarket once the dinner rush is beaten, the Beach once the ticket is whole and the story is over. */
 export const tripOpen = (progress: Progress, id: CourseId) => id === 'supermarket' ? !!progress.stars['kitchen/boss'] : ticketsFound(progress) === rooms.length && !!progress.stars['garden/boss']
-/** What the hall clock says: the hour of the last room with its door open. */
-export const hourNow = (progress: Progress) => openRooms(progress).at(-1)!.hour
+/** Is Nine out? Then the story is over. */
+export const nineHome = (progress: Progress) => won(progress, 'garden', 'boss')
+/** What the hall clock says: the hour of the last room with its door open, and an hour past the mowing once it is all over. */
+export const hourNow = (progress: Progress) => nineHome(progress) ? mowingAt + 1 : openRooms(progress).at(-1)!.hour
 
 /** Tries lost in a row before an event gets easier, and the most stars it can give once it has. */
 export const helpAfter = 3, helpedStars = 2

@@ -1,7 +1,7 @@
 // The page behind campaign.html: the campaign in rough, with nine rooms and two trips out. It opens on last summer's final
 // (opening-page.ts), then the house map, the comic as sketches, and a race, a task and a boss in every room. Stars are
-// kept on this device and open the next door. No menu leads here.
-// ?room= and a track's ID opens on that room's card, and ?all=1 opens every door, and ?event=race, task or boss with it goes straight to one. ?demo=1 has the game drive it ?demo=careless has it driven without looking, and ?demo=onward has the finale driven without going back for Ace.
+// kept on this device: a race opens its room's task, a task its boss, and a boss beaten the next door. No menu leads here.
+// ?all=1 opens every door and event. ?room= and a track's ID opens on that room's card if its door is open, and ?event=race, task or boss with it goes straight to one, open or not. ?demo=1 has the game drive it ?demo=careless has it driven without looking, and ?demo=onward has the finale driven without going back for Ace.
 // ?tv=invaders or racer goes straight to that one of the games on the Games Room's television.
 // With ?demo, ?skip=60 starts a minute in. ?fps=1 shows how many pictures a second this device draws, and ?fresh=1 forgets the stars on this device first.
 import { vacuumSound } from './vacuum-sound.ts'
@@ -45,7 +45,8 @@ import { picture as television } from './arcade/screen.ts'
 import { mix } from '../profile.ts'
 import type { CourseId } from '../route.ts'
 import { cutOff, nowPlaying, pauseSheet, pictureCare } from './care.ts'
-import { bossFaced, eventIds, helped, helpAfter, hourNow, keepProgress, lostTitle, nothingYet, openRooms, record, rooms, savedProgress, starsIn, starsToOpen, ticketsFound, tripOpen, trips } from './house.ts'
+import { again as toldAgain, after, before, bothEndings, onTheWay, theEnd } from './beats.ts'
+import { doorNeeds, eventIds, eventNeeds, eventOpen, helped, helpAfter, hourNow, keepProgress, lostTitle, nineHome, nothingYet, openRooms, record, rooms, savedProgress, starsIn, ticketsFound, tripOpen, trips } from './house.ts'
 import type { EventId, Room } from './house.ts'
 import { campaignEvent, collecting, rules } from './events.ts'
 import type { BuiltRoom, CampaignEvent, Result } from './events.ts'
@@ -86,13 +87,13 @@ const lives = 'You can be caught twice.'
 const events: Record<BuiltRoom, Record<EventId, Words>> = {
   bedroom: {
     race: { name: 'Off the shelf', what: raceWords('bedroom'), tip: 'Beat Button. Ace is quicker still.' },
-    task: { name: 'Snake on the loose', what: 'Ace has let the snake out. Catch it up and tap its tail three times, and watch out, because it strikes back. Then lead it home to its tank. You can be bitten twice.', tip: 'Catch its tail!' },
+    task: { name: 'Snake on the loose', what: 'The snake is out of its tank. Catch it up and tap its tail three times, and watch out, because it strikes back. Then lead it home to its tank. You can be bitten twice.', tip: 'Catch its tail!' },
     boss: { name: 'The sleeping giant', what: `${rules.laps} laps without waking them. Bumps are loud, and so is speed on the bed. On the last lap the alarm goes off: get to the phone and stop it. If they wake, it is over: they get up and pick you up.`, tip: 'Quiet! Slow down on the bed.' },
   },
   nursery: {
     race: { name: 'Wake-up call', what: raceWords('nursery'), tip: 'Beat Wobble. Ace is quicker still.' },
     task: { name: 'Bubble trouble', what: `Pop ${rules.bubbles.stars[0]} bubbles in ${rules.bubbles.clock} seconds. There are ${rules.bubbles.count} round the lap, and each one gives you some boost.`, tip: 'Drive through the bubbles!' },
-    boss: { name: 'Nap time', what: `The baby is awake, throwing toys and grabbing at cars. You can be hit ${rules.baby.grabs === 2 ? 'twice' : rules.baby.grabs + ' times'} on the first lap. The moon button sends it to sleep for a while. On the last lap, don’t let it touch you at all.`, tip: 'Dodge the rings, then keep away from the crib.' },
+    boss: { name: 'Nap time', what: `The baby is awake, throwing toys and grabbing at cars. You can be hit ${rules.baby.grabs === 2 ? 'twice' : rules.baby.grabs + ' times'} on the first lap. The moon button sends it to sleep for a while. On the last lap, don’t let it touch you at all.`, tip: 'Keep out of its reach!' },
   },
   bathroom: {
     race: { name: 'Slippery when wet', what: raceWords('bathroom'), tip: 'Beat Socks. Ace is quicker still.' },
@@ -141,8 +142,22 @@ const events: Record<BuiltRoom, Record<EventId, Words>> = {
   },
 }
 const caughtOnce = 'you can be caught once more'
-const easier: Record<BuiltRoom, string> = { bedroom: 'everything is a little quieter', nursery: 'the baby is slower and you can be hit ' + rules.baby.eased + ' times', bathroom: 'the wave is slower and ' + caughtOnce, desk: caughtOnce, games: 'the cue takes longer to aim and you can be hit once more',
-  living: 'you can be burnt once more', kitchen: 'you can be hit once more', garage: 'the vacuum is slower and ' + caughtOnce, garden: 'the mower is slower and ' + caughtOnce, supermarket: 'the trolley is slower and ' + caughtOnce, beach: 'you can be washed off once more' }
+/** What is different after three losses in a row, for the events that can be lost. */
+const easier: Record<BuiltRoom, { task: string; boss: string }> = {
+  bedroom: { task: 'you can be bitten once more', boss: 'everything is a little quieter' },
+  nursery: { task: `you have longer, and ${rules.bubbles.eased} bubbles are enough`, boss: 'the baby is slower and you can be hit ' + rules.baby.eased + ' times' },
+  bathroom: { task: 'you can have one more splash and take longer', boss: 'the wave is slower and ' + caughtOnce },
+  desk: { task: `${rules.photos.eased} pieces are enough`, boss: caughtOnce },
+  games: { task: 'you start the air hockey a goal up', boss: 'the cue takes longer to aim and you can be hit once more' },
+  living: { task: 'you need fewer of the notes', boss: 'you can be burnt once more' },
+  kitchen: { task: 'the egg has a tougher shell and takes longer to go cold', boss: 'you can be hit once more' },
+  garage: { task: `${workout.eased} reps are enough`, boss: 'the vacuum is slower and ' + caughtOnce },
+  garden: { task: 'the bees are slower and you can be stung once more', boss: 'the mower is slower and ' + caughtOnce },
+  supermarket: { task: `you have longer, and ${rules.shopping.eased} things are enough`, boss: 'the trolley is slower and ' + caughtOnce },
+  beach: { task: `you have longer, and ${rules.shells.eased} shells are enough`, boss: 'you can be washed off once more' },
+}
+/** That, for this driver at this event, or nothing if they have not lost it so often. */
+const helping = (room: BuiltRoom, event: EventId) => event !== 'race' && helped(progress, room, event) ? easier[room][event] : undefined
 const chapters: Record<BuiltRoom, string> = { bedroom: 'Do not disturb', nursery: 'Rise and shine', bathroom: 'High tide', desk: 'Paper trail', games: 'Instant replay', living: 'Pride of place', kitchen: 'Too many cooks', garage: 'Under repair', garden: 'The long grass', supermarket: 'Something for the weekend', beach: 'Wish you were here' }
 const everywhere = [...rooms, ...trips], placed = (id: CourseId) => everywhere.find(room => room.id === id)!
 /** For testing: every door open, whatever has been won. */
@@ -169,16 +184,22 @@ const pictures: Partial<Record<CourseId, string>> = {
   desk: `url(${roomsPicture}) 0 12% / 200% auto`, games: `url(${roomsPicture}) 100% 12% / 200% auto`, garage: `url(${roomsPicture}) 0 88% / 200% auto`, bathroom: `url(${roomsPicture}) 100% 88% / 200% auto`,
 }
 let justOpened: CourseId | undefined
+const lock = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+/** What a room's clock says. Everything happens on the one Saturday but the Beach. */
+const when = ({ id, hour }: Room) => (id === 'beach' ? 'Sunday, ' : '') + hourText(hour)
 function house() {
   stop()
+  // Whoever left before the end was told has it now, wherever else they were going.
+  const end = theEnd(progress)
+  if (end.length) return comics(end, house)
   setScene('menu')
   const open = new Set(everywhere.filter(({ id }) => isOpen(id)).map(room => room.id)), found = ticketsFound(progress), hour = hourNow(progress), turn = hour % 12 * 30
   const tile = (room: Room) => `<button type="button" data-room="${room.id}" class="${open.has(room.id) ? 'open' : ''} ${room.id === justOpened ? 'just-opened' : ''}" aria-label="${room.name}, ${open.has(room.id) ? 'open, ' + starsIn(progress, room.id) + ' stars' : 'locked'}">
-      <span class="picture"></span><span class="label"><span>${room.name}</span>${open.has(room.id) ? `<span>${starsIn(progress, room.id)} / 9 ★</span>` : '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'}</span></button>`
-  show(`<div class="column"><div class="house-top"><div><h2>Find Nine</h2><p class="soft">The wild patch is cut at four.</p></div>
+      <span class="picture"></span><span class="label"><span>${room.name}</span>${open.has(room.id) ? `<span>${starsIn(progress, room.id)} / 9 ★</span>` : lock}</span></button>`
+  show(`<div class="column"><div class="house-top"><div><h2>Find Nine</h2><p class="soft">${nineHome(progress) ? 'Nine is home.' : 'The wild patch is cut at four.'}</p></div>
     <div class="hall-clock"><span><b>${hourText(hour)}</b><br><span class="soft">Saturday</span></span><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#fff8eb" stroke="#8a5a34" stroke-width="4"/><path d="M24 24V9" stroke="#14181f" stroke-width="2.500"/><path d="M24 24V13" stroke="#14181f" stroke-width="4" transform="rotate(${turn} 24 24)"/><circle cx="24" cy="24" r="2.500" fill="#c9302c"/><path d="M34 41l3 5" stroke="#c9302c" stroke-width="0"/></svg></div></div>
     <div><div class="roof"></div><div class="house">${rooms.map(tile).join('')}</div><h3>Trips out</h3><div class="house trips">${trips.map(tile).join('')}</div></div>
-    <p class="soft">${open.has('supermarket') ? 'The shopping bag in the Kitchen is open.' : 'Beat the dinner rush in the Kitchen to find a way to the Supermarket.'} Holiday ticket: ${found} of ${rooms.length} pieces. There is one in every room of the house${open.has('beach') ? '.' : ', and the whole ticket opens the Beach once the story is over.'}</p>
+    <p class="soft">${open.has('supermarket') ? 'The shopping bag in the Kitchen is open.' : doorNeeds(progress, 'supermarket')} Holiday ticket: ${found} of ${rooms.length} pieces. There is one in every room of the house${open.has('beach') ? '.' : ', and the whole ticket opens the Beach once the story is over.'}</p>
     <div class="row"><button type="button" class="plain" id="opening">Opening again</button><button type="button" class="plain" id="menu">Main menu</button>${Object.keys(progress.stars).length || Object.keys(progress.lost).length ? '<button type="button" class="plain" id="forget">Start again</button>' : ''}${allOpen ? '<button type="button" class="plain" id="all">Shut the doors again</button>' : ''}</div></div>`)
   on('#opening', () => { location.href = './campaign.html?opening=1' })
   on('#menu', () => { location.href = './' })
@@ -199,34 +220,38 @@ function house() {
 }
 function enter(room: Room, open: boolean) {
   if (open) return into(room.id)
-  const before = rooms[rooms.indexOf(room) - 1], trip = trips.includes(room)
-  show(`<div class="column"><h2>${room.name}, ${hourText(room.hour)}</h2><p>${trip ? room.id === 'supermarket' ? 'There is a shopping list and an open bag in the Kitchen. Beat the dinner rush to climb in.' : `A holiday ticket has been torn into ${rooms.length} pieces, and you have ${ticketsFound(progress)}. Find one in every room, and finish the story.` : `This door is shut. Win stars in the ${openRooms(progress).at(-1)!.name}${before && !openRooms(progress).includes(before) ? ' and the rooms after it' : ''} to get this far.`}</p>
+  show(`<div class="column"><h2>${room.name}, ${when(room)}</h2><p>${doorNeeds(progress, room.id)}</p>
     <p>Rival: ${room.rival}<br>Boss: ${room.boss}</p><div class="row"><button type="button" class="go" id="back">Back to the house</button></div></div>`)
   on('#back', house)
 }
-/** To a room that can be played: here if this page has not drawn another one, or by way of a new page. */
+/** To a room that can be played: here if this page has not drawn another one, or by way of a new page. The last of the room before is told
+ *  first, if it has not been. */
 function into(id: BuiltRoom) {
   if (here && here !== id) { location.href = './campaign.html?room=' + id; return }
   here = id
-  comic(`${id}/open`, card)
+  comics(onTheWay(progress, id), card)
 }
 function card() {
-  const id = here!, room = placed(id), trip = trips.includes(room), after = trip ? undefined : rooms[rooms.indexOf(room) + 1], shut = after && !openRooms(progress).includes(after), piece = progress.seen.includes('ticket/' + id)
+  const id = here!, room = placed(id), trip = trips.includes(room), next = trip ? undefined : rooms[rooms.indexOf(room) + 1], shut = next && !isOpen(next.id), piece = progress.seen.includes('ticket/' + id)
   stop()
   setScene('menu')
   void stage()                                    // The room downloads while the card is read.
-  show(`<div class="column"><div class="house-top"><div><h2>${room.name}</h2><p class="soft">${hourText(room.hour)} · ${chapters[id]}</p></div><b>${starsIn(progress, id)} / 9 ★</b></div>
-    <div class="room-events">${eventIds.map(event => { const { name, what } = events[id][event]; return `<button type="button" data-event="${event}"><span class="kind">${kinds[event]}</span>${stars(progress.stars[id + '/' + event] ?? 0)}<span class="name">${name}</span><span class="what">${what}${event === 'boss' && helped(progress, id, event) ? ` <b>You have lost ${helpAfter} times running, so ${easier[id]} for now, for two stars at most.</b>` : ''}</span></button>` }).join('')}</div>
-    <div class="row"><button type="button" class="plain" id="back">House</button><button type="button" class="plain" id="story">Story again</button></div>
-    <p class="soft">${trip ? '' : piece ? 'You have found this room’s piece of the holiday ticket. ' : 'A piece of a holiday ticket is hidden at the edge of the road here. '}${!after ? '' : shut ? bossFaced(progress, id) || starsIn(progress, id) < starsToOpen ? `Three stars for each room so far open the ${after.name} door, once you have faced the boss.` : `You have the stars. Face the boss, win or lose, to open the ${after.name} door.` : `The ${after.name} door is open.`}</p></div>`)
+  show(`<div class="column"><div class="house-top"><div><h2>${room.name}</h2><p class="soft">${when(room)} · ${chapters[id]}</p></div><b>${starsIn(progress, id)} / 9 ★</b></div>
+    <div class="room-events">${eventIds.map(event => {
+      const { name, what } = events[id][event], open = allOpen || eventOpen(progress, id, event), easy = helping(id, event)
+      return `<button type="button" data-event="${event}"${open ? '' : ' disabled'}><span class="kind">${kinds[event]}</span>${open ? stars(progress.stars[id + '/' + event] ?? 0) : lock}<span class="name">${name}</span><span class="what">${open ? what : `<b>${eventNeeds(progress, id, event)}</b>`}${open && easy ? ` <b>You have lost ${helpAfter} times running, so ${easy} for now, for two stars at most.</b>` : ''}</span></button>`
+    }).join('')}</div>
+    <div class="row"><button type="button" class="plain" id="back">House</button><button type="button" class="plain" id="story">Story again</button>${id === 'garden' && bothEndings(progress) ? '<button type="button" class="plain" id="other">The other ending</button>' : ''}</div>
+    <p class="soft">${trip ? '' : piece ? 'You have found this room’s piece of the holiday ticket. ' : 'A piece of a holiday ticket is hidden at the edge of the road here. '}${!next ? '' : shut ? doorNeeds(progress, next.id) : `The ${next.name} door is open.`}</p></div>`)
   for (const button of screen.querySelectorAll<HTMLElement>('[data-event]')) button.addEventListener('click', () => begin(button.dataset.event as EventId))
   on('#back', house)
-  on('#story', () => comic(`${id}/open`, card, true))
+  on('#story', () => comics(toldAgain(progress, id), card, true))
+  on('#other', () => comics(toldAgain(progress, id, true), card, true))
 }
 /** The pieces of the photo that have ever been saved: every one, for whoever has got past the Study without. */
 const savedPieces = () => { const have = pieces.map((_, i) => i).filter(i => progress.seen.includes('photo/' + i)); return have.length ? have : pieces.map((_, i) => i) }
 /** A strip of the comic, once, unless it is asked for `again`. A tap brings the next panel, and after the last one goes on. */
-function comic(name: StripId, then: () => void, again = false) {
+function comic(name: StripId, then: () => void, again = false, leave = then) {
   const id = toldAs(name, progress.seen)
   if (!again && progress.seen.includes(id)) return then()
   if (here) void stage()
@@ -252,8 +277,14 @@ function comic(name: StripId, then: () => void, again = false) {
   }
   on('#next', next)
   on('.comic', next)
-  on('#skip', done)
+  // Asked for again, a room's whole story can be left at once.
+  on('#skip', again ? () => { then = leave; done() } : done)
   next()
+}
+/** Several strips, one after another. */
+function comics([first, ...rest]: StripId[], then: () => void, again = false) {
+  if (!first) return then()
+  comic(first, () => comics(rest, then, again), again, then)
 }
 
 // ---------------------------------------------------------------- the stage: one Nursery, drawn once and used for every try
@@ -492,11 +523,10 @@ function stop() {
   stopDriving()
   setMix(mix)
 }
+/** To an event, by way of whatever of the story comes before it and has not been told. */
 function begin(event: EventId) {
   // The finale's first part is the run down the stripes, on a page of its own (long-grass-page.ts), which comes back here for the rest.
-  if (event === 'boss' && here === 'garden') return comic('garden/boss', () => { location.href = './long-grass.html?finale=1' })
-  if (event === 'boss') return comic(`${here!}/boss`, () => play(event))
-  play(event)
+  comics(before(progress, here!, event), () => { if (event === 'boss' && here === 'garden') location.href = './long-grass.html?finale=1'; else void play(event) })
 }
 /** `again` is for somebody who is straight back in after a try at it: the countdown is shorter. */
 async function play(event: EventId, again = false, from?: Result['from']) {
@@ -515,7 +545,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again, from }), { run, me } = game
   // The last event's count and rail go with it.
   for (const old of document.querySelectorAll('.tally, .pot-rail')) old.remove()
-  const collect = event === 'task' ? collecting(room) : undefined, tally = collect && tallyBar(find('#lap-number').parentElement!, collect.count, collect.stars), note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
+  const collect = event === 'task' ? collecting(room, help) : undefined, tally = collect && tallyBar(find('#lap-number').parentElement!, collect.count, collect.stars), note = (each: CampaignEvent) => ready.hosted ? ready.hosted.note(each) : ready.note(each)
   hosted?.begin(game)
   if (!hosted && 'app' in ready) showRaceRoad(ready.app, room, !game.own)
   if ('begin' in ready) ready.begin(game)
@@ -737,27 +767,27 @@ function results(event: EventId, { stars: won, line, from, ending: went }: Resul
   nowPlaying()
   pause.during()
   setScene('results')
-  const room = here!, own = placed(room), ending: StripId = went === 'left' ? 'garden/left' : toldAs(`${room}/end`, progress.seen), firstBoss = event === 'boss' && won > 0 && !progress.seen.includes(ending)
+  const room = here!, own = placed(room)
   const bag = room === 'kitchen' && event === 'boss' && won > 0 && !progress.stars['kitchen/boss']
   if (won) for (const i of found ?? []) if (!progress.seen.includes('photo/' + i)) progress.seen.push('photo/' + i)
   // Which way the finale went is kept as soon as it is won, whether or not its comic is watched: the Beach is told by it (toldAs).
   if (won && room === 'garden' && event === 'boss') { const way = went === 'left' ? 'ace/left' : 'ace/fetched'; if (!progress.seen.includes(way)) progress.seen.push(way) }
-  const opened = record(progress, room, event, won), door = openRooms(progress).at(-1)!
+  const opened = record(progress, room, event, won), story = won ? after(progress, room, event, event === 'boss' && room === 'garden' ? went ?? 'fetched' : undefined) : [], door = openRooms(progress).at(-1)!
   keepProgress(progress)
   if (opened) justOpened = door.id
-  const best = progress.stars[room + '/' + event] ?? 0, following = eventIds.find(id => !progress.stars[room + '/' + id])
+  const best = progress.stars[room + '/' + event] ?? 0, following = event === 'boss' ? undefined : eventIds.find(id => !progress.stars[room + '/' + id])
   // How far a lost try got, beside the furthest so far.
   const key = room + '/' + event, before = furthest.get(key), far = won ? undefined : got, percent = (share: number) => Math.round(share * 100)
   if (far !== undefined) furthest.set(key, Math.max(before ?? 0, far))
   const wayWords = far === undefined ? '' : `${percent(far)}% of the way there.` + (before === undefined ? '' : percent(far) > percent(before) ? ' Your furthest yet!' : ` Your furthest is ${percent(before)}%.`)
   const way = far === undefined ? '' : `<div class="way" role="img" aria-label="${wayWords}"><i style="width:${percent(far)}%"></i>${before === undefined ? '' : `<b style="left:${percent(before)}%"></b>`}</div>`
   const shaves = close ? `${close} near ${close === 1 ? 'miss' : 'misses'}.` : ''
-  const onward = found && won ? 'See the photo' : firstBoss ? 'Go on' : opened ? 'See the house' : following && won ? 'Next: ' + events[room][following].name : won ? 'House' : 'Try again'
+  const onward = story.includes('desk/task') ? 'See the photo' : story.length ? 'Go on' : opened ? 'See the house' : following && won ? 'Next: ' + events[room][following].name : won ? 'House' : 'Try again'
   show(`<div class="column result"><h2>${won ? events[room][event].name : lostTitle(far)}</h2>${stars(won)}${found ? tornPhoto(lastSummerPhoto, found) : ''}<p>${line}</p>${way}${wayWords || shaves ? `<p class="soft">${[wayWords, shaves].filter(Boolean).join(' ')}</p>` : ''}${best > won && won ? `<p class="soft">Your best here is ${best} stars.</p>` : ''}
-    ${opened ? `<p><b>A door has opened: the ${door.name}.</b></p>` : ''}${bag ? '<p>There’s an open shopping bag by the door, too. The Supermarket is on the map.</p>' : ''}${!won && helped(progress, room, event) && event === 'boss' ? `<p class="soft">From now on ${easier[room]}, for two stars at most.</p>` : ''}
+    ${opened ? `<p><b>A door has opened: the ${door.name}.</b></p>` : ''}${bag ? '<p>There’s an open shopping bag by the door, too. The Supermarket is on the map.</p>' : ''}${!won && helping(room, event) ? `<p class="soft">From now on ${helping(room, event)}, for two stars at most.</p>` : ''}
     <button type="button" class="go" id="on">${onward}</button><div class="row">${won || opened ? '<button type="button" class="plain" id="again">Again</button>' : ''}<button type="button" class="plain" id="card">${own.name}</button></div></div>`, true)
-  const go = () => firstBoss ? comic(ending, () => room === 'garden' ? comic(went === 'left' ? 'ending/left' : 'ending', () => comic('loft', house)) : house()) : opened ? house() : !won ? play(event, true, from) : following ? begin(following) : house()
-  on('#on', () => found && won ? comic('desk/task', go, true) : go())
+  const next = () => !won ? void play(event, true, from) : opened || !following ? house() : begin(following)
+  on('#on', () => comics(story, next))
   on('#again', () => play(event, true))
   on('#card', card)
   // Enter or the space bar goes on, or straight back in.
@@ -813,8 +843,11 @@ const cut = cutOff()
 if (cut) interrupted(cut)
 else if (first && everywhere.some(({ id }) => id === first) || straight) {
   here = everywhere.find(({ id }) => id === first)?.id ?? 'bedroom'
+  // The finale's run comes back to here for the tow, so this is where the strip 'garden/found' ("There you are." "Hold on, Nine.") is to go,
+  // between the two: when the join between them is settled, `comic('garden/found', () => void play('boss'))` for the Garden's boss. It is
+  // told for now only by "Story again".
   if (straight && eventIds.includes(straight)) void play(straight)
-  else comic(`${here}/open`, card)
+  else { const room = placed(here); here = undefined; enter(room, isOpen(room.id)) }
 } else if (asked.get('opening') === '2') void lastSummer()
 else if (asked.get('opening') === '1') comic('prologue', lastSummer, true)
 else if (asked.get('from') === 'opening') comic('opening', house, true)
