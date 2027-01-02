@@ -3,7 +3,7 @@
 // draws it. No drawing here, so that a test can follow it.
 //
 // Games Room: the black comes back up out of its pocket, hops off the table and lands on the remote control. Across the room the television
-// comes on, and shows last summer's final (television-final.ts). Garage: the vacuum fizzes out. Where the mower lay there is only the clean
+// comes on, and shows last summer's final, with Ace driving past (television-final.ts). Garage: the vacuum fizzes out. Where the mower lay there is only the clean
 // shape of it on the floor, and gold tyre tracks go from there out of the open door to the long grass.
 import type { CourseId } from '../route.ts'
 import type { Shot } from '../track-camera.ts'
@@ -15,7 +15,7 @@ export type SceneSound = 'pop' | 'rail' | 'floor' | 'remote' | 'on' | 'cough' | 
 /** s: when it is over, when everything that it has to tell has been seen, and when its few words are up. */
 type Timing = { ends: number; told: number; says: number; sounds: [at: number, sound: SceneSound][] }
 export const wonScenes: Record<WonRoom, Timing> = {
-  games: { ends: 7.2, told: 5.6, says: 3.6, sounds: [[.3, 'pop'], [.95, 'rail'], [1.4, 'floor'], [1.75, 'remote'], [2.35, 'on']] },
+  games: { ends: 8.9, told: 7.4, says: 3.6, sounds: [[.3, 'pop'], [.95, 'rail'], [1.4, 'floor'], [1.75, 'remote'], [2.35, 'on']] },
   garage: { ends: 6.6, told: 4.4, says: 3.7, sounds: [[.1, 'cough'], [.55, 'cough'], [1, 'dies']] },
 }
 /** s before a tap on the picture skips it: whoever has just won still has both thumbs on the screen. */
