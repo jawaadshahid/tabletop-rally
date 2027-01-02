@@ -15,7 +15,7 @@ export const honey = {
   shares: .4, quick: 382,
   /** They eat until the car is this far away, units, or for this long. */
   feast: 900, most: 4.5,
-  bite: 34, mercy: 1.2, waits: 260,
+  bite: 34, mercy: 1.2, waits: 260, putBack: 90,
   /** Honey that is driven past makes them cross: this much quicker, for this long or until they find some. */
   spurt: 120, cross: 4,
   /** Once they have the car they lift it this high, carry it this far back down the road in this long, and let it fall. Then they are this far behind it, and leave it alone for this long. */
@@ -76,6 +76,8 @@ export function beeLine(table: Table): Rule & { jars(): readonly Jar[]; swarm():
       }
       // ---- The swarm.
       since = car.phase === 'crashed' ? 0 : since + fixedStep
+      // Nor are they on a car as it is put back after a fall (on-boards.ts).
+      if (table.putBack() < fixedStep * 1.5) { since = Math.min(since, 0); front = Math.min(front, at - honey.putBack) }
       if (eating) {
         eats += fixedStep
         eating.eaten = Math.min(1, eating.eaten + fixedStep / 5)
