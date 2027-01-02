@@ -152,8 +152,8 @@ export function showBubbleMachine(app: Scene, box: Bounds, shown: boolean) {
   machines.get(app)!(shown)
 }
 
-/** What each room's model marks its race's road with: tape, paint, lines drawn in the sand. */
-const roadMarks: Partial<Record<string, string[]>> = { beach: ['drawn', 'chalk'], garden: ['paint', 'chalk'], garage: ['Masking tape'] }
+/** What each room's model marks its race's road with: tape, paint. The Beach's marks are in with its sand and shells (sand-road.ts). */
+const roadMarks: Partial<Record<string, string[]>> = { beach: [], garden: ['paint', 'chalk'], garage: ['Masking tape'] }
 /** The tape and arrows on a room's floor mark the road of its race. An event on a road of its own (layouts.ts) is drawn without them. */
 export function showRaceRoad(app: { root: { findComponents(kind: string): unknown[] } }, room: string, shown: boolean) {
   const marks = roadMarks[room] ?? ['tape']
@@ -185,6 +185,8 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
   const lean = leaning(), turn = room === 'living' ? turning(app) : undefined, swallows = room === 'garage' ? vacuumView(app) : undefined
   // The Kitchen's race has a shortcut, which its other two events are shown without.
   let shortcut: ((shown: boolean) => void) | undefined
+  /** What marks the Beach's race in its sand, which its other two events are shown without. */
+  let marks: ((shown: boolean) => void) | undefined
   let round = 0, state: CampaignEvent['run']['state'], props: Frame['desk'] extends infer D ? D extends { props: infer P } ? P : never : never
   /** Everything as it was one step ago. */
   function note(game: CampaignEvent) {
@@ -202,6 +204,7 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
     /** Whatever has to be ready before `begin`, while the loading screen is still up. */
     async prepare(event: CampaignEvent['event']) {
       if (room === 'kitchen' && event !== 'race') shortcut ??= await (await import('./no-shortcut.ts')).shortcutView(app)
+      if (room === 'beach' && event !== 'race') marks ??= (await import('./sand-road.ts')).raceMarks(app)
     },
     begin(game: CampaignEvent) {
       round++
@@ -211,6 +214,7 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
       showRaceRoad(app, room, !game.own && !bare)
       if (room === 'games') void bareTable(app, bare)
       shortcut?.(!game.own)
+      marks?.(!game.own)
     },
     /** `part` is how far this picture is from the last step but one to the last. `jolt` is how far the picture is knocked aside this
      *  instant, in units, when something has hit the car. */

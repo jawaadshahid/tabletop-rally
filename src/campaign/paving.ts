@@ -115,7 +115,7 @@ export function pave(track: Pick<GarageTrack, 'points'>, things: readonly Thing[
       } else {
         // The box is to one side of the road: how far, measured square to the road at this point.
         const off = dx * ty - dy * tx + far * (sin * tx - cos * ty), side = off > 0 ? 0 : 1
-        if (Math.abs(off) < 20 || Math.abs(off) > 125) continue
+        if (Math.abs(off) < 20 || Math.abs(off) > 135) continue
         const edge = { off, lift: Math.max(.3, top - pz), thick: size[1] / 2, high: size[2] }
         if (kind === 'lane') line[side][i] = edge
         else if (kind === 'pencil') rail[side][i] = { ...edge, lift: zAt - size[2] / 2 - pz }
