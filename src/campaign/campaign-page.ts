@@ -505,7 +505,7 @@ async function play(event: EventId, again = false, from?: Result['from']) {
   const mine = Symbol(event)
   waiting = mine
   let ready: Awaited<ReturnType<typeof build>>
-  try { ready = await stage(); others.forEach((car, i) => ready.hosted?.setCar(i + 1, car)); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant(); await ready.hosted?.prepare(event) } catch (error) { return stage.failed(error) }
+  try { ready = await stage(); others.forEach((car, i) => ready.hosted?.setCar(i + 1, car)); if (event === 'boss' && 'fetchGiant' in ready) await ready.fetchGiant(); await ready.hosted?.prepare(event); if (room === 'garden' && event === 'boss') await ready.drawThings.fetchFinale() } catch (error) { return stage.failed(error) }
   if (waiting !== mine || playing) return
   const { world, drawPickups, drawThings, drawWater, drawLava, drawCrockery, drawEgg, drawWeights, drawHoney, care, hosted } = ready, help = helped(progress, room, event)
   const game = playing = campaignEvent(room, event, { seed: 1 + Math.floor(Math.random() * 1e6), help, ticket: !progress.seen.includes('ticket/' + room), again, from }), { run, me } = game

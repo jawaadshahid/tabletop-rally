@@ -167,7 +167,8 @@ export function thingView(app: AppBase, metres: number, room = '') {
     used.set(kind, i + 1)
     return pool[i] ??= build(kind)
   }
-  let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked = false, mowing = false, nine: Awaited<ReturnType<typeof lostNine>> | undefined, called = false, found = false
+  let mower: Awaited<ReturnType<typeof realMower>> | undefined, asked: Promise<void> | undefined, mowing = false, nine: Awaited<ReturnType<typeof lostNine>> | undefined, called: Promise<void> | undefined, found = false
+  const fetchMower = () => asked ??= realMower(app, metres).then(made => { mower = made }), fetchNine = () => called ??= lostNine(app, metres).then(made => { nine = made })
   const deg = 180 / Math.PI
   const drawRoad = roadView(app, metres)
   // Water an event has spilt, drawn as the Bathroom draws its own puddles: made once for each place, and shown while it is there.
@@ -180,20 +181,20 @@ export function thingView(app: AppBase, metres: number, room = '') {
     made.node.enabled = true
     made.set(seconds, [])
   }
-  return (things: readonly Thing[], marks: readonly Mark[], seconds: number) => {
+  return Object.assign((things: readonly Thing[], marks: readonly Mark[], seconds: number) => {
     used.clear()
     mowing = found = false
     drawRoad(things.find(thing => thing.kind === 'road')?.road)
     for (const made of spilt.values()) made.node.enabled = false
     for (const { kind, x, y, z, heading, tilt = 0, size } of things) {
       if (kind === 'mower') {
-        if (!asked) { asked = true; void realMower(app, metres).then(made => { mower = made }) }
+        void fetchMower()
         mower?.place(x, y, Math.max(0, z), heading)
         mowing = true
         continue
       }
       if (kind === 'nine') {
-        if (!called) { called = true; void lostNine(app, metres).then(made => { nine = made }) }
+        void fetchNine()
         nine?.place({ x, y, z, heading })
         found = true
         continue
@@ -223,5 +224,5 @@ export function thingView(app: AppBase, metres: number, room = '') {
     for (const [kind, pool] of pools) for (let i = used.get(kind) ?? 0; i < pool.length; i++) pool[i].enabled = false
     if (!found) nine?.place()
     if (mower && !mowing) mower.place(0, 0, -5000, 0)
-  }
+  }, { /** The finale's mower, and Nine: here before it starts. */ fetchFinale: () => Promise.all([fetchMower(), fetchNine()]).catch(error => { asked = called = undefined; throw error }) })
 }
