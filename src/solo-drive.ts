@@ -16,7 +16,8 @@ const adapters = {
   async garage(canvas: HTMLCanvasElement) {
     const { garageDrivingSession } = await import('./garage/route-recovery.ts')
     const { track } = await import('./garage/garage-course.ts')
-    const { garageRenderer, garageQuality } = await import('./garage/garage-render.ts')
+    const { garageRenderer } = await import('./garage/garage-render.ts')
+    const { garageQuality } = await import('./garage/quality.ts')
     const { inBetween } = await import('./garage/in-between.ts')
     const session = garageDrivingSession(track), drawn = inBetween(session)
     const { car } = session.state

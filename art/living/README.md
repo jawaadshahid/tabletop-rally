@@ -104,3 +104,11 @@ The grandfather clock's pendulum only swings and ticks.
 `test/living-hazards.test.mjs` tries each of them, laps at every point of the cycle, and cars left standing all round the lap.
 - Along the front straight, where the road's edge is tape, the things beside it stand clear of the road and of the robot vacuum's
   round (`Bottle crate`, `Extension lead`, `Satchel`, `Dog bed`, `Guitar`). A car that leaves the road knocks into them.
+
+## On a phone
+
+A phone draws the room with less in its graphics memory, and nothing on its screen shows the difference. It goes by the Garage Shed's rule
+(`src/garage/quality.ts`): a touch screen less than 600 points across its shorter side. Tablets and computers have everything in full. To see it on a computer,
+use the browser's phone view; `?quality=high` gives the full pictures there, to compare.
+
+- The sun's two shadow maps are 1024 dots across instead of 2048, and pictures are sampled 4 ways along the slant instead of 8.

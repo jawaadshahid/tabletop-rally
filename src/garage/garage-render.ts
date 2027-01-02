@@ -47,6 +47,8 @@ import { brightness, groundLight, sunLines, sunReaching } from './ground-light.t
 import { frameWatch } from './frame-watch.ts'
 import { saving } from '../idle-pace.ts'
 import { paintTracks } from './paint-tracks.ts'
+import { smallPictures } from './quality.ts'
+import type { GarageQuality } from './quality.ts'
 import { gymCycle, robotAt, vacuumAt } from './gym.ts'
 import type { RogueRobot } from './gym.ts'
 import { gymScene } from './gym-render.ts'
@@ -65,8 +67,6 @@ export type GarageLoosePose = { name: string; x: number; y: number; z0: number; 
 export type GarageLighting = { sample: number; shade: number; overhead: boolean; blade?: { angle: number }; water?: GarageWater
   /** The home gym's clock, in seconds (gym.ts). */
   gym?: number; rogue?: RogueRobot; belt?: number }
-/** 'high' is for desktops, 'phone' for touch screens, and 'low' for a phone that cannot keep 'phone' smooth. */
-export type GarageQuality = 'high' | 'phone' | 'low'
 // ratio: most canvas pixels drawn per CSS pixel. samples: MSAA, which smooths the edges.
 const pictures = {
   high: { ratio: 2, samples: 4, sharpness: .2 },
@@ -130,11 +130,6 @@ async function image(url: string, scale = 1) {
 type Container = { instantiateRenderEntity(): Entity }
 type CarLook = { model: GarageCarModel; kit: Container; shadow: Texture }
 
-export function garageQuality(): GarageQuality {
-  const value = new URLSearchParams(location.search).get('quality')
-  return value === 'low' || value === 'phone' || value === 'high' ? value : matchMedia('(pointer: coarse)').matches ? 'phone' : 'high'
-}
-
 export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTrack, models: GarageCarModel[], quality: GarageQuality,
   support: GarageWorld['support']) {
   const metres = 1 / track.unitsPerMetre
@@ -162,9 +157,8 @@ export async function garageRenderer(canvas: HTMLCanvasElement, track: GarageTra
     return look.then(resources => ({ ...resources, model }))
   }
   try {
-    // The shed and the props are made of the same materials, so their pictures are in a file that both use. A phone is too small to show
-    // all of their detail, and has smaller ones. A tablet is not.
-    const phone = quality !== 'high' && Math.min(screen.width, screen.height) < 600
+    // The shed and the props are made of the same materials, so their pictures are in a file that both use, and phones have smaller ones.
+    const phone = smallPictures(quality)
     const pictureFile = loadModel(app, 'Garage pictures', phone ? phonePicturesUrl : picturesUrl)
     const [, kit, looseKit, lightmapImage, envImage, floorWearImage, floorCracksImage, groundImage, carLooks] = await Promise.all([
       pictureFile, loadModel(app, 'Garage Shed', sceneUrl, pictureFile), loadModel(app, 'Garage loose props', looseUrl, pictureFile),

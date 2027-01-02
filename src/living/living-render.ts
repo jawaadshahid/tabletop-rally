@@ -27,6 +27,7 @@ import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { garageCourse } from '../garage/garage-physics.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { changeShader } from '../garage/room-light.ts'
 import { roomLines, shadeLift } from '../games/room-look.ts'
 import { cameraPitch } from '../isometric.ts'
@@ -83,6 +84,8 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   watchRenderer(app)
   app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
+  // Phones have smaller pictures, as in the Garage Shed. Nothing on a phone's screen shows the difference (art/living/README.md).
+  const phone = smallPictures(garageQuality())
   const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Living Room', roomUrl), loadModel(app, 'Living Room things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
@@ -97,7 +100,7 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
     const node = new Entity(name, app)
     node.addComponent('light', { type: 'directional', color: new Color(1, .828, .659), intensity: .85, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
-      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
+      shadowResolution: phone ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
     node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(node)
     return node.light!
@@ -193,7 +196,7 @@ export async function livingRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         material.lightMap = lightmap
         material.lightMapUv = 1
         material.vertexColorGamma = true
-        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = phone ? 4 : 8
         changeShader(device, material, roomLines)
         changeShader(device, material, reliefLines)
         material.setParameter('gamesShade', shadows)
