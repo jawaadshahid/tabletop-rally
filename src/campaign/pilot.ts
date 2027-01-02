@@ -3,6 +3,7 @@
 import { aiDriver } from '../../server/ai-driver.ts'
 import { onBed, rules } from './events.ts'
 import type { CampaignEvent } from './events.ts'
+import { noHands } from './swallow.ts'
 
 /** `careless` never moves over. `onward` is for the finale: it does not turn back for Ace. */
 export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false, onward = false } = {}) {
@@ -21,6 +22,8 @@ export function campaignPilot(game: CampaignEvent, { pace = 1, careless = false,
   } }, 5, pace)
   let caught = 0
   return () => {
+    // In the Garage's vacuum there is nothing to do but wait: the driver would take it for being stuck, and come out of there backwards.
+    if (rule?.swallow?.()) return noHands
     // The Beach's jellyfish lets go of a car that boosts: it does as the race's own drivers do (beach-drivers.ts).
     caught = me.car.caught ? caught + 1 : 0
     if (caught > 84 && !careless) return { ...mind.drive(me), gas: true, brake: false, boost: true }

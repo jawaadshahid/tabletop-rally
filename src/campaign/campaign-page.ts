@@ -4,6 +4,7 @@
 // ?room= and a track's ID opens on that room's card, and ?all=1 opens every door, and ?event=race, task or boss with it goes straight to one. ?demo=1 has the game drive it ?demo=careless has it driven without looking, and ?demo=onward has the finale driven without going back for Ace.
 // ?tv=invaders or racer goes straight to that one of the games on the Games Room's television.
 // With ?demo, ?skip=60 starts a minute in. ?fps=1 shows how many pictures a second this device draws, and ?fresh=1 forgets the stars on this device first.
+import { vacuumSound } from './vacuum-sound.ts'
 import { ballPaint } from './pool-boss.ts'
 import '../style.css'
 import '../garage/garage-ui.css'
@@ -375,6 +376,10 @@ function blip(from: number, to: number, seconds: number, loud = 1) {
   tone.stop(now + seconds)
 }
 
+function vacuum(what: Parameters<typeof vacuumSound>[2]) {
+  if (mix.effects) vacuumSound(ears ??= new AudioContext(), mix.effects / 100, what)
+}
+
 /** The Garden's swarm: a buzz that is louder and higher the nearer it is, 0 to 1. It has to be asked for in every picture, and dies away by itself when it is not. */
 let hive: { level: GainNode; wings: OscillatorNode[]; beat: OscillatorNode } | undefined
 function buzz(near: number, pitch: number) {
@@ -631,7 +636,10 @@ async function play(event: EventId, again = false, from?: Result['from']) {
         blip(300, 90, .4)
         // Whatever gets the car is felt.
         if (!calm) shake = Math.max(shake, 7)
+        if (game.rule?.swallow) vacuum('suck')
       }
+      // The Garage's vacuum has swallowed the car, and is rid of it again.
+      if (moment === 'gulp' || moment === 'spit') { vacuum(moment); if (!calm) shake = Math.max(shake, moment === 'gulp' ? 9 : 4) }
       if (moment === 'good') { blip(520, 1040, .16); blip(780, 1560, .22) }
       // The games on the television: the lights, and a row of dominoes that climbs as it goes.
       if (moment === 'shot') blip(1500, 700, .05, .3)

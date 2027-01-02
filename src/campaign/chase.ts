@@ -23,6 +23,8 @@ export const chaseTuning = {
   behind: 90, lately: 1.5, dusted: 1,
   /** What its speed is multiplied by for somebody who has lost three times running. */
   eased: .9,
+  /** s that it stands still at the most for a car that has been put down in front of it: see `stand`. */
+  stands: 4,
 }
 
 /** `quick` is what a quick driver averages here, in units/s. */
@@ -30,11 +32,21 @@ export function chaser(quick: number, { ease = false, tuning = {} as Partial<Cha
   const rules = { ...chaseTuning, ...tuning }, rate = quick * (ease ? rules.eased : 1)
   const chase = { front: -rules.headStart, speed: 0, gap: rules.headStart, time: 0, stopped: false }
   let since = rules.mercy, had = Infinity
+  /** It is standing: until the car is how many units ahead, how near to it it was put down, and for how many s it has stood. */
+  let standing: { lead: number; from: number; for: number } | undefined
   /** `at` is how far along the car is, and `helpless` whether it has crashed. Says when it has caught the car. */
   function step(at: number, helpless: boolean) {
     chase.time += fixedStep
     had += fixedStep
     since = helpless ? Math.min(0, since) : since + fixedStep
+    if (standing) {
+      chase.speed = 0
+      chase.gap = at - chase.front
+      if (!helpless) standing.for += fixedStep
+      if (chase.gap < standing.lead && standing.for < rules.stands) return !helpless && chase.gap <= rules.bite
+      standing = undefined
+      since = rules.mercy
+    }
     if (!chase.stopped && chase.time >= rules.wake) {
       const wanted = Math.max(rules.slowest * rate, Math.min(rules.fastest * rate, rules.cruise * rate + rules.pull * (at - chase.front - rules.keep)))
       chase.speed += Math.max(-rules.surge * fixedStep, Math.min(rules.surge * fixedStep, wanted - chase.speed))
@@ -58,5 +70,15 @@ export function chaser(quick: number, { ease = false, tuning = {} as Partial<Cha
     chase.front = Math.min(chase.front, at - rules.behind)
     if (had < rules.lately) since = -rules.dusted
   }
-  return { chase, step, fallBack, putBack }
+  /** The car has been put down at `at`, `clear` units or more in front of it. It stands where it is and gives the car `lead` units, or as many
+   *  s as it has patience for (`stands`), and only then comes after it again. */
+  function stand(at: number, clear: number, lead = rules.headStart) {
+    chase.front = Math.min(chase.front, at - clear)
+    chase.gap = at - chase.front
+    chase.speed = 0
+    standing = { lead, from: chase.gap, for: 0 }
+  }
+  /** How much is left of that, 1 to 0, or nothing when it is not standing. */
+  const waits = () => standing && Math.max(0, Math.min(1, 1 - standing.for / rules.stands, (standing.lead - chase.gap) / Math.max(1, standing.lead - standing.from)))
+  return { chase, step, fallBack, putBack, stand, waits, rules }
 }

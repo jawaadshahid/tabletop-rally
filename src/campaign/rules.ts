@@ -39,6 +39,8 @@ import { gymWorkout } from './workout.ts'
 import type { Weight } from './workout.ts'
 import type { ChaseTuning } from './chase.ts'
 import type { EventId } from './house.ts'
+import { noHands, swallow, swallowing } from './swallow.ts'
+import type { Swallow } from './swallow.ts'
 import { closeCall, justMissed, lastMoment, narrowEscapes } from './near-miss.ts'
 
 type Race = ReturnType<typeof trackRace>
@@ -107,6 +109,10 @@ export type Rule = {
   swarm?(): { gap: number; eating: boolean; carrying: boolean }
   /** The Garage's robot vacuum, off its round: after the car, or put away. */
   rogue?(): RogueRobot
+  /** What it is doing to the car that it has in its mouth (vacuum-view.ts). */
+  swallow?(): Swallow | undefined
+  /** How many of the car's recoveries were that, which the picture does not jump for. */
+  spat?(): number
   /** The Study's cat, when the rules move it. */
   cat?: CatNow
   /** What is after the car: the picture leans back towards it, so that it is seen coming. */
@@ -142,7 +148,9 @@ export type Table = {
   place(units: number): Spot & { heading: number }
   /** The player's lap, from 0. */
   lap(): number
-  moment(name: 'shot' | `chain${number}` | 'go' | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'take' | 'grab' | 'clunk' | 'good' | 'warn' | 'bang' | 'smash' | 'dud' | 'close' | 'slam' | Played): void
+  /** Puts the car down on the road this many units on from where it began, if it can stand there. Only the Garage's boss has it. */
+  putDown?(units: number): boolean
+  moment(name: 'gulp' | 'spit' | 'shot' | `chain${number}` | 'go' | 'puck' | 'puckHard' | 'puckRail' | 'goalOurs' | 'goalTheirs' | 'take' | 'grab' | 'clunk' | 'good' | 'warn' | 'bang' | 'smash' | 'dud' | 'close' | 'slam' | Played): void
   say(text: string, seconds?: number): void
   bathroom?: ReturnType<typeof bathroomHazards>
   /** The Games Room's air hockey puck and pool balls, once somebody is playing with them. */
@@ -555,41 +563,93 @@ function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number;
 
 // ---------------------------------------------------------------- the Garage's robot vacuum
 /** It follows the car round. Hit the washer's pedal with the vacuum close behind, and it drives into the jet. `laps` is how many times round
- *  there is to do it in, and need not be whole. `tuning` is how it chases (chase.ts). */
+ *  there is to do it in, and need not be whole. `tuning` is how it chases (chase.ts). A car that it catches goes in under it and comes out again
+ *  a little further on (swallow.ts), and then it stands there until the car has the start that it had to begin with. */
 function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { quick: number; soakings: number; laps: number; soaks: number; tuning: Partial<ChaseTuning> }): Rule {
-  const { race } = table, me = race.driver(0), hunt = chaser(quick, { ease: table.ease, tuning }), { chase } = hunt, life = lives(table.ease, soaks), { jet, trigger } = shed.washer!, escaped = narrowEscapes(tuning.bite ?? chaseTuning.bite), safe = puttingBack(table, hunt)
-  let wet = 0, last = -9, over = 0
+  const { race } = table, me = race.driver(0), { car } = me, hunt = chaser(quick, { ease: table.ease, tuning }), { chase, rules } = hunt, life = lives(table.ease, soaks), { jet, trigger } = shed.washer!, escaped = narrowEscapes(rules.bite)
+  /** units: how far in front of it a car is put down, how far behind its front the middle of it is, and about how much a car gains on it while
+   *  it gets up to speed. */
+  const clear = rules.bite + swallowing.ahead, middle = 60, going = 110
+  let wet = 0, last = -9, over = 0, putBack = me.recovery, had: number = rules.headStart, held: ReturnType<typeof swallow> | undefined, swallowed = false, still = 0, spat = 0
+  const pose = () => {
+    const nose = table.place(chase.front + 22), tail = table.place(chase.front - 142)
+    return { x: (nose.x + tail.x) / 2, y: (nose.y + tail.y) / 2, z: (nose.z + tail.z) / 2, heading: Math.atan2(nose.y - tail.y, nose.x - tail.x), pitch: Math.atan2(nose.z - tail.z, Math.hypot(nose.x - tail.x, nose.y - tail.y) || 1) }
+  }
+  function bite() {
+    const at = Math.max(table.along(), chase.front + rules.bite)
+    life.lost++
+    table.moment('grab')
+    held = swallow(car, pose(), life.over(), () => {
+      // In front of where it was caught, or as little further on as it can stand. Where that is nowhere, it is behind that, and the vacuum with it.
+      const spot = [...Array.from({ length: 16 }, (_, i) => i * 10), ...Array.from({ length: 30 }, (_, i) => -10 - i * 10)].map(more => at + swallowing.ahead + more).find(units => table.putDown!(units))
+      if (spot === undefined) me.recover()
+      hunt.stand(spot ?? table.along(), clear)
+    }, table.moment)
+  }
   return {
+    before: controls => held ? noHands : controls,
     step() {
       last += fixedStep
       if (wet >= soakings) { over += fixedStep; chase.stopped = true; return }
-      const helpless = safe()
-      const caught = hunt.step(table.along(), helpless)
-      if (caught) { life.lost++; sweep(table, 440); table.moment('grab') }
-      if (escaped(chase.gap, caught || helpless, fixedStep)) closeCall(me.car, table.moment)
+      if (held) {
+        chase.time += fixedStep
+        const through = held.step()
+        // The picture does not jump for its being put down, nor for on-boards.ts seeing to one that the vacuum has had from the floor under the boards.
+        spat += me.recovery - putBack
+        putBack = me.recovery
+        if (!through) return
+        swallowed = life.over()
+        if (swallowed) return
+        held = undefined
+        had = rules.headStart
+      }
+      const at = table.along(), crashed = car.phase === 'crashed'
+      // While a car that has come off the boards lies on the floor the vacuum comes on as ever, and can have it there. But one that is put back
+      // on the road, from there (on-boards.ts) or after a crash, is given the lead that it had when it came off, and the vacuum stands until
+      // it has it, as after a bite: up to `waits`, and less what the car gains while the vacuum gets going again, so that nobody shakes it off by
+      // going over the side.
+      if (putBack !== me.recovery) { putBack = me.recovery; hunt.stand(at, clear, clamp(had - going, rules.waits - going, rules.waits)) }
+      else if (!crashed && hunt.waits() === undefined && Math.abs(car.z - table.place(at).z) < 12) had = chase.gap
+      const caught = hunt.step(at, crashed), waiting = hunt.waits() !== undefined
+      if (caught) return bite()
+      still += ((waiting ? 1 : 0) - still) * fixedStep * 9
+      if (escaped(chase.gap, crashed || waiting, fixedStep)) closeCall(car, table.moment)
       // The treadmill holds a car back, and would make a present of it.
-      if (me.surface === 'treadmill') chase.front -= 170 * fixedStep
-      const at = table.place(chase.front - 80)
+      if (!waiting && me.surface === 'treadmill') chase.front -= 170 * fixedStep
+      const body = table.place(chase.front - 80)
       // Soaked: seen and heard, not said. It spins on the spot and its light stutters (`rogue`).
-      if (last > 3 && jetOn(table.water()) && Math.abs(at.x - jet.x) < jet.halfX + 90 && Math.abs(at.y - jet.y) < jet.halfY + 120 && at.z < 60) {
+      if (last > 3 && jetOn(table.water()) && Math.abs(body.x - jet.x) < jet.halfX + 90 && Math.abs(body.y - jet.y) < jet.halfY + 120 && body.z < 60) {
         wet++
         last = 0
         hunt.fallBack(900)
         table.moment('good')
       }
     },
-    outcome: () => life.over() ? { stars: 0, line: 'You’re in the dust bag.' } : over > 1.2 ? { stars: life.stars(), line: life.lost ? `Fizz, pop, gone. ${count(life.lost, 'close shave')}.` : 'Fizz, pop, gone. It never touched you!' } : table.along() >= laps * race.course.length ? { stars: 0, line: 'It’s still running. Lure it into the water.' } : undefined,
+    outcome: () => swallowed ? { stars: 0, line: 'You’re in the dust bag.' } : over > 1.2 ? { stars: life.stars(), line: life.lost ? `Fizz, pop, gone. ${count(life.lost, 'close shave')}.` : 'Fizz, pop, gone. It never touched you!' } : !held && table.along() >= laps * race.course.length ? { stars: 0, line: 'It’s still running. Lure it into the water.' } : undefined,
     done: () => clamp(wet / soakings, 0, 1),
     hud: () => `Soaked ${wet} of ${soakings} · ${count(life.left(), 'life').replace('lifes', 'lives')} left`,
     // It is the one that goes round the gym floor the rest of the time. Its light stutters: something in there has come loose.
     rogue() {
-      const nose = table.place(chase.front + 22), tail = table.place(chase.front - 142), { time } = chase, reach = Math.hypot(nose.x - tail.x, nose.y - tail.y) || 1
-      const wobble = chase.stopped ? 0 : .10 * Math.sin(time * 11) + .06 * Math.sin(time * 17.3), flash = Math.sin(time * 13) > -.25
-      return { x: (nose.x + tail.x) / 2, y: (nose.y + tail.y) / 2, z: (nose.z + tail.z) / 2, heading: Math.atan2(nose.y - tail.y, nose.x - tail.x) + wobble + (wet && last < 1.6 ? last * 9 : 0), pitch: Math.atan2(nose.z - tail.z, reach),
-        lit: chase.stopped ? 0 : last < 1.6 && wet ? Number(Math.sin(time * 17) > .5) * .6 : flash ? 1 : 0 }
+      const at = pose(), { time } = chase, left = hunt.waits()
+      if (held) {
+        const { ahead, up, turn, tip } = held.judder(), choking = held.look().car < .5
+        return { x: at.x + Math.cos(at.heading) * ahead, y: at.y + Math.sin(at.heading) * ahead, z: at.z + up, heading: at.heading + turn, pitch: at.pitch + tip, lit: choking ? Number(Math.sin(time * 43) > .2) * .8 : 1 }
+      }
+      const wobble = chase.stopped ? 0 : (.10 * Math.sin(time * 11) + .06 * Math.sin(time * 17.3)) * (1 - .88 * still), flash = Math.sin(time * 13) > -.25
+      return { ...at, heading: at.heading + wobble + (wet && last < 1.6 ? last * 9 : 0),
+        // Standing, it blinks dimly, and is wide awake again when it goes.
+        lit: chase.stopped ? 0 : last < 1.6 && wet ? Number(Math.sin(time * 17) > .5) * .6 : left !== undefined ? Number(Math.sin(time * 9) > 0) * .45 : flash ? 1 : 0 }
     },
+    swallow: () => held?.look(),
+    spat: () => spat,
     threat: () => table.place(chase.front),
-    marks: () => [{ x: trigger.x, y: trigger.y, z: 4, radius: 62, tone: 'blue' }],
+    marks() {
+      const left = hunt.waits(), pedal: Mark = { x: trigger.x, y: trigger.y, z: 4, radius: 62, tone: 'blue' }
+      if (left === undefined || held || wet >= soakings) return [pedal]
+      // A ring that closes on the vacuum: it goes when the ring has shut.
+      const at = table.place(chase.front - middle)
+      return [pedal, { ...at, z: at.z + 2, radius: 84 + 50 * left, tone: 'reach' }]
+    },
     goal: () => ({ x: trigger.x, y: trigger.y, z: 0 }),
     advice: { off: sample => { const { x, y, heading } = race.course.pose(sample), away = (trigger.x - x) * Math.cos(heading) + (trigger.y - y) * Math.sin(heading); return Math.abs(away) < 260 && Math.hypot(trigger.x - x, trigger.y - y) < 360 ? (trigger.y - y) * Math.cos(heading) - (trigger.x - x) * Math.sin(heading) : 0 } },
   }
@@ -757,7 +817,7 @@ export const roomRules: Partial<Record<`${CourseId}/${EventId}`, (table: Table) 
   'kitchen/task': eggDelivery,
   'kitchen/boss': dinnerRush,
   'garage/task': table => gymWorkout(table),
-  'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 2.4, soaks: 3, tuning: { cruise: .9, slowest: .78, fastest: 1.4, keep: 230, pull: .8, falls: 1000 } }),
+  'garage/boss': table => vacuumHunt(table, { quick: quick.garage, soakings: 2, laps: 2.4, soaks: 3, tuning: { cruise: .9, slowest: .78, fastest: 1.4, keep: 230, pull: .8, falls: 0 } }),
   'garden/task': table => beeLine(table),
   'garden/boss': table => finale(table, { quick: quick.garden, tow: 7750, ace: 7600, exit: 12100, soaks: 2 }),
   // The length of its road is the chase (layouts/supermarket.ts). A trolley cannot take a bend: where the road turns under it, it loses up to `skids` of its speed, and so

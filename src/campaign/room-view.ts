@@ -6,6 +6,7 @@ import type { GarageCarModel } from '../garage/cars.ts'
 import { garageCars } from '../garage/cars.ts'
 import type { GarageCar } from '../garage/garage-physics.ts'
 import type { BuiltRoom, CampaignEvent, DirectRoom } from './events.ts'
+import { vacuumView } from './vacuum-view.ts'
 
 type RoomDraw = ReturnType<typeof roomModels>
 type Frame = Parameters<RoomDraw>[0]
@@ -181,7 +182,7 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
   const create = await renderers[room]()
   canvas.id ||= 'campaign-room'
   const draw = await create(canvas, colours), app = Application.getApplication(canvas.id)!
-  const lean = leaning(), turn = room === 'living' ? turning(app) : undefined
+  const lean = leaning(), turn = room === 'living' ? turning(app) : undefined, swallows = room === 'garage' ? vacuumView(app) : undefined
   // The Kitchen's race has a shortcut, which its other two events are shown without.
   let shortcut: ((shown: boolean) => void) | undefined
   let round = 0, state: CampaignEvent['run']['state'], props: Frame['desk'] extends infer D ? D extends { props: infer P } ? P : never : never
@@ -215,12 +216,13 @@ export async function roomView(canvas: HTMLCanvasElement, room: HostedRoom, firs
      *  instant, in units, when something has hit the car. */
     draw(game: CampaignEvent, poses: Pose[], part: number, delta: number, recovery: number, threat?: { x: number; y: number }, still?: { x: number; y: number; z: number; boundary?: { width: number; angle?: number } }, jolt = 0) {
       turn?.(still?.boundary?.angle)
+      swallows?.(game.rule?.swallow?.())
       const me = poses[0]!, [x, y] = lean(me, threat, delta)
       // The picture follows this instead of the car itself.
       poses = [...poses, { ...me, x: me.x + x + jolt, y: me.y + y + jolt }]
       const cars = poses.map(car => car && { ...car })
       const desk = { models: models.map((index, slot) => [slot, index]), garage: state, nextGarage: game.run.state, props, nextProps: game.race.propChanges(), progress: part, round,
-        cars: poses.map((car, i) => car && { ...car, recovery: i && i < 4 ? 0 : recovery }) }
+        cars: poses.map((car, i) => car && { ...car, recovery: i && i < 4 ? 0 : recovery - (game.rule?.spat?.() ?? 0) }) }
       draw({ cars, desk, camera: still } as unknown as Frame, 4, delta)
     },
   }
