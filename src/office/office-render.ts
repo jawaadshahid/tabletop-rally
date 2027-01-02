@@ -14,6 +14,9 @@ import catUrl from '../assets/office/office-cat.glb?url'
 import envUrl from '../assets/office/office-env.webp?url&no-inline'
 import lightUrl from '../assets/office/office-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/office/office-shade.webp?url&no-inline'
+import phoneShadeUrl from '../assets/office/office-shade-phone.webp?url&no-inline'
+import picturesUrl from '../assets/office/office-pictures.glb?url&no-inline'
+import phonePicturesUrl from '../assets/office/office-pictures-phone.glb?url&no-inline'
 import roomUrl from '../assets/office/office-room.glb?url'
 import '../model-decoder.ts'
 import roadLight from '../assets/office/office-light.json' with { type: 'json' }
@@ -29,6 +32,7 @@ import { growFur } from './cat-fur.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
 import { garageCourse } from '../garage/garage-physics.ts'
 import { paintTracks } from '../garage/paint-tracks.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { changeShader, lightLevels, lightTop } from '../garage/room-light.ts'
 import { beatAt, chairAt, chargeSeconds, cradleAt, fanAt, officeCycle, pageAt, pagesInCycle, rulerAt, shredderAt, tapeAt } from './hazards.ts'
 import { catSeenFrom, catSpots } from './cat.ts'
@@ -225,7 +229,9 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   watchRenderer(app)
   app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
 
-  const [room, catKit, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Home office', roomUrl), loadModel(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  // Phones have smaller pictures (On a phone, in art/office/README.md).
+  const onPhone = smallPictures(garageQuality()), pictureFile = loadModel(app, 'Home office pictures', onPhone ? phonePicturesUrl : picturesUrl)
+  const [room, catKit, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Home office', roomUrl, pictureFile), loadModel(app, 'Cat', catUrl), plainPicture(lightUrl), plainPicture(onPhone ? phoneShadeUrl : shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -239,7 +245,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
   const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
     const node = new Entity(name, app)
     node.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
-      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
+      shadowResolution: onPhone ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
     node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(node)
     return node.light!
@@ -355,7 +361,7 @@ export async function officeRenderer(canvas: HTMLCanvasElement, chosen: GarageCa
         material.lightMap = lightmap
         material.lightMapUv = 1
         material.vertexColorGamma = true
-        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = onPhone ? 4 : 8
         changeShader(device, material, roomLines)
         material.setParameter('officeShade', shadows)
         material.update()

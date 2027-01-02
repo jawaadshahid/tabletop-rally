@@ -19,7 +19,7 @@ import { bathroomWidths, closeWidths, gardenWidths, livingWidths, markOf, ordere
 const rooms = ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants', 'garden/garden-things',
   'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room', 'living/living-things', 'supermarket/supermarket-room', 'supermarket/supermarket-things', 'beach/beach-room', 'beach/beach-plants', 'beach/beach-things', 'kitchen/kitchen-things', 'bathroom/bathroom-things', 'games/games-things'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
 /** Rooms whose models are also put in the order that packs best. */
-const lighter = new Set(['garden', 'beach', 'bedroom', 'kitchen', 'bathroom', 'games'])
+const lighter = new Set(['garden', 'beach', 'bedroom', 'kitchen', 'bathroom', 'games', 'office'])
 const widthsOf = { living: livingWidths, garden: gardenWidths, bathroom: bathroomWidths }
 const extension = 'EXT_meshopt_compression'
 const megabytes = bytes => (bytes / 1e6).toFixed(1) + ' MB'

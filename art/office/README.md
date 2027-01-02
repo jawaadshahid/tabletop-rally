@@ -31,6 +31,7 @@ only for work on the track (`?at=0.2` starts part of the way round) and is not b
 - `make_textures.py` paints the walnut, oak, plywood, painted wood, rug, paving, wall, card and paper into `textures/`; the other surfaces
   are the Garage Shed's. Oak and walnut are sheets of eight separate boards, and the models are laid board by board from
   them, so grain never repeats across a join. Run it after changing one: `make_textures.py -- planks` paints just that one.
+- After the art script, run the two scripts under [On a phone](#on-a-phone).
 - `making.py` is what every model is made with: the finishes, the `Maker` (`m.box`, `m.turned`, `m.hose`, `m.printed` and so
   on) and shapes that several things share.
 - `desk_things.py` holds the small things that line the road, more than a hundred kinds of them. `PLACES` at its end says what stands in
@@ -75,3 +76,9 @@ only for work on the track (`?at=0.2` starts part of the way round) and is not b
 
 To see it, run `npm run dev` and open `/home-office.html`. `?at=0.5` starts half way round the lap. The page is not part of
 the production build.
+
+## On a phone
+
+After an art script, run `node scripts/compress-models.mjs` and `python3 art/phone_pictures.py office`. The second makes the smaller pictures and shadows
+that phones get, as in the [Garden](../garden/README.md#on-a-phone); `npm test` says if either was missed. The printed sheets, `covers` (the books) and `print`
+(posters, papers and labels), are the same on a phone as anywhere. The cat is as it was, on every screen: `office-cat.glb` is left out of this.
