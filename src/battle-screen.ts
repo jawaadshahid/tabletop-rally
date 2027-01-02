@@ -17,6 +17,19 @@ export function battleScreen(
     'position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(145px,env(safe-area-inset-bottom));z-index:6;padding:14px;border-radius:24px;background:#ffca66;color:#142239;touch-action:none'
   const layer = document.createElement('div')
   layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:5'
+  // A second finger does not generate a click while the stick owns the primary touch.
+  // Handle each press once and retain keyboard / assistive activation.
+  function bindUse(button: HTMLButtonElement, target?: number) {
+    button.onpointerdown = (event) => {
+      if (event.button !== 0 || button.disabled) return
+      event.preventDefault()
+      button.setPointerCapture(event.pointerId)
+      use(target)
+    }
+    button.onclick = (event) => {
+      if (event.detail === 0) use(target)
+    }
+  }
   const targets = colours.map((colour, i) => {
     const b = document.createElement('button')
     b.style.cssText =
@@ -24,7 +37,7 @@ export function battleScreen(
       colour +
       ';border-radius:50%;width:52px;height:52px;background:#1c294877;pointer-events:auto;touch-action:none'
     b.textContent = 'P' + (i + 1)
-    b.onclick = () => use(i)
+    bindUse(b, i)
     layer.append(b)
     return b
   })
@@ -49,7 +62,7 @@ export function battleScreen(
     send(round, seq + 1, target)
     waiting = performance.now() + 450
   }
-  fire.onclick = () => use()
+  bindUse(fire)
   addEventListener('keydown', (e) => {
     if (!e.repeat && (e.code === 'KeyF' || e.code === 'Space') && !document.querySelector('dialog[open]')) use()
   })
@@ -245,16 +258,25 @@ export function battleScreen(
       }
       g.restore()
       const placed: Point[] = []
+      const cancelBox = select ? fire.getBoundingClientRect() : undefined
       targets.forEach((b, i) => {
         const p = alive.find((a) => a.slot === i)
         b.hidden = !select || !p || i === slot
         if (!b.hidden && p) {
           const { x, y } = point(p.car)
+          // Keep edge targets clear of the HUD, Cancel and one another, including in a three-way chase.
+          const minTop = h < 450 ? 62 : 135
+          const maxTop = Math.max(minTop, Math.min(h - 62, pedalTop ? pedalTop - 62 : h - 100))
           let left = Math.min(w - 60, Math.max(8, x - 26))
-          const maxTop = Math.min(h - 62, pedalTop ? pedalTop - 62 : h - 100)
-          let top = Math.min(maxTop, Math.max(62, y - 26))
-          for (let j = 0; j < 4 && placed.some((p) => Math.abs(p.x - left) < 52 && Math.abs(p.y - top) < 52); j++)
-            left += left < w / 2 ? 54 : -54
+          let top = Math.min(maxTop, Math.max(minTop, y - 26))
+          if (cancelBox && top + 54 > cancelBox.top && left + 54 > cancelBox.left)
+            left = Math.max(8, cancelBox.left - 56)
+          if (top < 135 && Math.abs(left + 26 - w / 2) < 100)
+            top = Math.min(maxTop, 135)
+          const candidates = [0, 56, -56, 112, -112, 168, -168].map(offset => left + offset)
+          left = candidates.find(l => l >= 8 && l <= w - 60 &&
+            (!cancelBox || top + 54 <= cancelBox.top || l + 54 <= cancelBox.left) &&
+            !placed.some(p => Math.abs(p.x - l) < 52 && Math.abs(p.y - top) < 52)) ?? left
           placed.push({ x: left, y: top })
           b.style.left = left + 'px'
           b.style.top = top + 'px'
