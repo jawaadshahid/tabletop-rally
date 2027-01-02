@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { roomWeight } from './room-weight.mjs'
 import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { games, gamesSession } from '../src/games/games-course.ts'
@@ -224,9 +225,8 @@ test('there is a model for everything that moves, and the files stay within the 
     'pawn.pale', 'pawn.dark', 'small_domino.pale', 'small_domino.dark', 'checker.red', 'checker.black', 'die.red', 'die.pale', 'house', 'hotel', 'chalk']
   assert.deepEqual(wanted.filter(name => !names.has(name)), [], 'run art/games/build_games_things.py')
   assert.deepEqual([...new Set(track.loose.map(item => item.name.split('.')[0]))].sort(), ['Book', 'Chalk', 'Checker', 'Die', 'Domino', 'Hotel', 'House', 'Pawn'])
-  const weigh = url => readdirSync(url).reduce((sum, name) => sum + statSync(new URL(name, url)).size, 0)
   // What Home Office weighed when this was set. A fixed figure, so that slimming another map does not fail this one.
-  assert.ok(weigh(folder) <= 9.1e6, `${(weigh(folder) / 1e6).toFixed(2)} MB is over the Games Room's 9.1 MB`)
+  for (const [who, weight] of Object.entries(roomWeight('games'))) assert.ok(weight <= 9.1, `${weight.toFixed(2)} MB on ${who} is over the Games Room's 9.1 MB`)
 })
 
 test('the balls stand in formation where cars come in, beside the road, and are broken from the far end', () => {

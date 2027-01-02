@@ -17,9 +17,9 @@ import { assert, bytesIn, pad, parts, read, write } from './glb.mjs'
 import { bathroomWidths, closeWidths, gardenWidths, livingWidths, markOf, ordered, phonePlants, sections, sharePictures, takePictures } from './garage-models.mjs'
 
 const rooms = ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants', 'garden/garden-things',
-  'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room', 'living/living-things', 'supermarket/supermarket-room', 'supermarket/supermarket-things', 'beach/beach-room', 'beach/beach-plants', 'beach/beach-things', 'kitchen/kitchen-things', 'bathroom/bathroom-things'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
+  'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room', 'living/living-things', 'supermarket/supermarket-room', 'supermarket/supermarket-things', 'beach/beach-room', 'beach/beach-plants', 'beach/beach-things', 'kitchen/kitchen-things', 'bathroom/bathroom-things', 'games/games-things'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
 /** Rooms whose models are also put in the order that packs best. */
-const lighter = new Set(['garden', 'beach', 'bedroom', 'kitchen', 'bathroom'])
+const lighter = new Set(['garden', 'beach', 'bedroom', 'kitchen', 'bathroom', 'games'])
 const widthsOf = { living: livingWidths, garden: gardenWidths, bathroom: bathroomWidths }
 const extension = 'EXT_meshopt_compression'
 const megabytes = bytes => (bytes / 1e6).toFixed(1) + ' MB'

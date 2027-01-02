@@ -29,6 +29,7 @@ the lap, and is not part of the production build. Start `npm run dev` again afte
 - `build_games_things.py` makes what moves, apart from the balls and the cue, into `games-things.glb`. Run it after changing a hazard's size.
 - `make_textures.py` paints the baize, mahogany and parquet, `make_print.py` prints the cards, banknotes and wall pictures, `make_boards.py`
   the boards cars drive on. All games, places and names on them are made up; keep it so.
+- After any of these, run the two scripts under [On a phone](#on-a-phone).
 - What lines the road (`LONG` and `SHORT` in `room_models.py`) differs by corner of the room. No dominoes near the giant ones that fall.
 - The pool table's cushions and corners must stay where the layout has them solid: the wood and the cloth are half each of a cushion.
 - `src/games/pool-things.ts` paints the sixteen balls and turns them as they roll, and makes the cue. `television.ts` draws the race on the screen. `room-look.ts` is how the room takes its light.
@@ -41,6 +42,12 @@ the lap, and is not part of the production build. Start `npm run dev` again afte
 and which bridge blocks are loose (`games-motion.ts`), so all drivers see the same. A new round of Elimination starts out of every hazard's reach
 (`hazardFree`) and well short of the bridge, with the bridge whole again. `test/games-race.test.mjs` plays whole races through the game's
 own room code.
+
+## On a phone
+
+After an art script, run `node scripts/compress-models.mjs` and `python3 art/phone_pictures.py games`. The second makes the smaller pictures and shadows
+that phones get, as in the [Garden](../garden/README.md#on-a-phone); `npm test` says if either was missed. The printed sheets, `games-print` (cards, banknotes,
+box lids and wall pictures) and `games-boards`, are the same on a phone as anywhere. The televisions' pictures are painted as the game runs (`television.ts`), and are in none of these files.
 
 ## Hazards
 

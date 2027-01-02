@@ -15,6 +15,9 @@ import type { RenderComponent } from 'playcanvas'
 import envUrl from '../assets/games/games-env.webp?url&no-inline'
 import lightUrl from '../assets/games/games-lightmap.webp?url&no-inline'
 import shadeUrl from '../assets/games/games-shade.webp?url&no-inline'
+import phoneShadeUrl from '../assets/games/games-shade-phone.webp?url&no-inline'
+import picturesUrl from '../assets/games/games-pictures.glb?url&no-inline'
+import phonePicturesUrl from '../assets/games/games-pictures-phone.glb?url&no-inline'
 import roomUrl from '../assets/games/games-room.glb?url'
 import '../model-decoder.ts'
 import thingsUrl from '../assets/games/games-things.glb?url'
@@ -28,6 +31,7 @@ import type { GarageCarModel } from '../garage/cars.ts'
 import { contactShadow } from '../garage/contact-shadow.ts'
 import type { GarageCar, LooseProp } from '../garage/garage-physics.ts'
 import { garageCourse } from '../garage/garage-physics.ts'
+import { garageQuality, smallPictures } from '../garage/quality.ts'
 import { changeShader } from '../garage/room-light.ts'
 import { cameraPitch } from '../isometric.ts'
 import { games } from './games-course.ts'
@@ -55,7 +59,9 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   watchRenderer(app)
   app.scene.clusteredLightingEnabled = false      // for many small lights. Its code would make every shader half as big again, and slower to build
   const { support } = session.world
-  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Games room', roomUrl), loadModel(app, 'Games things', thingsUrl), plainPicture(lightUrl), plainPicture(shadeUrl), plainPicture(envUrl)])
+  // Phones have smaller pictures (On a phone, in art/games/README.md).
+  const onPhone = smallPictures(garageQuality()), pictureFile = loadModel(app, 'Games room pictures', onPhone ? phonePicturesUrl : picturesUrl)
+  const [room, things, lightPicture, shadePicture, envPicture] = await Promise.all([loadModel(app, 'Games room', roomUrl, pictureFile), loadModel(app, 'Games things', thingsUrl), plainPicture(lightUrl), plainPicture(onPhone ? phoneShadeUrl : shadeUrl), plainPicture(envUrl)])
 
   // The room all round lights what moves, and everything reflects it.
   const panorama = new Texture(device, { width: envPicture.width, height: envPicture.height, format: PIXELFORMAT_RGBA8, type: TEXTURETYPE_RGBM, projection: TEXTUREPROJECTION_EQUIRECT, mipmaps: false })
@@ -69,7 +75,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
   const sunshine = (name: string, mask: number, shadowBias: number, normalOffsetBias: number) => {
     const node = new Entity(name, app)
     node.addComponent('light', { type: 'directional', color: new Color(1, .968, .92), intensity: 1.75, mask, castShadows: true, shadowType: SHADOW_PCF3_32F,
-      shadowResolution: 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
+      shadowResolution: onPhone ? 1024 : 2048, shadowDistance: deskCameraDistance * metres * 1.7, shadowBias, normalOffsetBias })
     node.setRotation(new Quat().setFromDirections(Vec3.UP, new Vec3(...track.toSun).normalize()))
     app.root.addChild(node)
     return node.light!
@@ -142,7 +148,7 @@ export async function gamesRenderer(canvas: HTMLCanvasElement, chosen: GarageCar
         material.lightMap = lightmap
         material.lightMapUv = 1
         material.vertexColorGamma = true
-        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = 8
+        for (const map of [material.diffuseMap, material.normalMap, material.metalnessMap]) if (map) map.anisotropy = onPhone ? 4 : 8
         changeShader(device, material, roomLines)
         material.setParameter('gamesShade', shadows)
         material.update()
