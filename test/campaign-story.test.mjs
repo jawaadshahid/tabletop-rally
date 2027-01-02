@@ -4,11 +4,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { after, again, before, bothEndings, onTheWay, theEnd } from '../src/campaign/beats.ts'
-import { captions } from '../src/campaign/captions.ts'
+import { afterScene, captions } from '../src/campaign/captions.ts'
 import { campaignEvent, collecting } from '../src/campaign/events.ts'
 import { doorNeeds, eventIds, eventNeeds, eventOpen, helpAfter, mergeProgress, nothingYet, openRooms, readProgress, record, rooms, tripOpen, trips } from '../src/campaign/house.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
-import { toldAs } from '../src/campaign/strips.ts'
+import { strip, toldAs } from '../src/campaign/strips.ts'
 
 const page = readFileSync(new URL('../src/campaign/campaign-page.ts', import.meta.url), 'utf8')
 const ids = progress => openRooms(progress).map(({ id }) => id)
@@ -160,11 +160,23 @@ test('the story keeps to one clock and one cast', () => {
   // Every room's rival is named before their race, and Pip, who is in all of them, before the first.
   for (const { id, rival } of [...rooms, ...trips]) assert.match(told(id + '/open'), new RegExp(rival), id)
   assert.match(told('bedroom/open'), /Pip/)
-  // Who it was that Nine saved is not said before the Games Room has shown it.
-  for (const { id } of rooms.slice(0, 5)) for (const part of ['open', 'race', 'task', 'boss', 'end'].slice(0, id === 'games' ? 4 : 5)) assert.doesNotMatch(told(`${id}/${part}`), /was you|saving you/)
-  assert.match(told('games/end'), /It was you/)
   const hud = ['baby-boss.ts', 'campaign-page.ts', 'captions.ts'].map(file => readFileSync(new URL('../src/campaign/' + file, import.meta.url), 'utf8')).join('')
   assert.doesNotMatch(hud, /pacifier/i)
+})
+
+test('you know from the start that Nine came back for you; what Ace did is kept for the Games Room’s television', () => {
+  const told = id => captions[id].join(' '), everything = [...Object.values(captions), ...Object.values(afterScene)].flat().join(' ')
+  assert.match(told('prologue'), /you were there/)
+  assert.match(told('opening'), /Nine came back for you.*nobody believes the littlest car/)
+  // No caption has the player not know it, or wonder who it was.
+  assert.doesNotMatch(everything, /But who\b|ever remembered|engine cut out|It was you\b|somebody clear|pushing something|save somebody/)
+  // Socks is the first who saw it too, and the photo has it, all but the corner that has Ace on it.
+  assert.match(told('bathroom/task'), /You’re right.*Nine was pushing you/)
+  assert.match(told('desk/task'), /Nine pushing you clear.*another car/)
+  // Before the television shows it nothing says that it was Ace, in the words or in what the pictures are said to show.
+  const early = ['prologue', 'opening', ...rooms.slice(0, 5).flatMap(({ id }) => ['open', 'race', 'task', 'boss', 'end'].map(part => id + '/' + part))].filter(id => id !== 'games/end')
+  for (const id of early) assert.doesNotMatch([told(id), ...strip(id, '#ffffff').map(({ alt }) => alt)].join(' '), /(drove|drives|driving) (straight )?past|saw you both|slow down/, id)
+  for (const words of [captions['games/end'], afterScene.games]) assert.match(words.join(' '), /Ace.*saw you both.*slow down.*everybody in the room has seen it.*Domino, and comes too/)
 })
 
 test('every task gets easier after three losses in a row, can be won then, and gives two stars at most', () => {

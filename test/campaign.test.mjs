@@ -60,33 +60,32 @@ test('the opening is a race until the mower comes, for every kind of driver', ()
   }
 })
 
-test('Ace is behind Nine all the way down the last straight, however Nine is driven, until Nine has stopped for the small car: then he goes by, and on over the line', () => {
+test('Ace is behind Nine all the way down the last straight, however Nine is driven, and from the mirror to the white he is never level with Nine nor past', () => {
   const flat = { left: false, right: false, gas: true, brake: false }, weaves = (every, hard) => k => ({ ...flat, steering: hard * Math.sign(Math.sin(k / every)) })
   const styles = { 'flat out': () => flat, 'on the boost': () => ({ ...flat, boost: true }), parked: () => ({ ...idle, brake: true }), 'not touching anything': () => idle, 'into the grass': () => ({ ...flat, steering: 1 }), 'into the other side': () => ({ ...flat, steering: -1 }), weaving: weaves(40, .6), 'weaving slowly': weaves(160, .3), 'stop and go': k => k % 240 < 120 ? flat : { ...idle, brake: true } }
   // And at random, over several seeds.
   for (let seed = 1; seed <= 12; seed++) { let value = seed * 7919, now = flat; styles['seed ' + seed] = k => { if (k % 30 === 0) { value = value * 16807 % 2147483647; now = { left: false, right: false, gas: value % 5 > 0, brake: value % 7 === 0, boost: value % 3 === 0, steering: value % 200 / 100 - 1 } } return now } }
   for (const [name, style] of Object.entries(styles)) for (const rate of [60, 24]) {
     const tale = lastStraight(), { run, car } = tale, moments = []
-    let seconds = 0, closest = Infinity, passed, last = { ...run.ace }
+    let seconds = 0, closest = Infinity, last = { ...run.ace }
     for (let k = 0; seconds < 60 && run.phase !== 'done'; seconds += 1 / rate, k++) {
       tale.step(1 / rate, style(Math.floor(seconds * 120)))
       moments.push(...run.moments.splice(0))
       const { ace, mower, s } = run, nine = tale.now() ?? car, ahead = ace.x - nine.x
       if (run.phase === 'driving') { closest = Math.min(closest, car.x - mower); assert.ok(Math.abs(car.y) < straight.half) }
       if (run.phase === 'done') break
-      if (run.phase !== 'scene' || s < acts.turns + .2) assert.ok(ahead < -60, `${name}: Ace is ${ahead.toFixed(0)} ahead at ${s.toFixed(1)} s of the ${run.phase}`)
-      if (ahead > 0) { passed ??= s; assert.ok(Math.abs(Math.atan2(Math.sin(nine.heading), Math.cos(nine.heading))) > 1, name + ': Nine has turned by then') }
+      // Right through the last scene as well: that he drove past is for the Games Room's television to show.
+      assert.ok(ahead < -60, `${name}: Ace is ${ahead.toFixed(0)} ahead at ${s.toFixed(1)} s of the ${run.phase}`)
       // Nor do any of the three go through each other, and nobody jumps.
       assert.ok(Math.abs(ahead) > 52 || Math.abs(ace.y - nine.y) > 34, `${name}: ${ahead.toFixed(0)}, ${(ace.y - nine.y).toFixed(0)}`)
-      assert.ok(ace.x > mower + 20 && Math.abs(ace.y) < straight.half - 16, name)
+      assert.ok((run.phase === 'scene' || ace.x > mower + 20) && Math.abs(ace.y) < straight.half - 16, name)
       assert.ok(Math.hypot(ace.x - last.x, ace.y - last.y) < 900 / rate + 4, `${name}: ${Math.hypot(ace.x - last.x, ace.y - last.y).toFixed(0)} in one picture`)
       assert.ok(mower < straight.little.x - 60, name + ': it has not reached the small car')
       last = { ...ace }
     }
     assert.deepEqual([run.phase, moments], ['done', ['turns']], name)
     assert.ok(closest >= straight.spares - 1 && seconds < 40, `${name}: ${closest.toFixed(0)} units, ${seconds.toFixed(0)} s`)
-    assert.ok(passed > acts.turns + .4 && passed < acts.white, name + ' ' + passed)
-    assert.ok(run.ace.x > straight.finish, name + ': he has the line')
+    assert.ok(run.ace.x < straight.little.x - 200, name + ': he never got as far as the small car')
     assert.ok(tale.now().x < straight.stops && tale.now().x > straight.little.x + 60, name + ': and Nine is on the way back')
   }
   // It comes into the scene from wherever they were, without a jump.
@@ -94,13 +93,16 @@ test('Ace is behind Nine all the way down the last straight, however Nine is dri
   assert.deepEqual([nine.x, nine.y, nine.heading, ace.x, ace.y, mower], [3005, -60, .2, 2880, 44, 2700])
 })
 
-test('the last scene is a short one, with the line, the mirror and the turn in that order, and does not say who is in the small car', () => {
+test('the last scene is a short one, with the line, the mirror and the turn in that order, and Ace is nowhere in it', () => {
   assert.ok(acts.line < acts.mirror && acts.mirror < acts.turns && acts.turns < acts.white && acts.white < acts.over && acts.over < 8)
   const page = read('../src/campaign/opening-page.ts')
-  assert.match(page, /\[\.1, acts\.mirror, 'There’s the line\. I’ve won!'\], \[acts\.mirror \+ \.1, acts\.turns, 'Wait\. In the mirror…'\]/)
+  assert.match(page, /\[\.1, acts\.mirror, 'There’s the line\. I’ve won!'\], \[acts\.mirror \+ \.1, acts\.turns, 'Wait\. In the mirror…'\], \[acts\.turns \+ \.15, acts\.white, 'Hold on, little one!'\]/)
   // All of it is drawn once behind the loading screen, the small car, the mirror's view and the turn with it.
   assert.match(page.split('ready()\n')[0], /\[straight\.scene, \.5\], \[straight\.scene, 2\.4\], \[straight\.scene, 4\.2\]/)
-  assert.doesNotMatch(page + captions.opening.join(' '), /It was you|Nine was saving/)
+  // It is the player's own car, in its own paint, and Ace is not drawn from when the last scene begins.
+  assert.match(page, /\[\.\.\.cars, savedCar\(\)\]/)
+  assert.match(page, /const ace = told \? undefined : tale\.ace/)
+  assert.match(page, /draw\(inField\(\{ \.\.\.at, x: at\.x \+ 100 \}\), \[told && s < acts\.turns \? undefined : inField\(at\), ace && inField\(ace\), undefined/)
 })
 
 test('the house starts in the Bedroom, and each door opens on the boss of the room before it, beaten', () => {
@@ -1120,7 +1122,7 @@ test('every strip has a few panels that say what they show, and the drawings are
   assert.deepEqual(Object.keys(captions).sort(), all.sort())
   for (const id of all) {
     const panels = strip(id, '#ffffff')
-    assert.ok(panels.length >= 1 && panels.length <= 4, id)
+    assert.ok(panels.length >= 1 && panels.length <= 5, id)
     assert.equal(captions[id].length, panels.length, id + ' has words for every panel')
     for (const words of captions[id]) assert.ok(words.length > 5 && words.length < 125, id + ': ' + words)
     for (const { alt, art } of panels) {
@@ -1136,7 +1138,10 @@ test('Ace is frightened, not wicked: he cracks a little in each room, and has th
   // The fan blows it out into the garden, he is the first to get to it there, and it is he who gives it back.
   assert.match(told('desk/task'), /corner has blown out into the garden/)
   assert.match(told('desk/end'), /Ace gets to it first/)
-  assert.match(told('garden/end'), /gives back the corner/)
+  assert.match(told('garden/end'), /“I drove past you both,”.*gives back the corner.*him, driving past/)
+  assert.match(told('ending/left'), /corner.*himself on it/)
+  // And it is he who is drawn on it, in both endings.
+  for (const [id, i] of [['garden/end', 2], ['ending/left', 0]]) assert.match(strip(id, '#ffffff')[i].alt, /corner.*gold car.*number 1, driving past/)
   // Left behind, he leaves it on the step, and is not in the last picture. Each ending is told once, whichever comes first.
   assert.match(told('ending/left'), /Nobody saw Ace leave these.*corner.*gap/)
   const last = id => strip(id, '#ffffff').at(-1).art.includes('#e0a326')
