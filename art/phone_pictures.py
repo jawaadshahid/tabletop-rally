@@ -1,5 +1,5 @@
 """Makes the smaller pictures that phones download: python3 art/phone_pictures.py garden writes into src/assets/garden/.
-Rooms: living, garden, beach, bedroom. Name none and it makes them all.
+Rooms: living, garden, beach, bedroom, kitchen. Name none and it makes them all.
 
 Run it after scripts/compress-models.mjs has written the room's <room>-pictures.glb, and after every bake of its light.
 
@@ -23,7 +23,7 @@ ASSETS = os.path.join(HERE, "..", "src", "assets")
 # is 4096 across (the Beach's 3072), and the Living Room's light 3072.
 SHADE = ("shade", 2048, "surface", 80)
 # For each room, that and how well its smaller materials are kept: no worse than its art script keeps the full ones.
-ROOMS = {"living": ([("lightmap", 2048, "light", 92), ("shade", 2048, "surface", 90)], 90), **{room: ([SHADE], 84) for room in ("garden", "beach", "bedroom")}}
+ROOMS = {"living": ([("lightmap", 2048, "light", 92), ("shade", 2048, "surface", 90)], 90), **{room: ([SHADE], 84) for room in ("garden", "beach", "bedroom", "kitchen")}}
 LEVELS, TOP = 40, 10        # lightLevels and lightTop in src/garage/room-light.ts, which say how the light is stored
 
 

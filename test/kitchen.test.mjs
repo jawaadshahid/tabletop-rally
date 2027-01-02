@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { roomWeight } from './room-weight.mjs'
 import { courses } from '../src/courses.ts'
 import { boxOverlap, garageCar } from '../src/garage/garage-physics.ts'
 import { kitchen, kitchenSession } from '../src/kitchen/kitchen-course.ts'
@@ -312,10 +313,9 @@ test('the artwork was built from this layout, its light covers the lap, and the 
   assert.equal(layout, mark, 'run art/kitchen/build_kitchen_art.py')
   assert.equal(light.length, Math.ceil(n / every))
   assert.ok(light.flat().every(v => v > .02 && v < 6))
-  const weigh = url => readdirSync(url).reduce((sum, name) => sum + statSync(new URL(name, url)).size, 0)
   // Home Office was the yardstick until the rooms were packed (scripts/compress-models.mjs). Both lost about 4 MB, but Home Office packs
-  // a little smaller than the Kitchen, so the Kitchen has a budget of its own: 9.5 MB, where it weighs 9.3.
-  assert.ok(weigh(folder) < 9.5e6, (weigh(folder) / 1e6).toFixed(2) + ' MB is over the Kitchen\'s 9.5 MB')
+  // a little smaller than the Kitchen, so the Kitchen has a budget of its own: 9.5 MB.
+  for (const [who, weight] of Object.entries(roomWeight('kitchen'))) assert.ok(weight < 9.5, `${weight.toFixed(2)} MB on ${who} is over the Kitchen's 9.5 MB`)
 })
 
 test('a car that falls into the sink crashes there and comes back, and the knife only catches a car in its own half of the board', () => {
