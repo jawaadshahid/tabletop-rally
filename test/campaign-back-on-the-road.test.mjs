@@ -9,6 +9,7 @@ import { kitchenRace } from '../server/kitchen-race.ts'
 import { livingRace } from '../server/living-race.ts'
 import { officeRace } from '../server/office-race.ts'
 import { supermarketRace } from '../server/supermarket-race.ts'
+import { lidAt } from '../src/supermarket/hazards.ts'
 import { eggs } from '../src/campaign/egg.ts'
 import { campaignEvent } from '../src/campaign/events.ts'
 import { campaignPilot } from '../src/campaign/pilot.ts'
@@ -157,4 +158,20 @@ test('the honey: coming down further on, off the terrace, is no fall', () => {
   }
   assert.ok(most > .6)
   assert.deepEqual([me.recovery, game.run.result.stars], [0, 3])
+})
+
+test('the shopping list: no freezer lid opens under a car that has just been put back before them', () => {
+  for (const wait of [0, 1, 2, 3]) {
+    const { game } = knockedOff('supermarket', 'task', 484, 1, false), { me, race } = game
+    // Whenever it falls in the lids' round.
+    for (let k = 0; k < wait * 120; k++) { game.step(still); if (me.recovery) break }
+    while (!me.recovery) game.step(still)
+    const up = () => { const [time, lid] = race.garageState().supermarket; return lid >= 0 && lidAt(time).open > 0 ? lid : -1 }
+    let opened = 0
+    for (let k = 0; k < 3.9 * 120; k++) { game.step(still); if (up() >= 0) opened++ }
+    assert.equal(opened, 0)
+    // And then they go on as before.
+    for (let k = 0; k < 8.2 * 120; k++) { game.step(still); if (up() >= 0) opened++ }
+    assert.ok(opened > 0)
+  }
 })

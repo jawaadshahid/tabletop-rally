@@ -32,7 +32,7 @@ import { packOffice } from '../office/office-motion.ts'
 import { officeUnstick } from '../office/unstick.ts'
 import type { CourseId } from '../route.ts'
 import { onBoards } from './on-boards.ts'
-import { supermarketHazards } from '../supermarket/hazards.ts'
+import { lidAt, supermarketHazards } from '../supermarket/hazards.ts'
 import { supermarket } from '../supermarket/supermarket-course.ts'
 import { packSupermarket } from '../supermarket/supermarket-motion.ts'
 
@@ -43,11 +43,25 @@ export const boardedKitchen = ({ track, edges }: Laid, help: Help, noToaster = t
   return { step: cars => hazards.step(cars), driver(session) { hazards.settle(); return help(session) }, clear: () => true, moving: true, state: () => ({ kitchen: packKitchen(hazards.clock), ...noToaster && { noToaster } }) }
 }, sample => edges[sample])
 
+/** s that no freezer lid opens for a car that has just been put back: long enough to be over them. One that is
+ *  open already is shut as the car is put back, unless others are driving: one of them may be on it. */
+const lidsWait = 4
 /** `seed` makes the same freezer lids open each time. */
 export const boardedSupermarket = (seed: number, { track, edges }: Laid, help: Help) => trackRace(track, ({ world, props }) => {
   let r = seed * 7919 + 13
   const hazards = supermarketHazards(supermarket.hazards, world, props, () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296)
-  return { step: cars => hazards.step(cars), driver(session) { hazards.settle(); return help(session) }, clear: () => true, moving: true, state: () => ({ supermarket: packSupermarket(hazards.clock) }) }
+  let wait = 0, drivers = 0
+  return { step(cars) {
+    const { clock } = hazards
+    wait = Math.max(0, wait - fixedStep)
+    if (wait && (drivers === 1 || !lidAt(clock.time).open)) clock.lids = [-1, clock.lids[1]]
+    hazards.step(cars)
+  }, driver(session) {
+    hazards.settle()
+    drivers++
+    const helped = help(session)
+    return { step(controls) { helped.step(controls); if (helped.since === 0) wait = lidsWait } }
+  }, clear: () => true, moving: true, state: () => ({ supermarket: packSupermarket(hazards.clock) }) }
 }, sample => edges[sample])
 
 export const boardedBeach = (seed: number, { track, edges }: Laid, help: Help) => trackRace(track, ({ world }) => {
