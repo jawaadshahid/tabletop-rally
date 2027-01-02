@@ -12,6 +12,7 @@ body { margin: 0; overflow: hidden; overscroll-behavior: none; -webkit-touch-cal
 main { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: var(--navy); }
 main:fullscreen { width: 100%; height: 100%; }
 #game { position: absolute; inset: 0; overflow: hidden; background: var(--navy); touch-action: none; }
+.brawling .course-map, #game canvas[hidden] { display: none; }
 #game canvas { display: block; touch-action: none; }
 #game .desk-room-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #game .desk-room-canvas[hidden] { display: none; }

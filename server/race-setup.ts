@@ -31,7 +31,7 @@ export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, 
 
   switch (command.action) {
     case 'mode':
-      if (slot === 0 && 'mode' in command && (command.mode === 'laps' || command.mode === 'elimination') &&
+      if (slot === 0 && 'mode' in command && (command.mode === 'laps' || command.mode === 'elimination' || command.mode === 'battle' && !setup.computers) &&
           command.mode !== setup.mode) {
         setup.mode = command.mode
         resetReadiness(setup)
@@ -44,7 +44,7 @@ export function applyRaceSetup(setup: RaceSetup, slot: number, command: object, 
       }
       return false
     case 'lives':
-      if (slot === 0 && setup.mode === 'elimination' &&
+      if (slot === 0 && setup.mode !== 'laps' &&
           'driverSlot' in command && typeof command.driverSlot === 'number' && slots.includes(command.driverSlot) &&
           'lives' in command && typeof command.lives === 'number' && Number.isInteger(command.lives) &&
           command.lives >= 1 && command.lives <= maxStartingLives &&

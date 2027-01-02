@@ -59,6 +59,10 @@ export async function soundReady() {
   return !effects && !music || keeper.ready()
 }
 
+export function battleWarning(index: number) {
+  if (mix.sound === 'full' && mix.effects) keeper.current?.effect([980, 220, 1550, 130][index], 380, .36, .36, index === 3)
+}
+
 export function countdownAudio(go: boolean) {
   if (mix.sound === 'full') keeper.current?.beep(go)
 }
