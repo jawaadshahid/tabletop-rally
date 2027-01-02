@@ -39,7 +39,7 @@ export function tuneFor(seed: number) {
   return { piano: [...ode.first, ...vary(['C', 'G', 'C'], ode.first), ...ode.close], record: ode.third, guitar: [...ode.last, ...vary(['C'], ode.last), ...ode.close] } satisfies Record<string, Score>
 }
 export const bandRules = {
-  clock: 58, /** Shares of the notes for one star, two and three. */ stars: [.55, .72, .92],
+  clock: 58, /** Shares of the notes for one star, two and three. */ stars: [.55, .72, .92], /** And for one star after three losses in a row. */ eased: .42,
   /** s to a beat on the piano, in the tune and then in its variation, s a note takes to come down the keys, and s before the first one lands. */
   beat: .64, faster: .58, falls: 2.3, lead: 2.6,
   /** How the car rolls along the keys: units/s, and units/s² on a pedal and off both. Flat out it is as fast as a run is. */
@@ -75,6 +75,7 @@ export function carBand(table: Table): Rule {
   const from = 1690, straight = 1417
   beats = 0
   for (const [pitch, long] of tune.guitar) { lay('guitar', pitch, from - beats * bandRules.apart, straight, 0); beats += long }
+  const wants = table.ease ? [bandRules.eased, ...bandRules.stars.slice(1)] : bandRules.stars
   let time = 0, left = bandRules.clock, hits = 0, asked: Controls | undefined, flash = -9, last: By = 'piano', next = 0, done = -1, answered = 0, off = -1
   const strung = beats * bandRules.apart + 60
 
@@ -118,10 +119,10 @@ export function carBand(table: Table): Rule {
     },
     outcome() {
       if (left && done < 1.2) return
-      const share = hits / notes.length, stars = bandRules.stars.filter(least => share >= least).length
-      return { stars, line: hits === notes.length ? 'Every note. The whole room sings along!' : `You played ${hits} of the ${notes.length} notes.` + (stars ? '' : ` You need ${Math.ceil(notes.length * bandRules.stars[0])}.`) }
+      const share = hits / notes.length, stars = wants.filter(least => share >= least).length
+      return { stars, line: hits === notes.length ? 'Every note. The whole room sings along!' : `You played ${hits} of the ${notes.length} notes.` + (stars ? '' : ` You need ${Math.ceil(notes.length * wants[0])}.`) }
     },
-    done: () => Math.min(1, hits / Math.ceil(notes.length * bandRules.stars[0])),
+    done: () => Math.min(1, hits / Math.ceil(notes.length * wants[0])),
     hud: () => `${last === 'piano' ? 'Piano' : last === 'record' ? 'Record player' : 'Guitar'} · ${hits} of ${notes.length} notes`,
     clock: () => left,
     camera(upright) {

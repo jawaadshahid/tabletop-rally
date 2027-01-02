@@ -12,7 +12,7 @@ export const honey = {
   /** units behind the car they start, s before they move, and units/s they gain on it, however fast it goes. */
   headStart: 900, wake: 1, gains: 84,
   /** Their speed: this much of it is the car's own, and the rest what a quick driver averages here. */
-  shares: .4, quick: 382,
+  shares: .4, quick: 382, /** And this much of that after three losses in a row. */ eased: .72,
   /** They eat until the car is this far away, units, or for this long. */
   feast: 900, most: 4.5,
   bite: 34, mercy: 1.2, waits: 260, putBack: 90,
@@ -83,7 +83,7 @@ export function beeLine(table: Table): Rule & { jars(): readonly Jar[]; swarm():
         eating.eaten = Math.min(1, eating.eaten + fixedStep / 5)
         if (at - front > honey.feast || eats > honey.most) { eating = undefined; speed = honey.quick * .6 }
       } else if (time > honey.wake) {
-        const own = Math.hypot(car.vx, car.vy), wanted = honey.shares * own + (1 - honey.shares) * honey.quick * (table.ease ? .9 : 1) + honey.gains + (angry > 0 ? honey.spurt : 0)
+        const own = Math.hypot(car.vx, car.vy), wanted = honey.shares * own + (1 - honey.shares) * honey.quick * (table.ease ? honey.eased : 1) + honey.gains + (angry > 0 ? honey.spurt : 0)
         speed += clamp(wanted - speed, -420 * fixedStep, 420 * fixedStep)
         const to = front + speed * fixedStep, found = jars.find(jar => jar.since >= 0 && !jar.eaten && front <= jar.units && to >= jar.units)
         // They leave a car that is being put back alone.

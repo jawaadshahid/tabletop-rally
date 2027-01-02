@@ -36,6 +36,8 @@ export const workout = {
   /** s that nothing counts against a car that has just been knocked over, once it is back on its wheels. */
   spare: 1.2,
   stars: [18, 24, 29],
+  /** Reps for one star after three losses in a row. */
+  eased: 13,
 }
 const lanes = [-39, 39], half = { dumbbell: { along: 21, across: 54 }, plate: { along: 38, across: 9 } }
 const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k) }
@@ -97,7 +99,7 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
     return true
   }
   let part = 'warm' as 'warm' | 'round' | 'sprint', time = 0, since = 0, reps = 0, hits = 0, most = stations.reduce((sum, { worth }) => sum + worth, 0), wait = 1.6, made = 0, extra = 0, spare = 0, over = -1, lane = 0, wasDown = racks.x.map(() => true), flown = false
-  const running = () => part !== 'round'
+  const running = () => part !== 'round', wants = table.ease ? [workout.eased, ...workout.stars.slice(1)] : workout.stars
   function rep(many = 1) { reps += many; table.moment(many > 1 ? 'good' : 'take') }
   mount()
 
@@ -219,10 +221,10 @@ export function gymWorkout(table: Table): Rule & { weights(): readonly Weight[];
     },
     outcome() {
       if (over < .9 && time < workout.clock) return
-      const stars = workout.stars.filter(least => reps >= least).length
-      return { stars, line: `${reps} reps of ${most}.` + (stars ? stars === 3 ? ' Personal best!' : '' : ` You need ${workout.stars[0]}.`) }
+      const stars = wants.filter(least => reps >= least).length
+      return { stars, line: `${reps} reps of ${most}.` + (stars ? stars === 3 ? ' Personal best!' : '' : ` You need ${wants[0]}.`) }
     },
-    done: () => Math.min(1, reps / workout.stars[0]),
+    done: () => Math.min(1, reps / wants[0]),
     hud: () => `Reps ${reps}` + (part === 'sprint' ? ' · Sprint!' : ''),
     clock: () => part === 'warm' ? workout.warm - time : part === 'sprint' ? workout.final - Math.min(since, workout.final) : Math.max(0, workout.clock - time),
     weights: () => [

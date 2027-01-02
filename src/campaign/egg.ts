@@ -15,7 +15,7 @@ import type { Rule, Spot, Table } from './rules.ts'
  *  edges of the steel that the road goes over ring at 390 under a good driver. A crash of any kind is a knock, the burners' too. `rest` is s
  *  before the next can count. Delivered within the first of `brisk`, in s, it is hot and may have three stars, and within the second two.
  *  After `clock` it has gone cold, and that is that. `eases` is what a driver who knows the humps does over them, units/s. */
-export const eggs = { knock: 200, land: 510, toast: 400, bump: 130, rest: 1, brisk: [50, 58], clock: 72, eases: 320,
+export const eggs = { knock: 200, land: 510, toast: 400, bump: 130, rest: 1, brisk: [50, 58], clock: 72, eases: 320, /** After three losses in a row: how much harder a knock has to be, and s more to get there. */ eased: { shell: 1.4, clock: 15 },
   /** units from the end of the road that it is delivered, s it is in the air to the pan, and s the pan is looked at before the result. */
   reach: 80, flies: .75, served: 1.5,
   /** How it rides: units it may slide along the roof and across it, and how hard it is pushed by what the car does. */
@@ -66,7 +66,8 @@ export function eggDelivery(table: Table): Rule {
   let ended: 'broken' | 'served' | undefined, after = 0
   const path: Spot[] = []
   /** What a knock has to be to crack it. */
-  const limit = (material: string) => material === 'food' ? Infinity : material === 'bump' ? eggs.bump : material === 'landing' ? eggs.land : material === 'steel' ? eggs.toast : eggs.knock
+  const limit = (material: string) => material === 'food' ? Infinity : tougher * (material === 'bump' ? eggs.bump : material === 'landing' ? eggs.land : material === 'steel' ? eggs.toast : eggs.knock)
+  const tougher = table.ease ? eggs.eased.shell : 1, clock = eggs.clock + (table.ease ? eggs.eased.clock : 0)
   function knock() {
     since = 0
     cracks++
@@ -132,11 +133,11 @@ export function eggDelivery(table: Table): Rule {
         const late = eggs.brisk.filter(each => time > each).length, stars = Math.max(1, 3 - cracks - late)
         return { stars, line: cracks ? `Delivered, with ${count(cracks, 'crack')}.` : late ? 'Delivered whole, and lukewarm.' : 'Not a crack in it!' }
       }
-      return time < eggs.clock ? undefined : { stars: 0, line: 'The egg has gone cold.' }
+      return time < clock ? undefined : { stars: 0, line: 'The egg has gone cold.' }
     },
     done: () => ended === 'served' ? 1 : clamp(me.sample < ends + 20 ? me.sample / ends : 0, 0, 1),
     hud: () => 'Egg: ' + ['whole', 'one crack', 'two cracks', 'scrambled'][Math.min(3, cracks)],
-    clock: () => Math.max(0, eggs.clock - time),
+    clock: () => Math.max(0, clock - time),
     egg() {
       // It rocks with the road, and lies still on a car that stands.
       const far = (eggs.rocks + eggs.cracked * cracks + rocks) * Math.min(1, Math.hypot(car.vx, car.vy) / 180), half = eggSize.wide / 2, across = slid[1] + half * far * Math.sin(swing)

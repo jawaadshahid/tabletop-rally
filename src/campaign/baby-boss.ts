@@ -168,7 +168,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
   let stage: Stage = 'crib', t = 0, clock = 0, spare = 0, wait = 1, thrown = 0, drowsy = false, over: Outcome | undefined
   const flying: (Spot & { lands: number; off: number; sample: number; kind: Thing['kind']; from: Spot; hit?: boolean })[] = []
   const to = (next: Stage) => { stage = next; t = 0 }
-  /** How far through it all the car has been: a lap under the crib, a lap to the pit, the pacifier, and out. */
+  /** How far through it all the car has been: a lap under the crib, a lap to the pit, the dummy, and out. */
   const began = me.sample
   let reached = 0
   const through = () => ({ crib: .3 * Math.min(1, wrap(me.sample - began) / n), freeing: .3, loose: .35, trapped: .45, pit: .5 + .1 * Math.min(1, found / lucky) + (has ? .15 : 0), caught: reached, asleep: .85, out: 1 })[stage]
@@ -222,7 +222,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     if (car.phase === 'crashed') return
     if (stage === 'pit' && Math.hypot(car.x - pit.x, car.y - pit.y) > pit.radius + 60) { putBack(car); holdOff = clock + 1.5; return }
     const [, bump] = shut(car)
-    if (bump && stage === 'pit' && clock - bumped > 1.5) { bumped = clock; moment('bang'); say(has ? 'Still blocked. Throw the baby its pacifier!' : 'Blocked! Find the pacifier under the balls.', 2) }
+    if (bump && stage === 'pit' && clock - bumped > 1.5) { bumped = clock; moment('bang'); say(has ? 'Still blocked. Throw the baby its dummy!' : 'Blocked! Find the dummy under the balls.', 2) }
     if (stage === 'asleep') {
       if (smashed < 0 && Math.hypot(car.x - exit.x, car.y - exit.y) < 95) { smashed = clock; moment('bang') }
       crawl!.step(place, 0, 0)
@@ -238,7 +238,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       has = false
       moment('good'); moment('yawn')
       baby!.start('sit', clock, { ...place })
-      say('Got its pacifier… and out like a light. Smash through the blocks!', 5)
+      say('Got its dummy… and out like a light. Smash through the blocks!', 5)
       to('asleep')
       return
     }
@@ -247,7 +247,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
       hole.dug = clock
       hole.what = ++found === lucky ? 'dummy' : hidden[(found - 1) % hidden.length]
       moment('take')
-      if (hole.what === 'dummy') { has = true; moment('good'); say('The pacifier! Take it to the baby.', 4) }
+      if (hole.what === 'dummy') { has = true; moment('good'); say('The dummy! Take it to the baby.', 4) }
       else { busy = { toy: hole.toy, until: Infinity }; if (found === 1) say('Only a rattle. It’ll keep the baby busy for a bit!', 2.6) }
       if (found === firstLot) holds.filter(({ lands }) => lands === Infinity).forEach((next, i) => { next.lands = clock + babyRules.more.after + i * babyRules.more.every })
     }
@@ -276,7 +276,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     crawl!.step(after, speed, chase.turn, chase.room)
     const now = where(), hands = { x: now.x + Math.cos(now.heading) * chase.hands, y: now.y + Math.sin(now.heading) * chase.hands }
     if (away < 210 && !playing && clock - warned > 1.6) { warned = clock; moment('warn') }
-    // A baby that reaches a car with its pacifier on the roof takes the pacifier, whichever way the car is facing.
+    // A baby that reaches a car with its dummy on the roof takes the dummy, whichever way the car is facing.
     if (has && Math.hypot(car.x - hands.x, car.y - hands.y) < chase.grabs + 25) { flew = clock; moment('good'); return }
     if (!busy && clock > holdOff && Math.hypot(car.x - hands.x, car.y - hands.y) < chase.grabs) {
       moment('grab'); moment('giggle')
@@ -319,7 +319,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
   // ---------------------------------------------------------------- the two scenes
   const lines: Partial<Record<Stage, [number, string][]>> = {
     freeing: [[0, 'Meanwhile, back at the crib…'], [1, 'Ace: “Somebody wants to come out and play.”'], [4.4, 'Ace: “Off you go, big fella.”'], [11.2, 'Uh-oh.']],
-    trapped: [[0, 'What’s that in the ball pit?'], [2, 'Oh no.'], [4.3, 'Both ways out are blocked. Find its pacifier!']],
+    trapped: [[0, 'What’s that in the ball pit?'], [2, 'Oh no.'], [4.3, 'Both ways out are blocked. Find its dummy!']],
   }
   let spoken = -1
   function film() {
@@ -480,7 +480,7 @@ export function babyBoss({ race, seed, ease, napping, lull, sides, strikes, allo
     },
     outcome: () => over,
     done: () => reached,
-    hud: () => stage === 'crib' ? `Lap 1 of 2 · ${Math.max(0, allowed - strikes())} hits left` : stage === 'pit' ? has ? 'Give the baby its pacifier' : `Find the pacifier · ${found} dug up` : stage === 'asleep' ? 'Get out of the pit' : 'Last lap',
+    hud: () => stage === 'crib' ? `Lap 1 of 2 · ${Math.max(0, allowed - strikes())} hits left` : stage === 'pit' ? has ? 'Give the baby its dummy' : `Find the dummy · ${found} dug up` : stage === 'asleep' ? 'Get out of the pit' : 'Last lap',
     things, marks,
     threat: () => stage === 'pit' ? { ...where(), z: 0 } : undefined,
     goal: () => stage === 'asleep' ? exit : stage !== 'pit' ? undefined : has ? { ...where(), z: 0 } : holds.filter(open).map(({ x, y }) => ({ x, y, z: 0 })).sort((a, b) => Math.hypot(a.x - me.car.x, a.y - me.car.y) - Math.hypot(b.x - me.car.x, b.y - me.car.y))[0],

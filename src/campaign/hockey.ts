@@ -28,6 +28,8 @@ export const hockeyRules = {
   spring: 1.7, bend: .85,
   /** Stars: one for winning, one for both of the games on the television, and one for letting in no more than this. */
   lets: 2,
+  /** Goals that the player is given at the table after three losses in a row. */
+  eased: 1,
 }
 const between = (value: number, least: number, most: number) => Math.max(least, Math.min(most, value))
 const caughtFor = 2, dropFor = 1.6, home = -190
@@ -143,7 +145,7 @@ export function hockeyAfter(table: Table, first: ReturnType<typeof arcade>): Rul
     if (y !== dy) { car.y = rink.y + y; if ((dy - y) * car.vy > 0) car.vy *= -.2 }
   }
 
-  function bring(score: Score) { brought = { ...score }; ({ mine, theirs } = score) }
+  function bring(score: Score) { brought = { ...score }; ({ mine, theirs } = score); if (table.ease) mine += hockeyRules.eased }
   if (table.from) { bring(table.from); turn('drop'); serve(-1); put(rink.z); show() }
 
   const nothing: Controls = { left: false, right: false, gas: false, brake: true }

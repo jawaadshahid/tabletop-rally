@@ -163,6 +163,7 @@ export type Table = {
 }
 
 export const count = (n: number, one: string) => n + ' ' + one + (n === 1 ? '' : 's')
+const times = (n: number) => ['never', 'once', 'twice'][n] ?? n + ' times'
 export const random = (seed: number) => { let r = seed * 7919 + 13; return () => (r = (r * 1664525 + 1013904223) % 4294967296) / 4294967296 }
 const beside = <T extends Spot & { heading: number }>(at: T, off: number): T => ({ ...at, x: at.x - Math.sin(at.heading) * off, y: at.y + Math.cos(at.heading) * off })
 export const signed = (value: number, n: number) => { const v = ((value % n) + n) % n; return v > n / 2 ? v - n : v }
@@ -396,6 +397,7 @@ function dryWays({ race, support }: Table) {
 /** `most` is the most splashes for one star, two and three, and `brisk` the seconds after which a dry run is worth two stars, and one. */
 function dryRun(table: Table, { laps, clock, most, brisk }: { laps: number; clock: number; most: number[]; brisk: number[] }): Rule {
   const { car } = table.race.driver(0), hazards = table.bathroom!
+  if (table.ease) { clock += 15; most = [...most.slice(0, -1), most.at(-1)! + 1] }
   let splashes = 0, soaked = false, dried = 9, left = clock
   const ways = dryWays(table)
   function wetter() {
@@ -433,7 +435,8 @@ const reptile = bedroom.hazards.snake
 /** The snake is out of its tank. Catch it up and tap its tail three times. After each of the first two it turns and strikes; after the third it
  *  has had enough, and comes after the car, which leads it round to its tank and in. */
 function snakeHunt(table: Table, { quick, taps, bites, clock }: { quick: number; taps: number; bites: number; clock: number }): Rule {
-  const { race, per, support } = table, { course } = race, me = race.driver(0), life = lives(false, bites), { long, tank } = reptile
+  const { race, per, support } = table, { course } = race, me = race.driver(0), life = lives(table.ease, bites), { long, tank } = reptile
+  if (table.ease) clock += 30
   const home = course.locate((tank.x0 + tank.x1) / 2, reptile.lane, 0).sample, start = me.sample, reach = 46, weave = 40
   type Mood = 'flees' | 'bolts' | 'turns' | 'waits' | 'aims' | 'strikes' | 'spent' | 'follows' | 'home'
   let mood: Mood = 'flees', since = 0, tapped = 0, spared = 0, left = clock, nose = 900, speed = quick * .7, aside = 0, way = 1, back = 0, rests = 0, told = false, tankAt = 0
@@ -633,7 +636,7 @@ function vacuumHunt(table: Table, { quick, soakings, laps, soaks, tuning }: { qu
         table.moment('good')
       }
     },
-    outcome: () => swallowed ? { stars: 0, line: 'You’re in the dust bag.' } : over > 1.2 ? { stars: life.stars(), line: life.lost ? `Fizz, pop, gone. ${count(life.lost, 'close shave')}.` : 'Fizz, pop, gone. It never touched you!' } : !held && table.along() >= laps * race.course.length ? { stars: 0, line: 'It’s still running. Lure it into the water.' } : undefined,
+    outcome: () => swallowed ? { stars: 0, line: 'You’re in the dust bag.' } : over > 1.2 ? { stars: life.stars(), line: life.lost ? `Fizz, pop, gone. It caught you ${times(life.lost)}.` : 'Fizz, pop, gone. It never touched you!' } : !held && table.along() >= laps * race.course.length ? { stars: 0, line: 'It’s still running. Lure it into the water.' } : undefined,
     done: () => clamp(wet / soakings, 0, 1),
     hud: () => `Soaked ${wet} of ${soakings} · ${count(life.left(), 'life').replace('lifes', 'lives')} left`,
     // It is the one that goes round the gym floor the rest of the time. Its light stutters: something in there has come loose.
@@ -773,8 +776,8 @@ function finale(table: Table, { quick, tow, ace, exit, soaks }: { quick: number;
       if ((stage === 'home' || stage === 'out') && at > exit) { away = 0; chase.stopped = true; table.moment('good') }
     },
     outcome: () => life.over() ? { stars: 0, line: 'Straight into the grass box.' } : away <= 1.2 ? undefined
-      : stage === 'out' ? { stars: life.stars(), line: `Nine is out. It was Button who went back for Ace.${life.lost ? ` ${count(life.lost, 'close shave')}.` : ''}`, ending: 'left' }
-      : { stars: life.stars(), line: life.lost ? `Everyone is out. ${count(life.lost, 'close shave')}.` : 'Everyone is out, and nobody was left behind!' },
+      : stage === 'out' ? { stars: life.stars(), line: `Nine is out. It was Button who went back for Ace.${life.lost ? ` The mower caught you ${times(life.lost)}.` : ''}`, ending: 'left' }
+      : { stars: life.stars(), line: life.lost ? `Everyone is out. The mower caught you ${times(life.lost)}.` : 'Everyone is out, and nobody was left behind!' },
     // Towing him clear is the long part of it.
     done: () => stage === 'tow' ? .6 * clamp(table.along() / tow, 0, 1) : stage === 'choice' ? .6 + (hooked ? 0 : .15 * clamp((tow - table.along()) / (tow - ace), 0, 1)) : .75 + .25 * clamp((table.along() - ace) / (exit - ace), 0, 1),
     hud: () => (stage === 'tow' ? 'Tow Nine ' + far(tow - table.along()) : stage === 'choice' && !hooked ? 'Ace ' + far(Math.hypot(me.car.x - stalled.x, me.car.y - stalled.y)) : 'Way out ' + far(exit - table.along())) + ' · ' + count(life.left(), 'life').replace('lifes', 'lives'),
