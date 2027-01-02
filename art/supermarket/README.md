@@ -29,6 +29,12 @@ tray on to the checkout's belt, past the scanner, down the chute to the packing 
   and left walls. Nothing tall stands between the road and the camera along the front: it would loom over the picture. The shelves
   down the middle and the till's screen are marked `roof` and fade when they hide a car.
 
+## On a phone
+
+After an art script, run `node scripts/compress-models.mjs` and `python3 art/phone_pictures.py supermarket`. The second makes the smaller pictures and shadows
+that phones get, as in the [Garden](../garden/README.md#on-a-phone); `npm test` says if either was missed. The sheet of packets, signs and price tickets, `labels`,
+and the floor tiles are the same on a phone as anywhere.
+
 ## Hazards
 
 `build-supermarket.mjs` says where they are and `src/supermarket/hazards.ts` what they do. One clock of 24 seconds runs all of
@@ -60,7 +66,7 @@ them; only which freezer lid opens next is chance, and the server decides that f
   draft in about eight minutes on two cores (the full bake takes over an hour), `--peek x,y,span out.png` renders only the models round one spot in half a minute,
   `--tally` counts corners. Where Blender is a Python module (`pip install bpy`; made with 5.3),
   `python3 art/bedroom/run.py art/supermarket/build_supermarket_art.py -- --quick` runs it. Afterwards run
-  `node scripts/compress-models.mjs`.
+  the two scripts under [On a phone](#on-a-phone).
 - `pieces.py` has what the rest share: the finishes, and `Pile`, which gathers thousands of small things (packets, fruit, wire)
   into one mesh for each finish, every face with its own colour. `goods.py` is everything the shop sells and how a shelf is filled;
   `fixtures.py` the floor, walls, freezers, dairy cabinet, shelves, fruit stand, chest freezers and checkout, the lamps, and the

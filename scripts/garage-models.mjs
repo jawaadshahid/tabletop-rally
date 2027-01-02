@@ -8,8 +8,8 @@
 // movable props are made of the same materials, so they name them too, and each is downloaded and kept in graphics memory once. A phone
 // loads garage-pictures-phone.glb in its place, which art/garage/phone_pictures.py makes, at the sizes worked out here.
 //
-// The pictures of the Living Room, Garden, Beach, Bedroom and Kitchen move to files of their own in the same way, and art/phone_pictures.py
-// makes the phone's. The last four also have the corners and triangles of every mesh put in the order that packs best (`ordered`).
+// The pictures of every other room move to a file of their own in the same way, and art/phone_pictures.py makes the phone's. All of those
+// rooms but the Living Room also have the corners and triangles of every mesh put in the order that packs best (`ordered`).
 import { createHash } from 'node:crypto'
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import { assert, bytesIn, pad, parts, read, write } from './glb.mjs'

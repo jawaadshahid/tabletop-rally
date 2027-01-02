@@ -6,8 +6,8 @@
 // A model that is already packed is left as it is, so running it twice is harmless. Name one to drop its texture labels too.
 // The Garage Shed's two models are prepared first (garage-models.mjs): the shed is cut into sections, and its pictures move to
 // a file of their own, which the props use too. Then art/garage/phone_pictures.py makes the phone's copy of that file.
-// The pictures of the Living Room, Garden, Beach, Bedroom and Kitchen move to files of their own as well, and art/phone_pictures.py makes the
-// phone's copies. Plants get a lighter copy for phones here.
+// The pictures of every other room move to a file of their own as well, and art/phone_pictures.py makes the phone's copies. Plants
+// get a lighter copy for phones here.
 //
 // It writes the glTF extension EXT_meshopt_compression. The game unpacks it with the decoder in src/model-decoder.ts.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -19,7 +19,7 @@ import { bathroomWidths, closeWidths, gardenWidths, livingWidths, markOf, nurser
 const rooms = ['garage/garage-shed', 'garage/garage-loose', 'office/office-room', 'kitchen/kitchen-room', 'games/games-room', 'garden/garden-room', 'garden/garden-plants', 'garden/garden-things',
   'nursery/nursery-room', 'bathroom/bathroom-room', 'bedroom/bedroom-room', 'bedroom/bedroom-things', 'living/living-room', 'living/living-things', 'supermarket/supermarket-room', 'supermarket/supermarket-things', 'beach/beach-room', 'beach/beach-plants', 'beach/beach-things', 'kitchen/kitchen-things', 'bathroom/bathroom-things', 'games/games-things', 'nursery/nursery-things'].map(name => new URL(`../src/assets/${name}.glb`, import.meta.url))
 /** Rooms whose models are also put in the order that packs best. */
-const lighter = new Set(['garden', 'beach', 'bedroom', 'kitchen', 'bathroom', 'games', 'office', 'nursery'])
+const lighter = new Set(['garden', 'beach', 'bedroom', 'kitchen', 'bathroom', 'games', 'office', 'nursery', 'supermarket'])
 const widthsOf = { living: livingWidths, garden: gardenWidths, bathroom: bathroomWidths, nursery: nurseryWidths }
 const extension = 'EXT_meshopt_compression'
 const megabytes = bytes => (bytes / 1e6).toFixed(1) + ' MB'

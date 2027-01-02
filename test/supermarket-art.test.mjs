@@ -1,8 +1,9 @@
 // What the Supermarket looks like belongs to the layout it was built from.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { roomWeight } from './room-weight.mjs'
 import { supermarket } from '../src/supermarket/supermarket-course.ts'
 
 const folder = new URL('../src/assets/supermarket/', import.meta.url), drawn = JSON.parse(readFileSync(new URL('supermarket-track.json', folder), 'utf8'))
@@ -39,6 +40,5 @@ test('every label that a model asks for is on the printed sheet, and the sheet i
 })
 
 test('the Supermarket stays within its download budget', () => {
-  const size = readdirSync(folder).reduce((sum, file) => sum + statSync(new URL(file, folder)).size, 0)
-  assert.ok(size < 9.5e6, (size / 1e6).toFixed(2) + ' MB is over the Supermarket\'s 9.5 MB')
+  for (const [who, weight] of Object.entries(roomWeight('supermarket'))) assert.ok(weight < 9.5, `${weight.toFixed(2)} MB on ${who} is over the Supermarket's 9.5 MB`)
 })
