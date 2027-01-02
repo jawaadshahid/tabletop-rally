@@ -150,7 +150,7 @@ export async function playOpening({ canvas, keys, actions, hands }: Hands, ready
       const k = smooth((s - acts.mirror) / (acts.turns - acts.mirror)), share = Math.min(.92 * innerWidth, 1.05 * innerHeight) / 1.5 / innerHeight
       return { eye: [little.x + 205 + 50 * k, little.y + 34, 36], look: [little.x, little.y + 14 - 8 * k, 24], fov: 2 * Math.atan(Math.tan((12.5 - 2.5 * k) * Math.PI / 180) / share) * 180 / Math.PI }
     }
-    return { eye: [straight.finish + 135, -52, 66], look: [straight.stops + 20, 10, 20], fov: 46 }
+    return { eye: [straight.finish + 135, -52, 66], look: [straight.stops + 20, 10, 20], fov: innerWidth > innerHeight ? 38 : 46 }
   }
   /** And all along the last straight: back at the mower, and then behind Nine. */
   function shot(car: Stand, seconds: number): Shot {

@@ -78,6 +78,7 @@ main.last-summer #game canvas { filter: sepia(.52) saturate(.86) contrast(1.06) 
 /* What Nine is thinking. */
 #thought { position: absolute; z-index: 3; left: 50%; top: 21dvh; width: min(86vw, 520px); transform: translateX(-50%); text-align: center; font: var(--display); font-size: clamp(23px, 6.6vw, 34px); line-height: 1.2; color: #fff4d6; text-shadow: 0 2px 0 #2a1405, 0 0 18px #2a1405, 0 0 6px #2a1405; opacity: 0; pointer-events: none; transition: opacity .35s; }
 #thought.shown { opacity: 1; }
+@media (orientation: landscape) { #wing-mirror { top: 55%; } #wing-mirror.shown + #thought { top: 3dvh; } }
 #thought:not(.shown) { transition-duration: 1.1s; }
 /* The games on the television and the air hockey: all of it is in the picture, and there is no boost. */
 main.square-on .course-map, main.square-on .keyboard-help, main.square-on .boost-meter { opacity: 0; }

@@ -76,7 +76,7 @@ export const captions: Record<StripId, string[]> = {
   'garden/end': ['Everyone is out. Even Ace.', '“I drove past you both,” says Ace. “Then I said that Nine had sunk. I lied.”', 'And he gives back the corner of the photo: a small car with a blank door. He had kept it.'],
   // The finale the other way: nobody turned back for Ace but Button.
   'garden/left': ['Nine is out. So are you.', '“Somebody came back for me, once,” says Button, and brings Ace out of the long grass.'],
-  'ending/left': ['Nobody saw Ace leave these: the trophy, and the last corner of the photo. It was you that Nine saved.', 'And that door isn’t blank any more.', 'Somebody has been waiting a year for this.', 'There’s a new rule in the house. And there’s a gap in the row.'],
+  'ending/left': ['Nobody saw Ace leave these: the trophy, and the last corner of the photo, with you on it.', 'And that door isn’t blank any more.', 'Somebody has been waiting a year for this.', 'There’s a new rule in the house. And there’s a gap in the row.'],
   ending: ['The trophy goes back to Nine. Nine says it’s yours.', 'And that door isn’t blank any more.', 'Somebody has been waiting a year for this.', 'There’s a new rule in the house.'],
   loft: ['And that would be the end. But something is moving in the loft…'],
 
