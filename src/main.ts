@@ -32,9 +32,11 @@ import type { SharedView } from './track-camera.ts'
 import { finishLoading, loadingFailed, loadingStage, loadingTrack, navigateTo, startupError, waitForStart } from './loading-screen.ts'
 import { applyPracticeDefaults, practiceJitter, practiceRtt } from './solo-network.ts'
 import { presentWin } from './race-celebration.ts'
+import './idle-pace.ts'
 
 const carColours = ['#65c7ff', '#ffa948', '#a9ce64', '#ac9bee']
 const pageUrl = new URL(location.href)
+if (pageUrl.searchParams.get('hitches') === '1') void import('./hitches.ts')
 if (import.meta.env.DEV && import.meta.env.MODE === 'network') {
   applyPracticeDefaults(pageUrl)
   if (pageUrl.href !== location.href) history.replaceState(history.state, '', pageUrl)
