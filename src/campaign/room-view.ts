@@ -1,6 +1,6 @@
 // Draws the rooms from the Bathroom on. Each is drawn as it is online: from what its race says of itself, by the renderer that online rooms use.
 import { Application, INDEXFORMAT_UINT32, SEMANTIC_POSITION, SEMANTIC_TEXCOORD1, Vec3 } from 'playcanvas'
-import type { Entity, RenderComponent, StandardMaterial, Texture } from 'playcanvas'
+import type { Entity, MeshInstance, RenderComponent, StandardMaterial, Texture } from 'playcanvas'
 import type { roomModels } from '../driver-models.ts'
 import type { GarageCarModel } from '../garage/cars.ts'
 import { garageCars } from '../garage/cars.ts'
@@ -102,8 +102,9 @@ async function bareTable(app: { root: { findComponents(kind: string): unknown[] 
 type Corners = { x: number; y: number; z: number }[]
 type Scene = { root: { findComponents(kind: string): unknown[]; findByName(name: string): unknown } }
 /** Takes something out of a room whose furniture is all one model, and puts it back: its triangles are found by where they stand, in metres
- *  in the scene's own axes, there and in what throws the room's shade, and drawn with no size. */
-export function partOfRoom(app: Scene, its: (corners: Corners) => boolean) {
+ *  in the scene's own axes, there and in what throws the room's shade, and drawn with no size. `piece` is told of each finish it is made of,
+ *  and which corners of that one's mesh make up its triangles. */
+export function partOfRoom(app: Scene, its: (corners: Corners) => boolean, piece?: (of: MeshInstance, corners: number[]) => void) {
   const spot = new Vec3(), swaps: ((shown: boolean) => void)[] = []
   for (const render of app.root.findComponents('render') as RenderComponent[]) for (const instance of render.meshInstances ?? []) {
     const { mesh, node } = instance
@@ -116,6 +117,7 @@ export function partOfRoom(app: Scene, its: (corners: Corners) => boolean) {
       const found: number[] = []
       for (let k = 0; k < order.length; k += 3) if (its([corner(order[k]), corner(order[k + 1]), corner(order[k + 2])])) found.push(k)
       if (!found.length) continue
+      piece?.(instance, found.flatMap(k => order.slice(k, k + 3)))
       const buffer = mesh.indexBuffer[0]
       swaps.push(shown => {
         const kept = buffer.lock(), Whole = buffer.getFormat() === INDEXFORMAT_UINT32 ? Uint32Array : Uint16Array, into = ArrayBuffer.isView(kept) ? new Whole(kept.buffer as ArrayBuffer, kept.byteOffset, order.length) : new Whole(kept)
